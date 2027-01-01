@@ -99,7 +99,14 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
         }
         reply
     });
-    let loaded = extensions::fingerprint(&[&paths.builtins, &paths.your_extensions()], &paths.wit);
+    let loaded = extensions::fingerprint(
+        &[
+            &paths.builtins,
+            &paths.your_extensions(),
+            &paths.installed(),
+        ],
+        &paths.wit,
+    );
     let wiring = Wiring {
         emitted,
         live,
@@ -254,12 +261,18 @@ async fn reload_settings(state: Arc<State>) {
     }
 }
 
+fn new_problems<'a>(shown: &[String], now: &'a [String]) -> impl Iterator<Item = &'a String> {
+    now.iter().filter(|problem| !shown.contains(problem))
+}
+
 async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint, stopped: Vec<ReactorNotice>) {
     catalog_extensions(&state).await;
     hear_stopped(&state, stopped).await;
     let builtins = state.paths.builtins.clone();
     let yours = state.paths.your_extensions();
-    let dirs = [builtins.as_path(), yours.as_path()];
+    let installed = state.paths.installed();
+    let dirs = [builtins.as_path(), yours.as_path(), installed.as_path()];
+    let mut shown = Vec::new();
     let mut settling = None;
     let mut ticks = tokio::time::interval(EXTENSIONS_EVERY);
     loop {
@@ -280,7 +293,7 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint, stopped: Ve
         match state.core.reload(&state.paths, &settings).await {
             Ok(reloaded) => {
                 let catalog_listens = catalog_listens(&state);
-                for problem in &reloaded.problems {
+                for problem in new_problems(&shown, &reloaded.problems) {
                     if !(catalog_listens && catalog_takes(problem)) {
                         broadcast_error(&state, problem);
                     }
@@ -294,6 +307,7 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint, stopped: Ve
                 if reloaded.tables || state.core.problems() != problems_before {
                     catalog_extensions(&state).await;
                 }
+                shown = reloaded.problems;
                 hear_stopped(&state, reloaded.stopped).await;
                 if reloaded.tables {
                     let watches = state.watches.lock().await.all();
@@ -1087,7 +1101,7 @@ fn reactor_notice(pkg: String, reason: String, failed: bool) -> ToWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReactorNotice, catalog_fact, catalog_takes, lists, reactor_message};
+    use super::{ReactorNotice, catalog_fact, catalog_takes, lists, new_problems, reactor_message};
     use serde_json::json;
 
     #[test]
@@ -1104,6 +1118,24 @@ mod tests {
         assert!(!catalog_takes(
             "git's item is for `x/y`, which no loaded extension offers"
         ));
+    }
+
+    #[test]
+    fn a_problem_is_shown_once_and_again_after_it_clears_and_comes_back() {
+        let (gone, other) = ("t:one was removed".to_owned(), "t:two".to_owned());
+        let reloads = [
+            vec![gone.clone()],
+            vec![gone.clone(), other.clone()],
+            vec![other.clone()],
+            vec![gone.clone(), other.clone()],
+        ];
+        let mut shown = Vec::new();
+        let mut said = Vec::new();
+        for now in reloads {
+            said.push(new_problems(&shown, &now).cloned().collect::<Vec<_>>());
+            shown = now;
+        }
+        assert_eq!(said, [vec![gone.clone()], vec![other], vec![], vec![gone]]);
     }
 
     fn failed() -> ReactorNotice {

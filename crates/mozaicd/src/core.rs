@@ -154,17 +154,6 @@ impl Core {
         let before = self.extensions();
         let mut loaded = settled(paths, &self.cache, &before)?;
         *locked(&self.problems) = loaded.lines();
-        if let Some(gone) = before.iter().find(|old| {
-            !loaded
-                .extensions
-                .iter()
-                .any(|new| new.package == old.package)
-        }) {
-            bail!(
-                "{} is gone, and unloading an extension needs a restart",
-                gone.package
-            );
-        }
         let mut packages: Vec<String> = loaded
             .extensions
             .iter()
@@ -630,8 +619,13 @@ fn settled<'a>(
     cache: &'a Cache,
     before: &[Extension],
 ) -> anyhow::Result<Loaded<'a>> {
-    let mut loaded =
-        extensions::load(&paths.builtins, &paths.your_extensions(), &paths.wit, cache)?;
+    let mut loaded = extensions::load(
+        &paths.builtins,
+        &paths.your_extensions(),
+        &paths.installed(),
+        &paths.wit,
+        cache,
+    )?;
     loaded.settle(before);
     for line in loaded.unheard() {
         eprintln!("mozaicd: {line}");
@@ -699,7 +693,7 @@ fn couldnt_start(extension: &Extension, error: &anyhow::Error) -> ReactorNotice 
 }
 
 fn old_one_stays(extension: &Extension, error: &anyhow::Error) -> String {
-    let what = if extension.yours {
+    let what = if extension.yours() {
         format!(
             "your extension in {} didn't load: its reactor",
             extension.root.display()

@@ -554,3 +554,60 @@ fn a_package_is_named_by_its_line_even_when_the_rest_cant_be_read() {
         assert_eq!(package_line(wit).as_deref(), package, "{wit}");
     }
 }
+
+fn named(dirs: &[PathBuf], dir: &Path) -> Vec<String> {
+    dirs.iter()
+        .map(|each| each.strip_prefix(dir).unwrap().display().to_string())
+        .collect()
+}
+
+#[test]
+fn a_download_is_left_out_beside_a_folder_of_yours_that_holds_its_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let (yours, installed) = (dir.path().join("extensions"), dir.path().join("installed"));
+    let dirs = || {
+        let dirs = mozaic_witgen::extension_wit_dirs_beside(&yours, &installed).unwrap();
+        named(&dirs, dir.path())
+    };
+    assert_eq!(dirs(), Vec::<String>::new());
+    provider(&installed, "t-agent", "0.13.0");
+    provider(&installed, "t-other", "0.1.0");
+    std::fs::write(
+        installed.join("t-other/wit/t-other.wit"),
+        "package t:other@0.1.0;",
+    )
+    .unwrap();
+    std::fs::create_dir_all(installed.join("t-agent/wit/history")).unwrap();
+    let downloads = [
+        "installed/t-agent/wit",
+        "installed/t-agent/wit/history",
+        "installed/t-other/wit",
+    ];
+    assert_eq!(dirs(), downloads);
+    provider(&yours, "mine", "0.14.0");
+    assert_eq!(dirs(), ["extensions/mine/wit", "installed/t-other/wit"]);
+    std::fs::write(
+        yours.join("mine/wit/mine.wit"),
+        "package t:agent@0.14.0; interface {",
+    )
+    .unwrap();
+    let all = [&["extensions/mine/wit"], downloads.as_slice()].concat();
+    assert_eq!(dirs(), all);
+}
+
+#[test]
+fn downloads_that_cant_be_read_are_left_out() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (yours, installed) = (dir.path().join("extensions"), dir.path().join("installed"));
+    provider(&yours, "mine", "0.14.0");
+    provider(&installed, "t-other", "0.1.0");
+    for folder in [installed.clone(), installed.join("t-other/wit")] {
+        let mode =
+            |mode| std::fs::set_permissions(&folder, PermissionsExt::from_mode(mode)).unwrap();
+        mode(0o000);
+        let dirs = mozaic_witgen::extension_wit_dirs_beside(&yours, &installed);
+        mode(0o755);
+        assert_eq!(named(&dirs.unwrap(), dir.path()), ["extensions/mine/wit"]);
+    }
+}

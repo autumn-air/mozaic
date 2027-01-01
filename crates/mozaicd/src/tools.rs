@@ -23,7 +23,7 @@ fn git_config(folder: &Path, key: &str) -> std::io::Result<Option<String>> {
 }
 
 fn is_quiet(extension: &Extension, marked: bool) -> bool {
-    quiet_in(&extension.root, extension.yours, marked)
+    quiet_in(&extension.root, extension.yours(), marked)
 }
 
 fn quiet_in(root: &Path, yours: bool, marked: bool) -> bool {

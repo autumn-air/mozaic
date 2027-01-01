@@ -309,6 +309,38 @@ async fn one_whose_provider_moves_out_of_its_range_keeps_running_until_a_restart
     assert!(restarted.problems().is_empty());
 }
 
+#[tokio::test]
+async fn one_thats_gone_keeps_running_while_the_others_reload() {
+    let folder = Folder::new();
+    folder.extension(true, "one");
+    folder.extension(true, "two");
+    let (core, notices) = folder.open().await;
+    assert_eq!(heard(&notices), [started("t:one"), started("t:two")]);
+    std::fs::remove_dir_all(folder.root(true, "one")).unwrap();
+    folder.rebuild(true, "two");
+    let line = "t:one was removed; it keeps running until Mozaic restarts";
+    for applied in [vec!["t:two"], vec![]] {
+        let reloaded = core
+            .reload(&folder.paths, &Settings::default())
+            .await
+            .unwrap();
+        assert_eq!(reloaded.packages, applied);
+        assert_eq!(reloaded.problems, [line]);
+        assert_eq!(core.problems(), [line]);
+        let mut all = listed(&core);
+        all.sort();
+        assert_eq!(all, ["t:one", "t:two"]);
+    }
+    assert_eq!(core.settings_of("t:two").as_deref(), Some(r#"{"size":2}"#));
+    assert_eq!(
+        heard(&notices).first(),
+        Some(&ReactorNotice::Reloaded {
+            package: "t:two".to_owned()
+        })
+    );
+    fold_trap(&core).await;
+}
+
 fn with_place(root: &Path, id: &str) {
     let place = format!(
         "[settings]\nsize = 1\n[[place]]\nid = \"{id}\"\nscope = \"workspace\"\nholds = \"blocks\"\ndescription = \"A menu\"\n"

@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,14 +16,22 @@ use semver::Version;
 use serde_json::{Value, json};
 
 use crate::kit::{BOOL_SETTING, Kit, QUERY, REQUEST, SETTING, UI_WIT};
+use crate::paths::folder_of;
 use crate::settings::{Manifest, layered_settings};
 
 pub const BUILDING: &str = ".building";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Whose {
+    Downloaded,
+    Shipped,
+    Yours,
+}
+
 #[derive(Clone)]
 pub struct Extension {
     pub root: PathBuf,
-    pub yours: bool,
+    pub whose: Whose,
     pub replaces_shipped: bool,
     pub contributions: Vec<(String, String)>,
     pub manifest: Manifest,
@@ -43,16 +52,17 @@ pub struct Loaded<'a> {
     pub problems: Vec<String>,
     unplaced: Vec<String>,
     shadowed: Vec<Extension>,
-    out_of_range: Vec<TurnedOff>,
+    not_loaded: Vec<NotLoaded>,
     from_before: HashSet<String>,
     loader: Loader<'a>,
 }
 
-struct TurnedOff {
+struct NotLoaded {
     root: PathBuf,
-    yours: bool,
+    whose: Whose,
     package: Option<String>,
     reason: String,
+    turned_off: bool,
     had_loaded: bool,
 }
 
@@ -67,6 +77,7 @@ struct Loader<'a> {
 const MOZAIC_COMMANDS: [&str; 7] = ["build", "ext", "test", "stop", "health", "open", "mcp"];
 const SCRATCH: &str = "scratch";
 const CARGO: &str = "Cargo.toml";
+const MANIFEST: &str = "mozaic.toml";
 
 fn contributions(
     package: &str,
@@ -97,8 +108,13 @@ impl Extension {
         self.catalog.version()
     }
 
+    pub fn yours(&self) -> bool {
+        self.whose != Whose::Shipped
+    }
+
     pub fn same_as(&self, other: &Extension) -> bool {
         self.package == other.package
+            && self.root == other.root
             && self.version() == other.version()
             && self.manifest == other.manifest
             && self.folds == other.folds
@@ -108,7 +124,7 @@ impl Extension {
     }
 
     pub fn listed(&self) -> mozaic_catalog::Extension {
-        let source = if !self.yours {
+        let source = if !self.yours() {
             Source::Shipped
         } else if std::fs::symlink_metadata(&self.root).is_ok_and(|meta| meta.is_symlink()) {
             Source::Linked
@@ -350,7 +366,7 @@ fn unoffered_in(
 }
 
 pub fn unoffered(root: &Path, wit: &WitPackage, shared: &Path) -> anyhow::Result<Vec<String>> {
-    let manifest = Manifest::load(&root.join("mozaic.toml"))?;
+    let manifest = Manifest::load(&root.join(MANIFEST))?;
     let catalog = Catalog::new(&wit.resolve, wit.package)?;
     unoffered_in(&package_of(wit), &manifest, &catalog, &Kit::read(shared)?)
 }
@@ -906,16 +922,18 @@ pub fn check(
 pub fn load<'a>(
     builtins: &Path,
     yours: &Path,
+    installed: &Path,
     shared: &Path,
     cache: &'a Cache,
 ) -> anyhow::Result<Loaded<'a>> {
-    load_for(crate::RELEASE, builtins, yours, shared, cache)
+    load_for(crate::RELEASE, builtins, yours, installed, shared, cache)
 }
 
 fn load_for<'a>(
     release: Option<&'a str>,
     builtins: &Path,
     yours: &Path,
+    installed: &Path,
     shared: &Path,
     cache: &'a Cache,
 ) -> anyhow::Result<Loaded<'a>> {
@@ -925,18 +943,19 @@ fn load_for<'a>(
     } else {
         Vec::new()
     };
+    let downloads = downloads(installed);
     let wits: Vec<PathBuf> = builtin_roots
         .iter()
-        .chain(&your_roots)
         .map(|root| root.join("wit"))
-        .filter(|wit| wit.is_dir())
+        .chain(mozaic_witgen::extension_wit_dirs_beside(yours, installed)?)
+        .filter(|wit| wit.is_dir() && wit.parent().is_some_and(has_manifest))
         .collect();
     let mut loaded = Loaded {
         extensions: Vec::new(),
         problems: Vec::new(),
         unplaced: Vec::new(),
         shadowed: Vec::new(),
-        out_of_range: Vec::new(),
+        not_loaded: Vec::new(),
         from_before: HashSet::new(),
         loader: Loader {
             cache,
@@ -947,9 +966,11 @@ fn load_for<'a>(
         },
     };
     for root in &builtin_roots {
-        match loaded.loader.load_among_folders(root, false) {
+        match loaded.loader.load_among_folders(root, Whose::Shipped) {
             Ok(extension) => loaded.add(extension),
-            Err(error) if out_of_range(&error).is_some() => loaded.stopped(root, false, &error),
+            Err(error) if out_of_range(&error).is_some() => {
+                loaded.didnt_load(root, Whose::Shipped, &error);
+            }
             Err(error) => {
                 return Err(error)
                     .with_context(|| format!("loading the extension in {}", root.display()));
@@ -967,13 +988,54 @@ fn load_for<'a>(
             ));
             continue;
         }
-        match loaded.loader.load_among_folders(root, true) {
-            Ok(extension) => loaded.add(extension),
-            Err(error) if out_of_range(&error).is_some() => loaded.stopped(root, true, &error),
-            Err(error) => loaded.problems.push(didnt_load(root, true, &why(&error))),
+        loaded.load(root, Whose::Yours);
+    }
+    let shipped: Vec<String> = builtin_roots
+        .iter()
+        .filter_map(|root| package_in(root))
+        .collect();
+    for root in &downloads {
+        match download_problem(root, &shipped) {
+            Some(problem) => loaded
+                .problems
+                .push(didnt_load(root, Whose::Downloaded, &problem)),
+            None => loaded.load(root, Whose::Downloaded),
         }
     }
     Ok(loaded)
+}
+
+fn downloads(installed: &Path) -> Vec<PathBuf> {
+    if !installed.is_dir() {
+        return Vec::new();
+    }
+    roots(installed).unwrap_or_else(|error| {
+        eprintln!("mozaicd: {error:#}, so none of your downloads load");
+        Vec::new()
+    })
+}
+
+fn download_problem(root: &Path, shipped: &[String]) -> Option<String> {
+    let package = package_in(root)?;
+    if !named_for(root, &package) {
+        return Some(format!(
+            "it holds {package}, but its folder is named for another package"
+        ));
+    }
+    shipped.contains(&package).then(|| {
+        format!(
+            "Mozaic ships {package} now, so this download is off; mozaic ext remove {package} takes it away"
+        )
+    })
+}
+
+fn named_for(root: &Path, package: &str) -> bool {
+    root.file_name()
+        .is_some_and(|name| name == folder_of(package).as_str())
+}
+
+fn has_manifest(root: &Path) -> bool {
+    root.join(MANIFEST).is_file()
 }
 
 fn outside(manifest: &Path, release: &str) -> Option<OutOfRange> {
@@ -988,8 +1050,11 @@ fn why(error: &anyhow::Error) -> String {
     out_of_range(error).map_or_else(|| format!("{error:#}"), OutOfRange::while_running)
 }
 
-fn didnt_load(root: &Path, yours: bool, reason: &str) -> String {
-    let whose = if yours { "your" } else { "Mozaic's" };
+fn didnt_load(root: &Path, whose: Whose, reason: &str) -> String {
+    let whose = match whose {
+        Whose::Shipped => "Mozaic's",
+        Whose::Downloaded | Whose::Yours => "your",
+    };
     format!(
         "{whose} extension in {} didn't load: {reason}",
         root.display()
@@ -1009,27 +1074,27 @@ fn at_version<'a>(running: &[&'a WitSource], package: &str) -> Option<&'a Versio
 }
 
 impl Loader<'_> {
-    fn load_among_folders(&self, root: &Path, yours: bool) -> anyhow::Result<Extension> {
+    fn load_among_folders(&self, root: &Path, whose: Whose) -> anyhow::Result<Extension> {
         let beside: Vec<&WitSource> = self.shared.iter().chain(&self.folders).collect();
-        self.load(root, &beside, &[], yours)
+        self.load(root, &beside, &[], whose)
     }
 
     fn load_among_running(
         &self,
         root: &Path,
         running: &[&WitSource],
-        yours: bool,
+        whose: Whose,
     ) -> anyhow::Result<Extension> {
-        let own = self
-            .folders
-            .iter()
-            .find(|source| source.path.starts_with(root));
-        let (ranged, unranged): (Vec<&WitSource>, Vec<&WitSource>) = self
-            .folders
-            .iter()
-            .partition(|source| own.is_some_and(|own| own.uses.range(&source.package()).is_some()));
+        let own = package_file(&root.join("wit"))
+            .and_then(|file| WitSource::read(&file))
+            .ok();
+        let (ranged, unranged): (Vec<&WitSource>, Vec<&WitSource>) =
+            self.folders.iter().partition(|source| {
+                own.as_ref()
+                    .is_some_and(|own| own.uses.range(&source.package()).is_some())
+            });
         let beside = [running, &unranged].concat();
-        self.load(root, &beside, &ranged, yours)
+        self.load(root, &beside, &ranged, whose)
     }
 
     fn load(
@@ -1037,7 +1102,7 @@ impl Loader<'_> {
         root: &Path,
         beside: &[&WitSource],
         for_others: &[&WitSource],
-        yours: bool,
+        whose: Whose,
     ) -> anyhow::Result<Extension> {
         load_one(
             root,
@@ -1046,12 +1111,21 @@ impl Loader<'_> {
             &self.kit,
             self.cache,
             self.release,
-            yours,
+            whose,
         )
     }
 }
 
 impl Extension {
+    fn outranks(&self, other: &Extension) -> bool {
+        (self.whose, Reverse(&self.root)) > (other.whose, Reverse(&other.root))
+    }
+
+    fn removed(&self) -> bool {
+        matches!(self.root.join(MANIFEST).try_exists(), Ok(false))
+            || package_in(&self.root).is_some_and(|package| package != self.package)
+    }
+
     fn optional(&self, package: &str) -> bool {
         self.uses
             .iter()
@@ -1100,6 +1174,7 @@ impl Extension {
 
 impl Loaded<'_> {
     pub fn settle(&mut self, before: &[Extension]) {
+        self.put_back_removed(before);
         self.keep_running(before);
         loop {
             self.try_again(before);
@@ -1109,7 +1184,9 @@ impl Loaded<'_> {
                 break;
             }
         }
-        self.say_what_was_turned_off(before);
+        self.say_what_didnt_load(before);
+        self.say_what_was_removed();
+        self.note_what_replaces_shipped();
         self.leave_out_items_without_a_place();
     }
 
@@ -1155,24 +1232,28 @@ impl Loaded<'_> {
 
     fn try_again(&mut self, before: &[Extension]) {
         while let Some((at, extension)) = self.loads_now(before) {
-            self.out_of_range.remove(at);
+            self.not_loaded.remove(at);
             self.add(extension);
         }
     }
 
     fn loads_now(&mut self, before: &[Extension]) -> Option<(usize, Extension)> {
-        for at in 0..self.out_of_range.len() {
-            let off = &self.out_of_range[at];
+        for at in 0..self.not_loaded.len() {
+            let off = &self.not_loaded[at];
             if off.had_loaded {
                 continue;
             }
             let running = self.running(before);
             match self
                 .loader
-                .load_among_running(&off.root, &running, off.yours)
+                .load_among_running(&off.root, &running, off.whose)
             {
                 Ok(extension) => return Some((at, extension)),
-                Err(error) => self.out_of_range[at].reason = why(&error),
+                Err(error) => {
+                    let off = &mut self.not_loaded[at];
+                    off.turned_off |= out_of_range(&error).is_some();
+                    off.reason = why(&error);
+                }
             }
         }
         None
@@ -1217,13 +1298,11 @@ impl Loaded<'_> {
             };
             let old = &self.extensions[at];
             let running = self.running(before);
-            match self.loader.load_among_running(&old.root, &running, true) {
-                Ok(extension) => {
-                    self.extensions[at] = Extension {
-                        replaces_shipped: old.replaces_shipped,
-                        ..extension
-                    };
-                }
+            match self
+                .loader
+                .load_among_running(&old.root, &running, old.whose)
+            {
+                Ok(extension) => self.extensions[at] = extension,
                 Err(error) => {
                     self.give_way(&package, why(&error), before);
                     gave_way = true;
@@ -1236,7 +1315,7 @@ impl Loaded<'_> {
     fn checked(&self) -> impl Iterator<Item = &Extension> {
         self.extensions
             .iter()
-            .filter(|extension| extension.yours && !self.from_before.contains(&extension.package))
+            .filter(|extension| extension.yours() && !self.from_before.contains(&extension.package))
     }
 
     fn give_way(&mut self, package: &str, reason: String, before: &[Extension]) {
@@ -1247,11 +1326,12 @@ impl Loaded<'_> {
         if let Some(instead) = self.instead_of(Some(package), &off.root, before) {
             self.extensions.insert(at, instead);
         }
-        self.out_of_range.push(TurnedOff {
+        self.not_loaded.push(NotLoaded {
             root: off.root,
-            yours: off.yours,
+            whose: off.whose,
             package: Some(off.package),
             reason,
+            turned_off: true,
             had_loaded: true,
         });
     }
@@ -1275,27 +1355,68 @@ impl Loaded<'_> {
         Some(old.clone())
     }
 
-    fn say_what_was_turned_off(&mut self, before: &[Extension]) {
-        for off in std::mem::take(&mut self.out_of_range) {
+    fn say_what_didnt_load(&mut self, before: &[Extension]) {
+        for off in std::mem::take(&mut self.not_loaded) {
             let package = off.package.as_deref();
             if !package.is_some_and(|package| self.holds(package)) {
                 let instead = self.instead_of(package, &off.root, before);
                 self.extensions.extend(instead);
             }
-            let reason = format!("{}{}", off.reason, self.what_runs_instead(&off));
+            if self.runs_under_yours(&off) {
+                continue;
+            }
+            let instead = if off.turned_off {
+                self.what_runs_instead(&off)
+            } else {
+                ""
+            };
+            let reason = format!("{}{instead}", off.reason);
             self.problems
-                .push(didnt_load(&off.root, off.yours, &reason));
+                .push(didnt_load(&off.root, off.whose, &reason));
         }
     }
 
-    fn what_runs_instead(&self, off: &TurnedOff) -> &'static str {
+    fn runs_under_yours(&self, off: &NotLoaded) -> bool {
+        off.whose == Whose::Downloaded
+            && self.extensions.iter().any(|runs| {
+                runs.whose == Whose::Yours && named_for(&off.root, &runs.package) && !runs.removed()
+            })
+    }
+
+    fn say_what_was_removed(&mut self) {
+        let removed = self
+            .extensions
+            .iter()
+            .filter(|runs| self.from_before.contains(&runs.package) && runs.removed())
+            .map(|runs| {
+                format!(
+                    "{} was removed; it keeps running until Mozaic restarts",
+                    runs.package
+                )
+            });
+        self.problems.extend(removed);
+    }
+
+    fn note_what_replaces_shipped(&mut self) {
+        for extension in &mut self.extensions {
+            extension.replaces_shipped = self
+                .shadowed
+                .iter()
+                .any(|under| under.whose == Whose::Shipped && under.package == extension.package);
+        }
+    }
+
+    fn what_runs_instead(&self, off: &NotLoaded) -> &'static str {
         let runs = self
             .extensions
             .iter()
             .find(|runs| off.package.as_ref() == Some(&runs.package) || runs.root == off.root);
         match runs {
-            Some(runs) if off.yours && !runs.yours => {
+            Some(runs) if off.whose == Whose::Yours && runs.whose == Whose::Shipped => {
                 "; the one that came with Mozaic runs instead"
+            }
+            Some(runs) if off.whose == Whose::Yours && runs.whose == Whose::Downloaded => {
+                "; the download under it runs instead"
             }
             Some(runs) if self.from_before.contains(&runs.package) => {
                 "; it keeps running as it was until Mozaic restarts"
@@ -1304,12 +1425,20 @@ impl Loaded<'_> {
         }
     }
 
-    fn stopped(&mut self, root: &Path, yours: bool, error: &anyhow::Error) {
-        self.out_of_range.push(TurnedOff {
+    fn load(&mut self, root: &Path, whose: Whose) {
+        match self.loader.load_among_folders(root, whose) {
+            Ok(extension) => self.add(extension),
+            Err(error) => self.didnt_load(root, whose, &error),
+        }
+    }
+
+    fn didnt_load(&mut self, root: &Path, whose: Whose, error: &anyhow::Error) {
+        self.not_loaded.push(NotLoaded {
             root: root.to_owned(),
-            yours,
+            whose,
             package: package_in(root),
             reason: why(error),
+            turned_off: out_of_range(error).is_some(),
             had_loaded: false,
         });
     }
@@ -1353,48 +1482,69 @@ impl Loaded<'_> {
         }
     }
 
-    fn keep_running(&mut self, before: &[Extension]) {
+    fn put_back_removed(&mut self, before: &[Extension]) {
         for old in before {
-            let failed = old.yours
-                && old.root.join("mozaic.toml").is_file()
-                && !self.extensions.iter().any(|new| new.root == old.root)
-                && !self.out_of_range.iter().any(|off| off.root == old.root);
-            if failed {
-                let gave_way = self
-                    .extensions
-                    .extract_if(.., |new| new.package == old.package);
-                self.shadowed.extend(gave_way.filter(|new| !new.yours));
-                self.extensions.push(old.clone());
-                self.from_before.insert(old.package.clone());
+            if !self.holds(&old.package) && old.removed() {
+                self.keep(old);
             }
         }
     }
 
+    fn keep_running(&mut self, before: &[Extension]) {
+        for old in before {
+            let stopped_on_a_range = self
+                .not_loaded
+                .iter()
+                .any(|off| off.turned_off && off.root == old.root);
+            let loaded = self
+                .extensions
+                .iter()
+                .chain(&self.shadowed)
+                .any(|new| new.root == old.root);
+            let outranked = self
+                .position(&old.package)
+                .is_some_and(|at| !old.outranks(&self.extensions[at]));
+            if !(stopped_on_a_range || loaded || outranked || old.removed()) {
+                self.keep(old);
+            }
+        }
+    }
+
+    fn keep(&mut self, old: &Extension) {
+        self.add(old.clone());
+        self.from_before.insert(old.package.clone());
+    }
+
     fn add(&mut self, extension: Extension) {
-        let same = |other: &Extension| other.package == extension.package;
-        let Some(at) = self.extensions.iter().position(same) else {
+        let Some(at) = self.position(&extension.package) else {
             self.extensions.push(extension);
             return;
         };
-        let there = &mut self.extensions[at];
-        match (there.yours, extension.yours) {
-            (false, true) => {
-                let yours = Extension {
-                    replaces_shipped: true,
-                    ..extension
-                };
-                self.shadowed.push(std::mem::replace(there, yours));
-            }
-            (true, false) => {
-                there.replaces_shipped = true;
-                self.shadowed.push(extension);
-            }
-            _ => self.problems.push(format!(
+        let there = &self.extensions[at];
+        let from_before = self.from_before.contains(&there.package);
+        let stands_in = from_before && (there.root == extension.root || there.removed());
+        if !(stands_in || extension.outranks(there)) {
+            self.goes_under(at, extension);
+            return;
+        }
+        let package = extension.package.clone();
+        let gave_way = std::mem::replace(&mut self.extensions[at], extension);
+        if !self.from_before.remove(&package) {
+            self.goes_under(at, gave_way);
+        }
+    }
+
+    fn goes_under(&mut self, at: usize, extension: Extension) {
+        let runs = &self.extensions[at];
+        if runs.whose == extension.whose {
+            self.problems.push(format!(
                 "{} and {} both hold {}, so only the first loads",
-                there.root.display(),
+                runs.root.display(),
                 extension.root.display(),
                 extension.package
-            )),
+            ));
+        } else {
+            self.shadowed.push(extension);
         }
     }
 }
@@ -1410,7 +1560,7 @@ pub fn fingerprint(dirs: &[&Path], shared: &Path) -> Fingerprint {
                 .into_iter()
                 .flatten()
                 .filter_map(|entry| Some(entry.ok()?.path()));
-            ["mozaic.toml", "folds.wasm", "reactor.wasm", BUILDING]
+            [MANIFEST, "folds.wasm", "reactor.wasm", BUILDING]
                 .map(|file| root.join(file))
                 .into_iter()
                 .chain(wit)
@@ -1429,7 +1579,7 @@ pub(crate) fn roots(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let mut roots: Vec<PathBuf> = std::fs::read_dir(dir)
         .with_context(|| format!("reading the extensions in {}", dir.display()))?
         .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| path.join("mozaic.toml").is_file())
+        .filter(|path| has_manifest(path))
         .collect();
     roots.sort();
     Ok(roots)
@@ -1452,9 +1602,9 @@ fn load_one(
     kit: &Kit,
     cache: &Cache,
     release: Option<&str>,
-    yours: bool,
+    whose: Whose,
 ) -> anyhow::Result<Extension> {
-    let manifest = root.join("mozaic.toml");
+    let manifest = root.join(MANIFEST);
     if let Some(out) = release.and_then(|release| outside(&manifest, release)) {
         return Err(out.into());
     }
@@ -1666,7 +1816,7 @@ fn load_one(
     }
     let extension = Extension {
         root: root.to_owned(),
-        yours,
+        whose,
         replaces_shipped: false,
         contributions,
         manifest,
@@ -1819,7 +1969,10 @@ mod tests {
     }
 
     fn written(folder: &Path, name: &str, wit: &str, manifest: &str) {
-        let root = folder.join(name);
+        written_in(&folder.join(name), name, wit, manifest);
+    }
+
+    fn written_in(root: &Path, name: &str, wit: &str, manifest: &str) {
         std::fs::create_dir_all(root.join("wit")).unwrap();
         std::fs::write(root.join("mozaic.toml"), manifest).unwrap();
         std::fs::write(
@@ -1833,7 +1986,7 @@ mod tests {
         extensions: Vec<Extension>,
         problems: Vec<String>,
         unheard: Vec<String>,
-        shadowed: Vec<(String, bool)>,
+        shadowed: Vec<(String, Whose)>,
     }
 
     fn settled_for(release: Option<&str>, dir: &Path, before: &[Extension]) -> Settled {
@@ -1841,7 +1994,15 @@ mod tests {
         std::fs::create_dir_all(&builtins).unwrap();
         let cache = Cache::new(dir.join("folds"), mozaic_host::engine().unwrap());
         let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
-        let mut loaded = load_for(release, &builtins, &yours, &wit, &cache).unwrap();
+        let mut loaded = load_for(
+            release,
+            &builtins,
+            &yours,
+            &dir.join("installed"),
+            &wit,
+            &cache,
+        )
+        .unwrap();
         loaded.settle(before);
         Settled {
             problems: loaded.lines(),
@@ -1849,7 +2010,7 @@ mod tests {
             shadowed: loaded
                 .shadowed
                 .iter()
-                .map(|each| (each.package.clone(), each.yours))
+                .map(|each| (each.package.clone(), each.whose))
                 .collect(),
             extensions: loaded.extensions,
         }
@@ -1948,8 +2109,9 @@ mod tests {
         assert!(packages(&loaded_for(Some("0.2.0"), dir.path())).is_empty());
     }
 
-    const SHIPPED: bool = false;
-    const YOURS: bool = true;
+    const DOWNLOADED: Whose = Whose::Downloaded;
+    const SHIPPED: Whose = Whose::Shipped;
+    const YOURS: Whose = Whose::Yours;
     const PROVIDES: &str = "interface facts { record turned { at: u64 } } interface requests { send: func() -> result<_, string>; }";
     const PLAIN: &str = "interface types { type id = string; }";
     const KEEPS_RUNNING: &str = "; it keeps running as it was until Mozaic restarts";
@@ -1962,25 +2124,36 @@ mod tests {
             Folders(tempfile::tempdir().unwrap())
         }
 
-        fn holder(&self, yours: bool) -> PathBuf {
-            self.0.path().join(if yours { "yours" } else { "builtins" })
+        fn holder(&self, whose: Whose) -> PathBuf {
+            self.0.path().join(match whose {
+                DOWNLOADED => "installed",
+                SHIPPED => "builtins",
+                YOURS => "yours",
+            })
         }
 
-        fn write(&self, yours: bool, name: &str, version: &str, wit: &str, uses: &[(&str, &str)]) {
+        fn root(&self, whose: Whose, name: &str) -> PathBuf {
+            self.holder(whose).join(match whose {
+                DOWNLOADED => format!("t-{name}"),
+                SHIPPED | YOURS => name.to_owned(),
+            })
+        }
+
+        fn write(&self, whose: Whose, name: &str, version: &str, wit: &str, uses: &[(&str, &str)]) {
             let uses: String = uses
                 .iter()
                 .map(|(package, range)| format!("\"{package}\" = \"{range}\"\n"))
                 .collect();
-            written(
-                &self.holder(yours),
+            written_in(
+                &self.root(whose, name),
                 name,
                 &format!("{version}; {wit}"),
                 &format!("[uses]\n{uses}"),
             );
         }
 
-        fn provide(&self, yours: bool, version: &str) {
-            self.write(yours, "agent", version, PROVIDES, &[]);
+        fn provide(&self, whose: Whose, version: &str) {
+            self.write(whose, "agent", version, PROVIDES, &[]);
         }
 
         fn queue(&self, range: &str) {
@@ -1988,16 +2161,20 @@ mod tests {
         }
 
         fn broken(&self, name: &str, version: &str) {
-            written(
-                &self.holder(YOURS),
+            self.break_it(YOURS, name, version);
+        }
+
+        fn break_it(&self, whose: Whose, name: &str, version: &str) {
+            written_in(
+                &self.root(whose, name),
                 name,
                 &format!("{version}; {PROVIDES}"),
                 "brand-new = true\n",
             );
         }
 
-        fn remove(&self, yours: bool, name: &str) {
-            std::fs::remove_dir_all(self.holder(yours).join(name)).unwrap();
+        fn remove(&self, whose: Whose, name: &str) {
+            std::fs::remove_dir_all(self.root(whose, name)).unwrap();
         }
 
         fn start(&self) -> Settled {
@@ -2009,9 +2186,13 @@ mod tests {
         }
 
         fn didnt_load(&self, name: &str, reason: &str) -> String {
+            self.said(YOURS, name, reason)
+        }
+
+        fn said(&self, whose: Whose, name: &str, reason: &str) -> String {
             format!(
                 "your extension in {} didn't load: {reason}",
-                self.holder(YOURS).join(name).display()
+                self.root(whose, name).display()
             )
         }
     }
@@ -2107,7 +2288,7 @@ mod tests {
         folders.write(YOURS, "agent", "0.14.0", PROVIDES, &[("t:base", "<0.2")]);
         folders.queue("<0.14");
         let running = folders.start();
-        assert!(running.of("t:agent").yours && running.of("t:agent").replaces_shipped);
+        assert!(running.of("t:agent").yours() && running.of("t:agent").replaces_shipped);
         assert_eq!(
             running.problems,
             [folders.didnt_load(
@@ -2119,7 +2300,7 @@ mod tests {
         let gave_way = |loaded: &Settled, said: &str| {
             assert_eq!(packages(loaded), ["t:agent", "t:base", "t:queue"]);
             assert_eq!(loaded.of("t:agent").version(), "0.13.0");
-            assert!(!loaded.of("t:agent").yours);
+            assert!(!loaded.of("t:agent").yours());
             assert_eq!(loaded.stamps("t:queue"), ["0.13.0"]);
             assert_eq!(
                 loaded.problems,
@@ -2278,7 +2459,7 @@ mod tests {
         folders.provide(SHIPPED, "0.13.0");
         folders.provide(YOURS, "0.14.0");
         let running = load(&[]);
-        assert!(running.of("t:agent").yours);
+        assert!(running.of("t:agent").yours());
         written(
             &folders.holder(YOURS),
             "agent",
@@ -2287,7 +2468,7 @@ mod tests {
         );
         let loaded = load(&running.extensions);
         assert_eq!(packages(&loaded), ["t:agent"]);
-        assert!(!loaded.of("t:agent").yours);
+        assert!(!loaded.of("t:agent").yours());
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
     }
 
@@ -2368,7 +2549,7 @@ mod tests {
         folders.broken("queue", "0.2.0");
         let loaded = folders.reload(&running);
         assert_eq!(packages(&loaded), ["t:agent", "t:git", "t:queue"]);
-        assert!(loaded.of("t:queue").yours);
+        assert!(loaded.of("t:queue").yours());
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
         assert!(loaded.problems[0].contains("brand-new"));
         let gave_way = ["t:agent", "t:queue"].map(|package| (package.to_owned(), SHIPPED));
@@ -2386,7 +2567,7 @@ mod tests {
         folders.write(YOURS, "asks", "0.1.0", PLAIN, &[("t:base", "<0.2")]);
         folders.write(YOURS, "base", "0.2.0", PLAIN, &[("t:agent", "<0.14")]);
         let loaded = folders.start();
-        assert!(loaded.of("t:asks").yours);
+        assert!(loaded.of("t:asks").yours());
         assert_eq!(loaded.of("t:base").version(), "0.1.0");
         let said = format!("it works with t:agent <0.14, and 0.14.0 is running{SHIPPED_RUNS}");
         assert_eq!(loaded.problems, [folders.didnt_load("base", &said)]);
@@ -2439,7 +2620,7 @@ mod tests {
         assert_eq!(reloaded.problems, [said(KEEPS_RUNNING)]);
         folders.provide(YOURS, "0.13.5");
         let yours = load(&running.extensions);
-        assert!(yours.of("t:agent").yours);
+        assert!(yours.of("t:agent").yours());
         assert_eq!(yours.problems, [said("")]);
     }
 
@@ -2582,7 +2763,14 @@ mod tests {
         std::fs::write(yours.join("building").join(BUILDING), "").unwrap();
         let cache = Cache::new(dir.path().join("folds"), mozaic_host::engine().unwrap());
         let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
-        let loaded = load(&builtins, &yours, &wit, &cache).unwrap();
+        let loaded = load(
+            &builtins,
+            &yours,
+            &dir.path().join("installed"),
+            &wit,
+            &cache,
+        )
+        .unwrap();
         assert!(loaded.extensions.is_empty());
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
         assert!(loaded.problems[0].contains("unbuilt isn't built yet"));
@@ -2621,14 +2809,22 @@ mod tests {
         }
         let cache = Cache::new(dir.path().join("folds"), mozaic_host::engine().unwrap());
         let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
-        let loaded = load(&builtins, &yours, &wit, &cache).unwrap();
+        let mut loaded = load(
+            &builtins,
+            &yours,
+            &dir.path().join("installed"),
+            &wit,
+            &cache,
+        )
+        .unwrap();
+        loaded.settle(&[]);
         let packages: Vec<&str> = loaded
             .extensions
             .iter()
             .map(|extension| extension.package.as_str())
             .collect();
         assert_eq!(packages, ["t:base", "t:mid", "t:top"]);
-        assert!(loaded.extensions.iter().all(|extension| !extension.yours));
+        assert!(loaded.extensions.iter().all(|extension| !extension.yours()));
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
         assert!(
             loaded.problems[0].contains("package 't:shell@0.5.0' not found"),
@@ -2663,11 +2859,19 @@ mod tests {
         }
         let cache = Cache::new(dir.path().join("folds"), mozaic_host::engine().unwrap());
         let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
-        let loaded = load(&builtins, &yours, &wit, &cache).unwrap();
+        let mut loaded = load(
+            &builtins,
+            &yours,
+            &dir.path().join("installed"),
+            &wit,
+            &cache,
+        )
+        .unwrap();
+        loaded.settle(&[]);
         let packages: Vec<(&str, bool)> = loaded
             .extensions
             .iter()
-            .map(|extension| (extension.package.as_str(), extension.yours))
+            .map(|extension| (extension.package.as_str(), extension.yours()))
             .collect();
         assert_eq!(packages, [("t:one", false), ("t:two", false)]);
         let said = |name: &str| {
@@ -2695,6 +2899,382 @@ mod tests {
             "{}",
             said("three")
         );
+    }
+
+    const REMOVED: &str = "t:agent was removed; it keeps running until Mozaic restarts";
+    const DOWNLOAD_RUNS: &str = "; the download under it runs instead";
+
+    impl Settled {
+        fn runs(&self, package: &str, whose: Whose, version: &str) {
+            let runs = self.of(package);
+            assert_eq!((runs.whose, runs.version()), (whose, version));
+        }
+
+        fn under(&self, shadowed: &[Whose]) {
+            let all: Vec<Whose> = self.shadowed.iter().map(|(_, whose)| *whose).collect();
+            assert_eq!(all, shadowed);
+        }
+
+        fn says_only(&self, start: &str) {
+            assert_eq!(self.problems.len(), 1, "{:?}", self.problems);
+            assert!(self.problems[0].starts_with(start), "{:?}", self.problems);
+        }
+    }
+
+    #[test]
+    fn a_download_runs_when_nothing_else_holds_its_package_and_goes_under_your_copy() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        let alone = folders.start();
+        alone.no_problems();
+        alone.runs("t:agent", DOWNLOADED, "0.13.0");
+        assert_eq!(alone.of("t:agent").listed().source, Source::Yours);
+        folders.provide(YOURS, "0.14.0");
+        let yours = folders.start();
+        yours.no_problems();
+        yours.runs("t:agent", YOURS, "0.14.0");
+        yours.under(&[DOWNLOADED]);
+        assert!(!yours.of("t:agent").replaces_shipped);
+    }
+
+    #[test]
+    fn a_download_of_a_package_mozaic_ships_or_in_a_folder_named_for_another_never_loads() {
+        let folders = Folders::new();
+        folders.provide(SHIPPED, "0.13.0");
+        folders.provide(DOWNLOADED, "0.14.0");
+        written(
+            &folders.holder(DOWNLOADED),
+            "queue",
+            &format!("0.1.0; {PLAIN}"),
+            "",
+        );
+        let lines = [
+            format!(
+                "your extension in {} didn't load: it holds t:queue, but its folder is named for another package",
+                folders.holder(DOWNLOADED).join("queue").display()
+            ),
+            folders.said(
+                DOWNLOADED,
+                "agent",
+                "Mozaic ships t:agent now, so this download is off; mozaic ext remove t:agent takes it away",
+            ),
+        ];
+        let loaded = folders.start();
+        assert_eq!(packages(&loaded), ["t:agent"]);
+        loaded.runs("t:agent", SHIPPED, "0.13.0");
+        loaded.under(&[]);
+        assert_eq!(loaded.problems, lines);
+        folders.provide(YOURS, "0.15.0");
+        let yours = folders.start();
+        yours.runs("t:agent", YOURS, "0.15.0");
+        assert!(yours.of("t:agent").replaces_shipped);
+        yours.under(&[SHIPPED]);
+        assert_eq!(yours.problems, lines);
+    }
+
+    #[test]
+    fn a_download_runs_at_a_start_when_your_copy_cant_and_is_a_problem_only_when_yours_doesnt_run()
+    {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.broken("agent", "0.14.0");
+        let instead = folders.start();
+        instead.runs("t:agent", DOWNLOADED, "0.13.0");
+        instead.says_only(&folders.didnt_load("agent", ""));
+
+        folders.break_it(DOWNLOADED, "agent", "0.13.0");
+        let neither = folders.start();
+        assert_eq!(packages(&neither), Vec::<&str>::new());
+        assert_eq!(neither.problems.len(), 2, "{:?}", neither.problems);
+
+        folders.provide(YOURS, "0.14.0");
+        folders.start().no_problems();
+        written_in(
+            &folders.root(DOWNLOADED, "agent"),
+            "agent",
+            "0.15.0 and more",
+            "",
+        );
+        folders.start().no_problems();
+        folders.write(DOWNLOADED, "agent", "0.15.0", PROVIDES, &[("t:none", "1")]);
+        folders.start().no_problems();
+    }
+
+    #[test]
+    fn your_copy_takes_over_from_a_running_download_and_the_download_from_a_removed_copy() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        let download = folders.start();
+        folders.provide(YOURS, "0.13.0");
+        let fork = folders.reload(&download);
+        fork.no_problems();
+        fork.runs("t:agent", YOURS, "0.13.0");
+        fork.under(&[DOWNLOADED]);
+        assert!(!fork.of("t:agent").same_as(download.of("t:agent")));
+
+        folders.broken("agent", "0.14.0");
+        let mut kept = folders.reload(&fork);
+        for _ in 0..2 {
+            kept.runs("t:agent", YOURS, "0.13.0");
+            kept.under(&[DOWNLOADED]);
+            kept.says_only(&folders.didnt_load("agent", ""));
+            kept = folders.reload(&kept);
+        }
+
+        folders.remove(YOURS, "agent");
+        let back = folders.reload(&kept);
+        back.no_problems();
+        back.runs("t:agent", DOWNLOADED, "0.13.0");
+        back.under(&[]);
+    }
+
+    #[test]
+    fn a_removed_package_keeps_running_and_says_so_until_a_restart() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.queue(">=0.13");
+        let mut running = folders.start();
+        folders.remove(DOWNLOADED, "agent");
+        for _ in 0..2 {
+            running = folders.reload(&running);
+            running.runs("t:agent", DOWNLOADED, "0.13.0");
+            assert_eq!(running.stamps("t:queue"), ["0.13.0"]);
+            assert_eq!(running.problems, [REMOVED]);
+        }
+        folders.provide(YOURS, "0.14.0");
+        let again = folders.reload(&running);
+        again.no_problems();
+        again.runs("t:agent", YOURS, "0.14.0");
+
+        folders.break_it(DOWNLOADED, "agent", "0.13.0");
+        folders.remove(YOURS, "agent");
+        let last = folders.reload(&again);
+        last.runs("t:agent", YOURS, "0.14.0");
+        assert_eq!(last.problems.len(), 2, "{:?}", last.problems);
+        assert!(last.problems.contains(&REMOVED.to_owned()));
+        assert_eq!(packages(&folders.start()), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_package_whose_folder_now_holds_another_keeps_running_beside_it() {
+        let folders = Folders::new();
+        folders.provide(YOURS, "0.13.0");
+        let running = folders.start();
+        std::fs::remove_file(folders.root(YOURS, "agent").join("wit/agent.wit")).unwrap();
+        written_in(
+            &folders.root(YOURS, "agent"),
+            "renamed",
+            &format!("0.1.0; {PLAIN}"),
+            "",
+        );
+        let mut loaded = folders.reload(&running);
+        for _ in 0..2 {
+            assert_eq!(packages(&loaded), ["t:renamed", "t:agent"]);
+            assert_eq!(loaded.problems, [REMOVED]);
+            loaded = folders.reload(&loaded);
+        }
+    }
+
+    #[test]
+    fn a_download_whose_update_doesnt_load_keeps_running_until_your_copy_takes_over() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        let running = folders.start();
+        folders.break_it(DOWNLOADED, "agent", "0.14.0");
+        let kept = folders.reload(&running);
+        kept.runs("t:agent", DOWNLOADED, "0.13.0");
+        kept.says_only(&folders.said(DOWNLOADED, "agent", ""));
+        folders.provide(YOURS, "0.15.0");
+        let yours = folders.reload(&kept);
+        yours.runs("t:agent", YOURS, "0.15.0");
+        yours.no_problems();
+    }
+
+    #[test]
+    fn of_two_of_yours_with_one_package_the_first_by_folder_runs_whichever_was_running() {
+        let folders = Folders::new();
+        let (first, second) = (
+            folders.holder(YOURS).join("a"),
+            folders.holder(YOURS).join("b"),
+        );
+        let good = |root: &Path, version: &str| {
+            written_in(root, "agent", &format!("{version}; {PROVIDES}"), "");
+        };
+        let broken = |root: &Path| {
+            written_in(
+                root,
+                "agent",
+                &format!("0.15.0; {PROVIDES}"),
+                "brand-new = true\n",
+            );
+        };
+        let both = format!(
+            "{} and {} both hold t:agent, so only the first loads",
+            first.display(),
+            second.display()
+        );
+        broken(&first);
+        good(&second, "0.14.0");
+        let running = folders.start();
+        running.runs("t:agent", YOURS, "0.14.0");
+
+        good(&first, "0.13.0");
+        for then in [both.as_str(), "your extension in "] {
+            let loaded = folders.reload(&running);
+            loaded.runs("t:agent", YOURS, "0.13.0");
+            loaded.says_only(then);
+            broken(&second);
+        }
+
+        good(&second, "0.14.0");
+        let running = folders.reload(&running);
+        broken(&first);
+        let kept = folders.reload(&running);
+        kept.runs("t:agent", YOURS, "0.13.0");
+        assert!(kept.problems.contains(&both), "{:?}", kept.problems);
+        assert_eq!(kept.problems.len(), 2, "{:?}", kept.problems);
+    }
+
+    #[test]
+    fn one_pinned_to_the_download_loads_while_your_copy_of_it_doesnt_run() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.write(
+            DOWNLOADED,
+            "last",
+            "0.1.0",
+            "world uses { import t:queue/types@0.1.0; }",
+            &[],
+        );
+        folders.write(
+            YOURS,
+            "queue",
+            "0.1.0",
+            &format!("{LOGS_AGENT} {PLAIN}"),
+            &[],
+        );
+        let all = ["t:agent", "t:last", "t:queue"];
+        let sorted = |loaded: &Settled| {
+            let mut all: Vec<String> = packages(loaded).into_iter().map(str::to_owned).collect();
+            all.sort();
+            all
+        };
+        let building = folders.root(YOURS, "agent").join(BUILDING);
+        folders.broken("agent", "0.14.0");
+        let broken = folders.start();
+        assert_eq!(sorted(&broken), all);
+        broken.says_only(&folders.didnt_load("agent", ""));
+        folders.provide(YOURS, "0.14.0");
+        std::fs::write(&building, "").unwrap();
+        let running = folders.start();
+        assert_eq!(sorted(&running), all);
+        running.no_problems();
+        assert_eq!(running.stamps("t:queue"), ["0.13.0"]);
+
+        std::fs::remove_file(&building).unwrap();
+        let started = folders.start();
+        assert!(!sorted(&started).contains(&"t:queue".to_owned()));
+        assert!(started.problems[0].starts_with(&folders.didnt_load("queue", "")));
+        let reloaded = folders.reload(&running);
+        assert_eq!(sorted(&reloaded), all);
+        reloaded.runs("t:agent", YOURS, "0.14.0");
+        assert_eq!(reloaded.stamps("t:queue"), ["0.13.0"]);
+        assert!(reloaded.problems[0].starts_with(&folders.didnt_load("queue", "")));
+    }
+
+    #[test]
+    fn a_download_that_loads_only_beside_what_runs_still_takes_over_from_a_removed_copy() {
+        let folders = Folders::new();
+        folders.write(DOWNLOADED, "base", "0.1.0", PLAIN, &[]);
+        folders.write(DOWNLOADED, "agent", "0.13.0", TURNS_AT_BASE, &[]);
+        folders.provide(YOURS, "0.14.0");
+        let running = folders.start();
+        running.no_problems();
+        folders.broken("base", "0.2.0");
+        folders.remove(YOURS, "agent");
+        let loaded = folders.reload(&running);
+        loaded.runs("t:agent", DOWNLOADED, "0.13.0");
+        loaded.says_only(&folders.didnt_load("base", ""));
+    }
+
+    #[test]
+    fn your_copy_out_of_range_gives_way_to_the_download_which_is_checked_too() {
+        let folders = Folders::new();
+        folders.write(SHIPPED, "base", "0.2.0", PLAIN, &[]);
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.queue(">=0.13");
+        let running = folders.start();
+        folders.write(YOURS, "agent", "0.14.0", PROVIDES, &[("t:base", "<0.2")]);
+        let off = format!("it works with t:base <0.2, and 0.2.0 is running{DOWNLOAD_RUNS}");
+        for loaded in [folders.start(), folders.reload(&running)] {
+            loaded.runs("t:agent", DOWNLOADED, "0.13.0");
+            assert_eq!(loaded.problems, [folders.didnt_load("agent", &off)]);
+            assert_eq!(loaded.stamps("t:queue"), ["0.13.0"]);
+        }
+        folders.write(
+            DOWNLOADED,
+            "agent",
+            "0.13.1",
+            PROVIDES,
+            &[("t:base", "<0.1")],
+        );
+        let kept = folders.reload(&running);
+        kept.runs("t:agent", DOWNLOADED, "0.13.0");
+        let under = format!("it works with t:base <0.1, and 0.2.0 is running{KEEPS_RUNNING}");
+        assert_eq!(
+            kept.problems,
+            [
+                folders.didnt_load("agent", &off),
+                folders.said(DOWNLOADED, "agent", &under)
+            ]
+        );
+    }
+
+    #[test]
+    fn what_cant_be_read_among_the_downloads_stops_nothing_else() {
+        let folders = Folders::new();
+        folders.write(YOURS, "other", "0.1.0", PLAIN, &[]);
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.write(DOWNLOADED, "queue", "0.1.0", PLAIN, &[]);
+        let locked = |folder: &Path, load: &dyn Fn() -> Settled| {
+            let mode = |mode| {
+                let permissions = std::os::unix::fs::PermissionsExt::from_mode(mode);
+                std::fs::set_permissions(folder, permissions).unwrap();
+            };
+            mode(0o000);
+            let loaded = load();
+            mode(0o755);
+            loaded
+        };
+        let wit = folders.root(DOWNLOADED, "agent").join("wit");
+        let one = locked(&wit, &|| folders.start());
+        assert_eq!(packages(&one), ["t:other", "t:queue"]);
+        one.says_only(&folders.said(DOWNLOADED, "agent", "reading "));
+        let installed = folders.holder(DOWNLOADED);
+        let none = locked(&installed, &|| folders.start());
+        assert_eq!(packages(&none), ["t:other"]);
+        none.no_problems();
+        let running = folders.start();
+        let kept = locked(&installed, &|| folders.reload(&running));
+        assert_eq!(packages(&kept).len(), 3);
+        kept.no_problems();
+    }
+
+    #[test]
+    fn the_versions_an_extension_keeps_in_history_are_only_for_builds() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.14.0");
+        let history = folders.root(DOWNLOADED, "agent").join("wit/history");
+        std::fs::create_dir_all(&history).unwrap();
+        std::fs::write(
+            history.join("agent@0.13.0.wit"),
+            format!("package t:agent@0.13.0; {PROVIDES}"),
+        )
+        .unwrap();
+        folders.write(YOURS, "queue", "0.1.0", LOGS_AGENT, &[]);
+        let loaded = folders.start();
+        assert_eq!(packages(&loaded), ["t:agent"]);
+        loaded.says_only(&folders.didnt_load("queue", ""));
     }
 
     #[test]
