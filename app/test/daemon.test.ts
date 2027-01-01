@@ -4,7 +4,7 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "../src/main/daemon.ts"
 
 const scratch = () => {
@@ -111,7 +111,9 @@ describe("starting the daemon", () => {
     const old = await running(socket, "")
     const binary = script(dir, "exit 1")
     builtAt(binary, 60)
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, asking(true).restart, 2)))
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, asking(true).restart, { stop: 2 })),
+    )
     old.kill("SIGKILL")
     expect(error.message).toBe(`mozaicd (process ${old.pid}) didn't stop, so the rebuilt one wasn't started.`)
   })
@@ -162,7 +164,7 @@ describe("starting the daemon", () => {
   it("points to the log when the daemon never answers", async () => {
     const { dir, socket, log } = scratch()
     const binary = script(dir, "exit 1")
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2)))
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 2 })))
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
   })
 
@@ -173,7 +175,7 @@ describe("starting the daemon", () => {
     const server = net.createServer((client) => client.destroy())
     setTimeout(() => server.listen(socket), 600)
     const { asked, restart } = asking(false)
-    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, 200, 60_000))
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, { againMs: 60_000 }))
     server.close()
     expect(asked.times).toBe(1)
     expect(readFileSync(log, "utf8")).toBe("refused\n")
@@ -187,7 +189,7 @@ describe("starting the daemon", () => {
     builtAt(binary, 60)
     setTimeout(() => rmSync(held), 300)
     const { asked, restart } = asking(false)
-    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, 200, 100))
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, { againMs: 100 }))
     await Effect.runPromise(stopDaemon({ socket }))
     expect(asked.times).toBe(0)
     expect(readFileSync(log, "utf8")).toBe("started\n")
@@ -196,7 +198,9 @@ describe("starting the daemon", () => {
   it("gives up at the limit when it is refused and nothing ever answers", async () => {
     const { dir, socket, log } = scratch()
     const binary = script(dir, "exit 75")
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 10, 100)))
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 10, againMs: 100 })),
+    )
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
   })
 
@@ -206,7 +210,9 @@ describe("starting the daemon", () => {
   ])("fails at once when its daemon %s", async (_, body) => {
     const { dir, socket, log } = scratch()
     const binary = script(dir, `echo "tried"\n${body}`)
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2400, 100)))
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 2400, againMs: 100 })),
+    )
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
     expect(readFileSync(log, "utf8")).toBe("tried\n")
   })
@@ -242,11 +248,49 @@ describe("starting the daemon", () => {
       dir,
       `mkdir "${path.join(dir, "lock")}" 2>/dev/null || exit 75\necho "started"\nsleep 0.3\n${serving(socket)}`,
     )
-    const opening = () => Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, 200, 100))
+    const opening = () => Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, { againMs: 100 }))
     await Promise.all([opening(), opening()])
     await Effect.runPromise(stopDaemon({ socket }))
     expect(readFileSync(log, "utf8")).toBe("started\n")
   }, 15_000)
+
+  it("says when it starts a daemon and when one answers", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, serving(socket))
+    builtAt(binary, -60)
+    const said: string[] = []
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, {}, starting))
+    expect(said).toEqual(["begun", "answered"])
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, {}, starting))
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(said).toEqual(["begun", "answered"])
+  }, 15_000)
+
+  it("says a daemon answered before asking about one it didn't start", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 75")
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 200)
+    const said: string[] = []
+    const restart = Effect.sync(() => {
+      said.push("asked")
+      return false
+    })
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart, { againMs: 60_000 }, starting))
+    server.close()
+    expect(said).toEqual(["begun", "answered", "asked"])
+  }, 15_000)
+
+  it("never says it started a daemon it couldn't", async () => {
+    const { socket, log } = scratch()
+    const begun = vi.fn()
+    const missing = { socket, log, binary: "/nonexistent/mozaicd" }
+    await Effect.runPromise(Effect.flip(ensureDaemon(missing, undefined, {}, { begun, answered: () => {} })))
+    expect(begun).not.toHaveBeenCalled()
+  })
 
   it("stops the daemon answering on a socket and waits for it to exit", async () => {
     const { socket } = scratch()
