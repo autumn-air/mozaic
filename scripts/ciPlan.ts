@@ -7,7 +7,7 @@ const NEITHER: Checks = { rust: false, window: false }
 
 const KNOWN: readonly (readonly [RegExp, Checks])[] = [
   [/^app\/(src\/generated|test\/fixtures)\//, BOTH],
-  [/^packages\/wit-json\/test\/generated\//, BOTH],
+  [/^packages\/wit-json\//, BOTH],
   [/^crates\/mozaic-log\/src\/lib\.rs$/, BOTH],
   [/^(app|packages)\//, WINDOW],
   [/^scripts\/[^/]+\.ts$/, WINDOW],
