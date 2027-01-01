@@ -3,6 +3,7 @@ use mozaic_web::{Name, Open, Show, Titled};
 use mozaic_wit_json::WitResult;
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_page_opens_beside_the_panel_it_was_asked_on_unless_told_where() {
     let rig = Rig::new(&["extensions/web"]);
     for beside in [None, Some("panel:other".to_owned())] {
@@ -51,6 +52,7 @@ fn named(rig: &Rig) -> String {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_panel_takes_its_pages_title_unless_you_name_panels_by_site() {
     assert_eq!(named(&Rig::new(&["extensions/web"])), "Your cart");
     let by_site = "[extensions.\"mozaic:web\"]\nname-panels-by = \"site\"\n";
