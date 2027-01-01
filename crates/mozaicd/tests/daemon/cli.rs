@@ -35,6 +35,33 @@ fn mozaic_says_when_no_daemon_is_running() {
 }
 
 #[test]
+fn mozaic_looks_for_the_daemon_in_the_folders_your_choice_file_names() {
+    let home = tempfile::tempdir().unwrap();
+    let looked_in = |folder: &str| {
+        let output = mozaic_command(home.path())
+            .arg("stop")
+            .env("HOME", home.path())
+            .env_remove("MOZAIC_DATA_DIR")
+            .env_remove("MOZAIC_CONFIG_DIR")
+            .env_remove("MOZAIC_CACHE_DIR")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        let socket = home
+            .path()
+            .join("Library/Application Support")
+            .join(folder)
+            .join("mozaicd.sock");
+        assert!(said.contains(&socket.display().to_string()), "{said}");
+    };
+    looked_in("Mozaic");
+    let config = home.path().join(".config/mozaic");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("checkout-folders"), "separate\n").unwrap();
+    looked_in("Mozaic Dev");
+}
+
+#[test]
 fn mozaic_doctor_says_what_to_install_without_running_it_when_no_one_can_answer() {
     let dir = tempfile::tempdir().unwrap();
     let output = mozaic_command(dir.path())

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use mozaicd::{ADDED, Paths, READS_CONFIRMED};
+use mozaicd::{ADDED, READS_CONFIRMED};
 
 use crate::{git, prompt};
 
@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [name, choice] if choice == "on" || choice == "off" => (name, Some(choice == "on")),
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let folder = paths.your_extensions().join(name);
     if std::fs::symlink_metadata(&folder).is_err() {
         return Err(format!("you have no extension named {name}"));

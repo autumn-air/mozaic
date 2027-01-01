@@ -42,6 +42,7 @@ pub fn instructions(habits: Habits) -> String {
 }
 
 pub struct Daemon {
+    pub bin: String,
     pub socket: String,
     pub config: String,
     pub cache: String,
@@ -54,16 +55,39 @@ fn data_folder(socket: &str) -> String {
         .unwrap_or_default()
 }
 
+impl Daemon {
+    fn folders(&self) -> [(&'static str, String); 3] {
+        [
+            ("MOZAIC_DATA_DIR", data_folder(&self.socket)),
+            ("MOZAIC_CONFIG_DIR", self.config.clone()),
+            ("MOZAIC_CACHE_DIR", self.cache.clone()),
+        ]
+    }
+}
+
+pub fn agent_env(at: Option<&Daemon>, own: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mozaics = at.into_iter().flat_map(|at| {
+        [("MOZAIC_BIN", at.bin.clone())]
+            .into_iter()
+            .chain(at.folders())
+    });
+    let mut env: Vec<(String, String)> = mozaics
+        .filter(|(name, _)| own.iter().all(|(given, _)| given != name))
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    env.extend(own);
+    env
+}
+
 pub fn server_env(at: &Daemon, stream: &str, habits: Habits) -> Vec<(&'static str, String)> {
-    vec![
-        ("MOZAIC_SOCKET", at.socket.clone()),
-        ("MOZAIC_DATA_DIR", data_folder(&at.socket)),
-        ("MOZAIC_CONFIG_DIR", at.config.clone()),
-        ("MOZAIC_CACHE_DIR", at.cache.clone()),
+    let mut env = vec![("MOZAIC_SOCKET", at.socket.clone())];
+    env.extend(at.folders());
+    env.extend([
         ("MOZAIC_TERMINAL", stream.to_owned()),
         ("MOZAIC_ASKS_BEFORE_SENDING", "1".to_owned()),
         ("MOZAIC_MCP_INSTRUCTIONS", instructions(habits)),
-    ]
+    ]);
+    env
 }
 
 pub fn takes_asks(queue_tools: &[String]) -> bool {
@@ -106,15 +130,57 @@ mod tests {
         assert_eq!(instructions(NAMES), format!("{} {NAMING}", standing()));
     }
 
-    #[test]
-    fn mozaics_servers_are_told_every_folder_of_the_daemon_they_ask() {
-        let at = Daemon {
+    fn dev() -> Daemon {
+        Daemon {
+            bin: "/mozaic/target/debug".to_owned(),
             socket: "/Me/Mozaic Dev/mozaicd.sock".to_owned(),
             config: "/me/mozaic-dev".to_owned(),
             cache: "/Caches/Mozaic Dev".to_owned(),
-        };
+        }
+    }
+
+    fn variable(name: &str, value: &str) -> (String, String) {
+        (name.to_owned(), value.to_owned())
+    }
+
+    #[test]
+    fn your_agent_is_told_its_mozaics_folders_and_commands_but_not_its_socket() {
+        let own = vec![variable("CLAUDE_CODE_EXECUTABLE", "/bin/claude")];
+        let env = agent_env(Some(&dev()), own.clone());
         assert_eq!(
-            server_env(&at, "agent:1", NAMES),
+            env,
+            [
+                variable("MOZAIC_BIN", "/mozaic/target/debug"),
+                variable("MOZAIC_DATA_DIR", "/Me/Mozaic Dev"),
+                variable("MOZAIC_CONFIG_DIR", "/me/mozaic-dev"),
+                variable("MOZAIC_CACHE_DIR", "/Caches/Mozaic Dev"),
+                variable("CLAUDE_CODE_EXECUTABLE", "/bin/claude"),
+            ]
+        );
+        assert_eq!(agent_env(None, own.clone()), own);
+    }
+
+    #[test]
+    fn the_providers_own_variables_win_over_mozaics() {
+        let own = vec![
+            variable("MOZAIC_CONFIG_DIR", "/provider/config"),
+            variable("MOZAIC_BIN", "/provider/bin"),
+        ];
+        assert_eq!(
+            agent_env(Some(&dev()), own),
+            [
+                variable("MOZAIC_DATA_DIR", "/Me/Mozaic Dev"),
+                variable("MOZAIC_CACHE_DIR", "/Caches/Mozaic Dev"),
+                variable("MOZAIC_CONFIG_DIR", "/provider/config"),
+                variable("MOZAIC_BIN", "/provider/bin"),
+            ]
+        );
+    }
+
+    #[test]
+    fn mozaics_servers_are_told_every_folder_of_the_daemon_they_ask() {
+        assert_eq!(
+            server_env(&dev(), "agent:1", NAMES),
             [
                 ("MOZAIC_SOCKET", "/Me/Mozaic Dev/mozaicd.sock".to_owned()),
                 ("MOZAIC_DATA_DIR", "/Me/Mozaic Dev".to_owned()),

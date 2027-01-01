@@ -1056,6 +1056,49 @@ async fn a_session_that_fails_to_start_retries_with_the_providers_fallback() {
 }
 
 #[tokio::test]
+#[ignore = "loads the built agent extension and the fetched Claude, so it runs in the real tier after scripts/fetch-agent"]
+async fn your_agent_starts_with_its_mozaics_folders_and_without_its_socket() {
+    let mut rig = Rig::start(read_then_answer).await;
+    let (saying, said) = (rig.work.join("saying"), rig.work.join("said"));
+    let agent = rig.work.join("agent");
+    script(
+        &agent,
+        &format!(
+            "/usr/bin/env | /usr/bin/grep '^MOZAIC_' > '{}'\nmv '{}' '{}'",
+            saying.display(),
+            saying.display(),
+            said.display()
+        ),
+    );
+    let provider = rig.provider(&agent, false);
+    rig.provide(provider, None).await;
+    assert_eq!(rig.prompt("hello").await, "queued");
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !said.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the agent never started"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let said = std::fs::read_to_string(said).unwrap();
+    let paths = &rig._daemon.paths;
+    for (name, folder) in [
+        ("MOZAIC_BIN", &paths.bin),
+        ("MOZAIC_DATA_DIR", &paths.data),
+        ("MOZAIC_CONFIG_DIR", &paths.config),
+        ("MOZAIC_CACHE_DIR", &paths.cache),
+    ] {
+        let told = format!("{name}={}", folder.display());
+        assert!(
+            said.lines().any(|line| line == told),
+            "{told} isn't in {said}"
+        );
+    }
+    assert!(!said.contains("MOZAIC_SOCKET="), "{said}");
+}
+
+#[tokio::test]
 #[ignore = "runs claude-agent-acp and Claude Code against a fake API, so it runs in the real tier after scripts/fetch-agent"]
 async fn a_rebuilt_agent_resumes_the_conversation_where_it_left_off() {
     let mut rig = Rig::start(|body, _| {

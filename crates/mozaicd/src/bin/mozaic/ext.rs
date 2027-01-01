@@ -73,7 +73,7 @@ fn link(args: &[String]) -> Result<ExitCode, String> {
             folder.display()
         ));
     }
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     link_in(
         &paths,
         &folder,
@@ -194,7 +194,7 @@ fn customized_guide(name: &str, more: &str) -> String {
 }
 
 fn customize(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let shipped = paths.sdk.join("extensions").join(name);
     if !shipped.join("mozaic.toml").is_file() {
         return Err(format!(
@@ -235,7 +235,7 @@ fn diff(name: &str) -> Result<ExitCode, String> {
 }
 
 fn reset(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     crate::offer::shipped(&copy, name)?;
     let into = mozaicd::trashed(&paths, &copy, name)?;
@@ -246,7 +246,7 @@ fn reset(name: &str) -> Result<ExitCode, String> {
 }
 
 fn retire(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     crate::offer::shipped(&copy, name)?;
     crate::shipped::take_in(&paths, &copy, name)?;
@@ -264,7 +264,7 @@ fn retire(name: &str) -> Result<ExitCode, String> {
 }
 
 fn your_extensions() -> Result<PathBuf, String> {
-    Paths::from_env()
+    crate::folders::paths()
         .map(|paths| paths.your_extensions())
         .map_err(|error| format!("{error:#}"))
 }

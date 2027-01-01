@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use mozaic_catalog::{Extension, Source};
-use mozaicd::{Paths, short_name};
+use mozaicd::short_name;
 
 use super::{CoreTool, records};
 
@@ -283,7 +283,7 @@ pub async fn level(typ: &str) -> (Level, Option<String>) {
 async fn looked_up<T>(typ: &str, read: fn(&Extension, &str, Option<&Path>) -> T) -> Option<T> {
     let (pkg, function) = typ.split_once('/')?;
     let installed = records::installed().await.unwrap_or_default();
-    let builtins = Paths::from_env().ok().map(|paths| paths.builtins);
+    let builtins = crate::folders::paths().ok().map(|paths| paths.builtins);
     installed
         .iter()
         .find(|extension| extension.pkg == pkg)
