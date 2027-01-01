@@ -28,6 +28,7 @@ fn method_of(message: &Value) -> &str {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_file_opened_after_the_server_is_ready_is_sent_and_answers_references() {
     let folder = tempfile::tempdir().unwrap();
     let first = folder.path().join("a.ts").display().to_string();
@@ -80,6 +81,7 @@ fn a_file_opened_after_the_server_is_ready_is_sent_and_answers_references() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn hover_and_definition_on_a_file_not_yet_sent_say_the_server_is_starting() {
     let folder = tempfile::tempdir().unwrap();
     let first = folder.path().join("a.ts").display().to_string();
