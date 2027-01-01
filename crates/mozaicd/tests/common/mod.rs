@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::path::Path;
+use std::process::Command;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -48,6 +49,43 @@ pub fn built(path: &str) -> std::path::PathBuf {
     std::env::var_os("MOZAIC_BUILT")
         .map_or_else(|| repo().join("target"), std::path::PathBuf::from)
         .join(path)
+}
+
+const FROM_MOZAIC: [&str; 6] = [
+    "MOZAIC_DATA_DIR",
+    "MOZAIC_CONFIG_DIR",
+    "MOZAIC_CACHE_DIR",
+    "MOZAIC_SOCKET",
+    "MOZAIC_BIN",
+    "MOZAIC_TERMINAL",
+];
+
+pub fn mozaic_command(dir: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    keep_apart(&mut command, dir);
+    command
+}
+
+pub fn keep_apart(command: &mut Command, dir: &Path) {
+    for name in FROM_MOZAIC {
+        command.env_remove(name);
+    }
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let paths = Paths::under(dir, &repo());
+    command
+        .env("MOZAIC_DATA_DIR", paths.data)
+        .env("MOZAIC_CACHE_DIR", paths.cache)
+        .env("MOZAIC_CONFIG_DIR", paths.config);
+}
+
+pub fn customized(config: &Path) -> Command {
+    let mut command = mozaic_command(&built("customized"));
+    command.env("MOZAIC_CONFIG_DIR", config);
+    command
 }
 
 pub struct Daemon {

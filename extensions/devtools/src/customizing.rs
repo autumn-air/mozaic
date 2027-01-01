@@ -58,6 +58,7 @@ const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy la
 #[derive(Clone)]
 pub struct Tools {
     mozaic: String,
+    socket: String,
     config: String,
     cache: String,
     sdk: String,
@@ -68,6 +69,7 @@ impl Tools {
         let bin = std::env::var("MOZAIC_BIN").ok()?;
         Some(Tools {
             mozaic: format!("{bin}/mozaic"),
+            socket: std::env::var("MOZAIC_SOCKET").ok()?,
             config: std::env::var("MOZAIC_CONFIG_DIR").ok()?,
             cache: std::env::var("MOZAIC_CACHE_DIR").ok()?,
             sdk: std::env::var("MOZAIC_SDK").ok()?,
@@ -77,6 +79,7 @@ impl Tools {
     pub fn command(&self, program: &str, args: &[&str]) -> Command {
         let mut command = Command::new(program, args, "/");
         command.env = vec![
+            ("MOZAIC_SOCKET".to_owned(), self.socket.clone()),
             ("MOZAIC_CONFIG_DIR".to_owned(), self.config.clone()),
             ("MOZAIC_CACHE_DIR".to_owned(), self.cache.clone()),
             ("MOZAIC_SDK".to_owned(), self.sdk.clone()),
@@ -1244,14 +1247,35 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn warming_builds_only_when_the_setting_is_on() {
-        let tools = Tools {
+    fn tools() -> Tools {
+        Tools {
             mozaic: "/bin/mozaic".to_owned(),
+            socket: "/data/mozaicd.sock".to_owned(),
             config: "/config".to_owned(),
             cache: "/cache".to_owned(),
             sdk: "/sdk".to_owned(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
+        let env = tools().command("git", &["status"]).env;
+        for (name, value) in [
+            ("MOZAIC_SOCKET", "/data/mozaicd.sock"),
+            ("MOZAIC_CONFIG_DIR", "/config"),
+            ("MOZAIC_CACHE_DIR", "/cache"),
+            ("MOZAIC_SDK", "/sdk"),
+        ] {
+            assert!(
+                env.contains(&(name.to_owned(), value.to_owned())),
+                "{name} is missing from {env:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn warming_builds_only_when_the_setting_is_on() {
+        let tools = tools();
         assert!(tools.warm(true).is_some());
         assert!(tools.warm(false).is_none());
     }

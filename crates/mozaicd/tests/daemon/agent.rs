@@ -1750,15 +1750,14 @@ fn asked_to_save(turn: &Value, nth: usize) -> Option<&Value> {
 
 impl Rig {
     async fn listed_tools(&self) -> Vec<String> {
-        let socket = self._daemon.paths.socket();
+        let data = self._daemon.paths.data.clone();
         let home = self.claude_home.clone();
         tokio::task::spawn_blocking(move || {
-            let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_mozaic"))
+            let mut server = common::mozaic_command(&data)
                 .args(["mcp", "reads"])
-                .env("MOZAIC_SOCKET", socket)
+                .env("MOZAIC_SOCKET", data.join("mozaicd.sock"))
                 .env("CLAUDE_CONFIG_DIR", &home)
                 .env("CLAUDE_PROJECT_DIR", &home)
-                .env_remove("MOZAIC_TERMINAL")
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
                 .spawn()
