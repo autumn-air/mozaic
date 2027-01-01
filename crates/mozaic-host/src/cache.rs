@@ -130,6 +130,7 @@ impl Cache {
             let component = Component::new(&self.engine, wasm)
                 .map_err(anyhow::Error::from)
                 .with_context(|| format!("compiling the {}", kind.name()))?;
+            self.check_imports(kind, &component)?;
             std::fs::create_dir_all(&self.dir)
                 .with_context(|| format!("creating {}", self.dir.display()))?;
             let compiled = component.serialize()?;
@@ -141,6 +142,12 @@ impl Cache {
     }
 
     fn check(&self, kind: Kind, component: &Component) -> anyhow::Result<()> {
+        self.check_imports(kind, component)?;
+        kind.fits(&self.engine, component)
+            .map_err(|error| Misfit(format!("{error:#}")).into())
+    }
+
+    fn check_imports(&self, kind: Kind, component: &Component) -> anyhow::Result<()> {
         let refused: Vec<String> = component
             .component_type()
             .imports(&self.engine)
@@ -155,8 +162,7 @@ impl Cache {
                 refused.join(", ")
             );
         }
-        kind.fits(&self.engine, component)
-            .map_err(|error| Misfit(format!("{error:#}")).into())
+        Ok(())
     }
 
     fn fitting(&self) -> MutexGuard<'_, HashSet<(Kind, String)>> {
@@ -406,6 +412,34 @@ mod tests {
     }
 
     #[test]
+    fn an_export_with_another_type_is_refused_by_name() {
+        let (_dir, cache) = cache();
+        let fold = FOLD.replace("(list u8)", "(list s8)");
+        assert!(misfit(cache.install(fold.as_bytes())).contains("`restore`"));
+        let reactor = REACTOR.replace("\"restarted\"", "\"resumed\"");
+        assert!(misfit(cache.install_reactor(reactor.as_bytes())).contains("`handle`"));
+    }
+
+    #[test]
+    fn a_forbidden_import_leaves_nothing_compiled_and_is_refused_when_it_is_already_there() {
+        let (_dir, cache) = cache();
+        let refused = |installed: anyhow::Result<Installed>| {
+            let error = installed.unwrap_err();
+            assert!(!error.is::<Misfit>(), "{error:#}");
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("a fold can't import anything"),
+                "{error:#}"
+            );
+        };
+        refused(cache.install(REACTOR.as_bytes()));
+        assert!(!cache.dir.exists());
+        cache.install_reactor(REACTOR.as_bytes()).unwrap();
+        refused(cache.install(REACTOR.as_bytes()));
+    }
+
+    #[test]
     fn what_fits_is_remembered_by_kind_and_hash() {
         let (_dir, cache) = cache();
         let installed = cache.install(FOLD.as_bytes()).unwrap();
@@ -415,5 +449,8 @@ mod tests {
             *cache.fitting(),
             HashSet::from([(Kind::Fold, installed.hash)])
         );
+        let misfit = cache.compile(Kind::Fold, EMPTY.as_bytes()).unwrap();
+        cache.fitting().insert((Kind::Fold, misfit.hash));
+        cache.install(EMPTY.as_bytes()).unwrap();
     }
 }
