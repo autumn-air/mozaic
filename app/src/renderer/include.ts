@@ -9,6 +9,8 @@ const decodeContent = Schema.decodeUnknownSync(Content)
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+const isEmpty = (value: unknown) => isRecord(value) && Object.keys(value).length === 0
+
 const isBlock = (value: unknown) => isRecord(value) && typeof value._tag === "string"
 
 const cell = (value: unknown): string => {
@@ -35,11 +37,11 @@ export const asWords = (name: string) =>
 const columnsOf = (records: readonly unknown[]): readonly string[] => {
   const columns: string[] = []
   for (const record of records) {
-    let at = 0
-    for (const key of isRecord(record) ? Object.keys(record) : ["value"]) {
-      const known = columns.indexOf(key)
-      if (known === -1) columns.splice(at, 0, key)
-      at = (known === -1 ? at : known) + 1
+    const keys = isRecord(record) ? Object.keys(record) : ["value"]
+    for (const [at, key] of keys.entries()) {
+      if (columns.includes(key)) continue
+      const next = keys.slice(at + 1).find((later) => columns.includes(later))
+      columns.splice(next === undefined ? columns.length : columns.indexOf(next), 0, key)
     }
   }
   return columns
@@ -75,9 +77,9 @@ const unwrapped = (value: unknown): IncludeShown | unknown => {
 }
 
 const drawn = (value: unknown): IncludeShown => {
-  if (value === null || value === undefined) return { blocks: [] }
+  if (value === null || value === undefined || isEmpty(value)) return { blocks: [] }
   if (Array.isArray(value)) {
-    if (value.length === 0) return { blocks: [] }
+    if (value.every(isEmpty)) return { blocks: [] }
     if (!value.every(isBlock)) return { blocks: [tableOf(value)] }
     try {
       return { blocks: decodeContent(value) }

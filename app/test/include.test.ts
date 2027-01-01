@@ -84,6 +84,14 @@ describe("what an include's answer is drawn as", () => {
     })
   })
 
+  it("puts a column no record places beside a known one after the columns seen before it", () => {
+    const rows = [
+      { name: "main", ahead: 2 },
+      { name: "topic", behind: 1 },
+    ]
+    expect(shownInclude(answer(rows))).toMatchObject({ blocks: [{ columns: ["Name", "Ahead", "Behind"] }] })
+  })
+
   it("is a card of facts labelled in words when the query answers one record, nested values written as JSON", () => {
     expect(shownInclude(answer({ branch: "main", ahead: 0, files: ["a"], "failed-step": "vitest" }))).toEqual({
       blocks: [
@@ -105,6 +113,11 @@ describe("what an include's answer is drawn as", () => {
   it("is nothing to draw when the query answers nothing or an empty list", () => {
     expect(shownInclude(answer(null))).toEqual({ blocks: [] })
     expect(shownInclude(answer([]))).toEqual({ blocks: [] })
+  })
+
+  it("is nothing to draw when every field of what it answers is left out", () => {
+    expect(shownInclude(answer({}))).toEqual({ blocks: [] })
+    expect(shownInclude(answer([{}, {}]))).toEqual({ blocks: [] })
   })
 
   it("is the reason when the query failed, or the answer can't be read", () => {
