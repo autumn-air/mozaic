@@ -9,7 +9,7 @@ mod reactors;
 mod service;
 mod watching;
 
-pub use cache::{Cache, Installed};
+pub use cache::{Cache, Installed, Misfit};
 pub use current::CurrentEvent;
 pub use host::{
     Clock, FoldFailed, FoldWarning, Host, Notice, Settings, Spec, SystemClock, Unanswered,

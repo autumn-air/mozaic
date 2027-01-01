@@ -15,7 +15,7 @@ use mozaic_reply::{Answer, Reply};
 use mozaic_wit_json::{REPLY_SUFFIX, reply_type};
 use serde_json::{Value, json};
 use ulid::Ulid;
-use wasmtime::component::{HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Engine, Store, Trap};
 use wasmtime_wasi::cli::OutputFile;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxView, WasiView};
@@ -30,10 +30,10 @@ mod bindings {
     wasmtime::component::bindgen!({ world: "reactor", path: "../../wit/reactor.wit" });
 }
 
-use bindings::Reactor as Bindings;
 use bindings::mozaic::reactor::types::{
     Answer as Answered, Command as Spawn, ContentRef as PutRef, Message, PanelWanted, SettingChange,
 };
+use bindings::{Reactor as Bindings, ReactorPre as BindingsPre};
 
 const PAGE: usize = 256;
 const CRASH_LIMIT: usize = 3;
@@ -651,6 +651,17 @@ impl Guest {
     }
 }
 
+fn linker(engine: &Engine) -> wasmtime::Result<Linker<Guest>> {
+    let mut linker = Linker::new(engine);
+    wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
+    Bindings::add_to_linker::<Guest, HasSelf<Guest>>(&mut linker, |guest| guest)?;
+    Ok(linker)
+}
+
+pub(crate) fn fits(engine: &Engine, component: &Component) -> wasmtime::Result<()> {
+    BindingsPre::new(linker(engine)?.instantiate_pre(component)?).map(drop)
+}
+
 struct Running {
     spec: ReactorSpec,
     store: Store<Guest>,
@@ -855,9 +866,7 @@ impl Reactors {
 
     fn start(&mut self, spec: ReactorSpec, crashes: VecDeque<Instant>) -> anyhow::Result<Running> {
         let component = self.cache.load(&spec.installed)?;
-        let mut linker = Linker::<Guest>::new(&self.engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
-        Bindings::add_to_linker::<Guest, HasSelf<Guest>>(&mut linker, |guest| guest)?;
+        let linker = linker(&self.engine)?;
         let stderr = stderr_log(&self.logs, &spec.package);
         let mut wasi = WasiCtx::builder();
         match open_log(&stderr) {
