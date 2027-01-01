@@ -80,6 +80,49 @@ jobs:
       - name: Tests that need no built extensions
         run: cargo nextest run --workspace --status-level fail --final-status-level slow
 
+  built-tests:
+    name: Rust tests with built extensions
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
+    timeout-minutes: 45
+    env:
+      MOZAIC_BUILD_PROFILE: quick
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: built
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest,wasm-tools
+      - name: Restore the built extensions, so only changed ones are rebuilt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &built |
+            target/extensions
+            target/fixtures
+            target/stamps
+          key: extensions-${{ runner.os }}-${{ github.sha }}
+          restore-keys: extensions-${{ runner.os }}-
+      - run: scripts/build-wasm
+      - name: Save the built extensions
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *built
+          key: extensions-${{ runner.os }}-${{ github.sha }}
+      - run: scripts/fetch-agent
+      - name: Load every extension once, which the other tests reuse
+        run: cargo nextest run --workspace --run-ignored all --status-level fail -E "test(=daemon::every_built_extension_loads_and_the_catalog_lists_it)"
+      - name: Tests that load built extensions
+        run: cargo nextest run --workspace --run-ignored only --no-fail-fast --status-level fail --final-status-level slow
+
   typescript:
     name: Biome, typecheck, tests, purity
     needs: changes
@@ -107,7 +150,7 @@ jobs:
 
   checks:
     name: Checks
-    needs: [changes, rust-lint, rust-tests, typescript]
+    needs: [changes, rust-lint, rust-tests, built-tests, typescript]
     if: always()
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
