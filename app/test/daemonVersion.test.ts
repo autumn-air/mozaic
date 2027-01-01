@@ -44,6 +44,14 @@ describe("hearing the running daemon's version", () => {
     expect(await heard(await upgrading([]))).toEqual({ kind: "silent" })
   })
 
+  it("hangs up once it has heard", async () => {
+    const server = http.createServer()
+    const hungUp = vi.fn()
+    new WebSocketServer({ server }).on("connection", (window) => window.once("close", hungUp))
+    await heard(await listening(server))
+    await expect.poll(() => hungUp).toHaveBeenCalledTimes(1)
+  })
+
   it("can't tell when the daemon closes, doesn't upgrade, or isn't there", async () => {
     const unknown = { kind: "unknown" }
     expect(await heard(await listening(net.createServer((client) => client.destroy())))).toEqual(unknown)
@@ -68,9 +76,10 @@ describe("an installed window and the daemon it finds", () => {
     for (const daemon of daemons.splice(0)) daemon.kill("SIGKILL")
   })
 
-  const startedAs = async (program: string, socket: string, version: string | null) => {
-    mkdirSync(path.dirname(program), { recursive: true })
-    symlinkSync(process.execPath, program)
+  const startedAs = async (program: string, socket: string, version: string | null, cwd = "/") => {
+    const file = path.resolve(cwd, program)
+    mkdirSync(path.dirname(file), { recursive: true })
+    symlinkSync(process.execPath, file)
     const says = version === null ? "" : `sent.push(${JSON.stringify(`x-mozaic-version: ${version}`)})`
     const daemon = spawn(
       program,
@@ -78,7 +87,7 @@ describe("an installed window and the daemon it finds", () => {
         "-e",
         `const server = require("http").createServer(); new (require(${JSON.stringify(WS)}).WebSocketServer)({ server }).on("headers", (sent) => { ${says} }); server.listen(${JSON.stringify(socket)}, () => console.log("listening")); process.on("SIGTERM", () => { require("fs").rmSync(${JSON.stringify(socket)}); process.exit() })`,
       ],
-      { stdio: ["ignore", "pipe", "inherit"] },
+      { cwd, stdio: ["ignore", "pipe", "inherit"] },
     )
     daemons.push(daemon)
     await new Promise((resolve) => daemon.stdout?.once("data", resolve))
@@ -217,6 +226,12 @@ describe("an installed window and the daemon it finds", () => {
     expect(await Effect.runPromise(startedFrom(daemon.pid ?? 0))).toBe("app")
     rmSync(app, { recursive: true })
     expect(await Effect.runPromise(startedFrom(daemon.pid ?? 0))).toBe("app")
+  })
+
+  it("takes a daemon started by a path that isn't whole as from elsewhere", async () => {
+    const { dir, socket } = scratch()
+    const daemon = await startedAs(path.join("Mozaic.app", SDK), socket, null, dir)
+    expect(await Effect.runPromise(startedFrom(daemon.pid ?? 0))).toBe("elsewhere")
   })
 
   it("takes any other daemon, or none, as from elsewhere", async () => {
