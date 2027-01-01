@@ -287,6 +287,14 @@ fn noted_restarted(paths: &mozaicd::Paths) -> Vec<Value> {
         .collect()
 }
 
+fn echo_blocked_by(data: &Path) -> Value {
+    let reason = format!(
+        "it couldn't start: creating {}: File exists (os error 17)",
+        data.display()
+    );
+    json!([{"pkg": "fixture:echo", "reason": reason}])
+}
+
 #[tokio::test]
 #[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
 async fn an_extension_that_cant_start_is_noted_to_catalog_until_a_start_where_it_runs() {
@@ -302,14 +310,7 @@ async fn an_extension_that_cant_start_is_noted_to_catalog_until_a_start_where_it
     });
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     watch_catalog(&mut client, 7, "stopped-extensions").await;
-    let reason = format!(
-        "it couldn't start: creating {}: File exists (os error 17)",
-        data.display()
-    );
-    answer_where(&mut client, 7, |stops| {
-        stops == &json!([{"pkg": "fixture:echo", "reason": reason}])
-    })
-    .await;
+    answer_where(&mut client, 7, |stops| stops == &echo_blocked_by(&data)).await;
     drop(client);
 
     std::fs::remove_file(&data).unwrap();
@@ -328,6 +329,81 @@ async fn an_extension_that_cant_start_is_noted_to_catalog_until_a_start_where_it
         [json!({"pkg": "fixture:echo"})],
         "only the one that was stopped is noted, and once"
     );
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn an_extension_added_while_running_that_cant_start_is_noted_until_a_build_of_it_runs() {
+    let (daemon, _) = start_with_echo("", |echo| link_catalog(echo.parent().unwrap()));
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+    let data = daemon.paths.extension_data("fixture:echo");
+    std::fs::write(&data, "in the way").unwrap();
+    let echo = daemon.paths.your_extensions().join("echo");
+    copy_dir(&built(ECHO), &echo);
+    answer_where(&mut client, 7, |stops| stops == &echo_blocked_by(&data)).await;
+
+    std::fs::remove_file(&data).unwrap();
+    rebuild_reactor(&echo);
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test writes this before its daemon starts, so nothing waits behind it"
+)]
+fn raised_earlier(log: &mozaic_log::Log, source: &str) {
+    log.append(mozaic_log::NewEvent {
+        stream: "mozaic:attention",
+        source: "mozaic:attention",
+        caused_by: None,
+        type_name: "mozaic:attention/signal-raised",
+        version: "0.3.0",
+        payload: &json!({
+            "source": source,
+            "key": "stopped:fixture:echo",
+            "severity": "bad",
+            "title": "echo stopped",
+            "detail": null,
+            "panel": null,
+            "workspace": null,
+            "actions": [],
+        }),
+    })
+    .wait()
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "loads the built catalog and attention, so it runs in the real tier"]
+async fn after_a_restart_catalog_takes_back_its_own_inbox_items_that_no_longer_apply() {
+    let (daemon, _) = start_with_echo("", |echo| {
+        std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
+        let builtins = echo.parent().unwrap();
+        link_catalog(builtins);
+        std::os::unix::fs::symlink(built("extensions/attention"), builtins.join("attention"))
+            .unwrap();
+        let paths = mozaicd::Paths::under(builtins.parent().unwrap(), &repo());
+        std::fs::create_dir_all(paths.log().parent().unwrap()).unwrap();
+        let log = mozaic_log::Log::open(&paths.log()).unwrap();
+        raised_earlier(&log, "mozaic:catalog");
+        raised_earlier(&log, "mozaic:agent");
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch(
+        &mut client,
+        7,
+        "mozaic:attention",
+        "mozaic:attention/signals",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut client, 7, |signals| {
+        let signals = signals.as_array().unwrap();
+        signals.len() == 1 && signals[0]["source"] == "mozaic:agent"
+    })
+    .await;
 }
 
 #[tokio::test]
