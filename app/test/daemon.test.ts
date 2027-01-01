@@ -284,6 +284,34 @@ describe("starting the daemon", () => {
     expect(said).toEqual(["begun", "answered", "asked"])
   }, 15_000)
 
+  it("says it started a daemon once, however often that one is refused", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, 'echo "refused"\nexit 75')
+    const begun = vi.fn()
+    await Effect.runPromise(
+      Effect.flip(
+        ensureDaemon({ socket, log, binary }, undefined, { start: 20, againMs: 100 }, { begun, answered: () => {} }),
+      ),
+    )
+    expect(readFileSync(log, "utf8").split("refused").length).toBeGreaterThan(2)
+    expect(begun).toHaveBeenCalledTimes(1)
+  }, 15_000)
+
+  it("says so again when it starts one in place of the daemon that answered", async () => {
+    const { dir, socket, log } = scratch()
+    const first = `mkdir "${path.join(dir, "once")}" 2>/dev/null`
+    const binary = script(dir, `if ${first}; then\n(${serving(socket)}) &\nexit 75\nfi\nexit 1`)
+    builtAt(binary, 60)
+    const said: string[] = []
+    const restart = Effect.sync(() => {
+      said.push("asked")
+      return true
+    })
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, restart, { againMs: 60_000 }, starting)))
+    expect(said).toEqual(["begun", "answered", "asked", "begun"])
+  }, 15_000)
+
   it("never says it started a daemon it couldn't", async () => {
     const { socket, log } = scratch()
     const begun = vi.fn()
