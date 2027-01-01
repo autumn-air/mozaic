@@ -2,12 +2,15 @@
 set -e
 cd "$(dirname "$0")/.."
 
+version=$(bun scripts/packageVersion.ts)
+unset MOZAIC_VERSION
+
 sdk=target/sdk
 if [ -d "$sdk" ]; then rm -r "$sdk"; fi
 mkdir -p "$sdk/target/release" "$sdk/target/extensions"
 
 cargo build --quiet -p mozaicd
-cargo build --quiet --release -p mozaicd
+MOZAIC_VERSION=$version cargo build --quiet --release -p mozaicd
 cp target/release/mozaicd target/release/mozaic target/release/mozaic-pty "$sdk/target/release/"
 
 cp Cargo.toml Cargo.lock rust-toolchain.toml "$sdk/"
@@ -21,10 +24,17 @@ for dir in extensions/*/; do
 done
 
 cd app
-bun run build
+MOZAIC_VERSION=$version bun run build
 for size in 1024 32 16; do
   name=icon; [ "$size" = 1024 ] || name="icon-$size"
   ../node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ../scripts/render-icon.cjs "packaging/$name.svg" "packaging/$name.png" "$size"
 done
 ../scripts/icon-set target/mozaic.icns
-bunx electron-builder --mac dmg --publish never
+expected=${version%%+*}
+bunx electron-builder --mac dmg --publish never -c.extraMetadata.version="$expected"
+
+found=$(plutil -extract CFBundleShortVersionString raw ../target/release-app/mac-arm64/Mozaic.app/Contents/Info.plist)
+if [ "$found" != "$expected" ]; then
+  echo "scripts/package: the app says $found, not $expected" >&2
+  exit 1
+fi
