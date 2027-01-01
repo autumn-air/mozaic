@@ -26,6 +26,10 @@ pub fn broken_name(pkg: &str) -> Option<&str> {
 
 const REASONS: &[(&str, &str)] = &[
     (
+        "built for a different Mozaic",
+        "It was built for a different Mozaic; build it again, or update it.",
+    ),
+    (
         "should hold the extension's one package, but it has 0 .wit files",
         "Its wit folder has no .wit files; it should hold the extension's one package.",
     ),
@@ -244,6 +248,17 @@ mod tests {
         ];
         for (reason, plain) in cases {
             assert_eq!(said(reason), plain, "{reason}");
+        }
+        for reason in [
+            "its reactor was built for a different Mozaic: component imports instance `mozaic:reactor/host@0.1.0`, but a matching implementation was not found in the linker: instance export `kill` has the wrong type",
+            "its folds were built for a different Mozaic: no export `apply` found",
+            "its folds were built for a different Mozaic: the wasm exports no `apply`",
+        ] {
+            assert_eq!(
+                said(reason),
+                "It was built for a different Mozaic; build it again, or update it.",
+                "{reason}"
+            );
         }
         assert_eq!(said("something new went wrong"), "something new went wrong");
     }
