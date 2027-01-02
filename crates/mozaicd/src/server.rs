@@ -99,7 +99,14 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
         }
         reply
     });
-    let loaded = extensions::fingerprint(&[&paths.builtins, &paths.your_extensions()], &paths.wit);
+    let loaded = extensions::fingerprint(
+        &[
+            &paths.builtins,
+            &paths.your_extensions(),
+            &paths.installed(),
+        ],
+        &paths.wit,
+    );
     let wiring = Wiring {
         emitted,
         live,
@@ -134,7 +141,11 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
     {
         let mut tasks = state.tasks.lock().await;
         tasks.spawn(reload_settings(Arc::clone(&state)));
-        tasks.spawn(reload_extensions(Arc::clone(&state), loaded));
+        tasks.spawn(reload_extensions(
+            Arc::clone(&state),
+            loaded,
+            notices.stopped,
+        ));
         tasks.spawn(sweep_content(Arc::clone(&state)));
         tasks.spawn(resolve_environment(Arc::clone(&state)));
         tasks.spawn(shells::answer(Arc::clone(&state), shell_requests));
@@ -250,11 +261,18 @@ async fn reload_settings(state: Arc<State>) {
     }
 }
 
-async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint) {
+fn new_problems<'a>(shown: &[String], now: &'a [String]) -> impl Iterator<Item = &'a String> {
+    now.iter().filter(|problem| !shown.contains(problem))
+}
+
+async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint, stopped: Vec<ReactorNotice>) {
     catalog_extensions(&state).await;
+    hear_stopped(&state, stopped).await;
     let builtins = state.paths.builtins.clone();
     let yours = state.paths.your_extensions();
-    let dirs = [builtins.as_path(), yours.as_path()];
+    let installed = state.paths.installed();
+    let dirs = [builtins.as_path(), yours.as_path(), installed.as_path()];
+    let mut shown = Vec::new();
     let mut settling = None;
     let mut ticks = tokio::time::interval(EXTENSIONS_EVERY);
     loop {
@@ -275,7 +293,7 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint) {
         match state.core.reload(&state.paths, &settings).await {
             Ok(reloaded) => {
                 let catalog_listens = catalog_listens(&state);
-                for problem in &reloaded.problems {
+                for problem in new_problems(&shown, &reloaded.problems) {
                     if !(catalog_listens && catalog_takes(problem)) {
                         broadcast_error(&state, problem);
                     }
@@ -289,6 +307,8 @@ async fn reload_extensions(state: Arc<State>, mut seen: Fingerprint) {
                 if reloaded.tables || state.core.problems() != problems_before {
                     catalog_extensions(&state).await;
                 }
+                shown = reloaded.problems;
+                hear_stopped(&state, reloaded.stopped).await;
                 if reloaded.tables {
                     let watches = state.watches.lock().await.all();
                     reanswer(&state, watches).await;
@@ -965,6 +985,7 @@ fn reactor_message(notice: anyhow::Result<ReactorNotice>, catalog_listens: bool)
             ),
             ToWindow::Restarted { value: package },
         ],
+        Ok(ReactorNotice::Started { .. }) => Vec::new(),
         Ok(ReactorNotice::Reloaded { package }) => vec![ToWindow::Restarted { value: package }],
         Ok(ReactorNotice::Failed { .. }) if catalog_listens => Vec::new(),
         Ok(ReactorNotice::Failed { package, reason }) => {
@@ -979,6 +1000,7 @@ fn reactor_message(notice: anyhow::Result<ReactorNotice>, catalog_listens: bool)
 
 const EXTENSION_STOPPED: &str = "mozaic:catalog/extension-stopped";
 const EXTENSION_RESTARTED: &str = "mozaic:catalog/extension-restarted";
+const STOPPED_EXTENSIONS: &str = "mozaic:catalog/stopped-extensions";
 
 fn catalog_fact(notice: &ReactorNotice) -> Option<(&'static str, serde_json::Value)> {
     let (type_name, payload) = match notice {
@@ -991,7 +1013,9 @@ fn catalog_fact(notice: &ReactorNotice) -> Option<(&'static str, serde_json::Val
                 },
             }),
         ),
-        ReactorNotice::Reloaded { package } | ReactorNotice::Restarted { package, .. } => (
+        ReactorNotice::Started { package }
+        | ReactorNotice::Reloaded { package }
+        | ReactorNotice::Restarted { package, .. } => (
             EXTENSION_RESTARTED,
             serde_json::to_value(mozaic_catalog::ExtensionRestarted {
                 pkg: package.clone(),
@@ -1002,6 +1026,23 @@ fn catalog_fact(notice: &ReactorNotice) -> Option<(&'static str, serde_json::Val
     payload.ok().map(|payload| (type_name, payload))
 }
 
+fn lists(stops: &[mozaic_catalog::Stop], package: &str) -> bool {
+    stops.iter().any(|stop| stop.pkg == package)
+}
+
+async fn stopped_extensions(state: &State) -> Vec<mozaic_catalog::Stop> {
+    let answer = match state.core.ask(CATALOG, STOPPED_EXTENSIONS, "{}").await {
+        Ok(Ok(answer)) => serde_json::from_str(&answer).map_err(anyhow::Error::from),
+        Ok(Err(Unanswered::Stopped(failed))) => Err(anyhow::anyhow!(failed.reason)),
+        Ok(Err(Unanswered::Failed(reason))) => Err(anyhow::anyhow!(reason)),
+        Err(error) => Err(error),
+    };
+    answer.unwrap_or_else(|error| {
+        eprintln!("mozaicd: asking which extensions stopped: {error:#}");
+        Vec::new()
+    })
+}
+
 async fn tell_catalog(state: &State, notice: &ReactorNotice) {
     let Some((type_name, payload)) = catalog_fact(notice) else {
         return;
@@ -1009,8 +1050,28 @@ async fn tell_catalog(state: &State, notice: &ReactorNotice) {
     if !catalog_listens(state) {
         return;
     }
+    if let ReactorNotice::Started { package } = notice
+        && !lists(&stopped_extensions(state).await, package)
+    {
+        return;
+    }
     if let Err(error) = note_catalog(state, type_name, &payload).await {
         eprintln!("mozaicd: noting that an extension stopped or restarted: {error:#}");
+    }
+}
+
+async fn hear_reactor(state: &State, notice: anyhow::Result<ReactorNotice>) {
+    if let Ok(notice) = &notice {
+        tell_catalog(state, notice).await;
+    }
+    for message in reactor_message(notice, catalog_listens(state)) {
+        broadcast(state, &message);
+    }
+}
+
+async fn hear_stopped(state: &State, stopped: Vec<ReactorNotice>) {
+    for notice in stopped {
+        hear_reactor(state, Ok(notice)).await;
     }
 }
 
@@ -1024,12 +1085,7 @@ fn forward_reactors(
             let Some(state) = state.upgrade() else {
                 return;
             };
-            if let Ok(notice) = &notice {
-                runtime.block_on(tell_catalog(&state, notice));
-            }
-            for message in reactor_message(notice, catalog_listens(&state)) {
-                broadcast(&state, &message);
-            }
+            runtime.block_on(hear_reactor(&state, notice));
         }
     });
 }
@@ -1045,7 +1101,7 @@ fn reactor_notice(pkg: String, reason: String, failed: bool) -> ToWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReactorNotice, catalog_fact, catalog_takes, reactor_message};
+    use super::{ReactorNotice, catalog_fact, catalog_takes, lists, new_problems, reactor_message};
     use serde_json::json;
 
     #[test]
@@ -1062,6 +1118,24 @@ mod tests {
         assert!(!catalog_takes(
             "git's item is for `x/y`, which no loaded extension offers"
         ));
+    }
+
+    #[test]
+    fn a_problem_is_shown_once_and_again_after_it_clears_and_comes_back() {
+        let (gone, other) = ("t:one was removed".to_owned(), "t:two".to_owned());
+        let reloads = [
+            vec![gone.clone()],
+            vec![gone.clone(), other.clone()],
+            vec![other.clone()],
+            vec![gone.clone(), other.clone()],
+        ];
+        let mut shown = Vec::new();
+        let mut said = Vec::new();
+        for now in reloads {
+            said.push(new_problems(&shown, &now).cloned().collect::<Vec<_>>());
+            shown = now;
+        }
+        assert_eq!(said, [vec![gone.clone()], vec![other], vec![], vec![gone]]);
     }
 
     fn failed() -> ReactorNotice {
@@ -1101,6 +1175,31 @@ mod tests {
             reason: "slow".to_owned(),
         };
         assert_eq!(catalog_fact(&warning), None);
+    }
+
+    #[test]
+    fn a_start_clears_only_a_stop_catalog_still_lists_and_windows_hear_nothing() {
+        let started = ReactorNotice::Started {
+            package: "mozaic:git".to_owned(),
+        };
+        assert_eq!(
+            catalog_fact(&started),
+            Some((
+                "mozaic:catalog/extension-restarted",
+                json!({"pkg": "mozaic:git"})
+            ))
+        );
+        let stop = |pkg: &str| mozaic_catalog::Stop {
+            pkg: pkg.to_owned(),
+            reason: "it couldn't start: no".to_owned(),
+        };
+        assert!(lists(
+            &[stop("mozaic:web"), stop("mozaic:git")],
+            "mozaic:git"
+        ));
+        assert!(!lists(&[stop("mozaic:web")], "mozaic:git"));
+        assert!(reactor_message(Ok(started.clone()), true).is_empty());
+        assert!(reactor_message(Ok(started), false).is_empty());
     }
 
     #[test]

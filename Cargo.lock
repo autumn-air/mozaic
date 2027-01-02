@@ -2159,6 +2159,7 @@ dependencies = [
  "ulid",
  "wasmtime",
  "wasmtime-wasi",
+ "wit-parser 0.262.0",
 ]
 
 [[package]]
@@ -2435,6 +2436,7 @@ dependencies = [
  "notify",
  "portable-pty",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

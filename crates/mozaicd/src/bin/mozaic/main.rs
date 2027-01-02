@@ -6,6 +6,8 @@ mod comments;
 mod daemon;
 mod dependents;
 mod doctor;
+#[cfg(test)]
+mod downloads;
 mod engines;
 mod ext;
 mod forget;

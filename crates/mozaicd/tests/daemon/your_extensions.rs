@@ -120,6 +120,12 @@ async fn catalog_is_told_which_of_your_extensions_didnt_load_at_start_and_after_
         lines.len() == 1 && lines[0].contains("second didn't load")
     })
     .await;
+
+    broken(&daemon.paths.installed(), "me-third");
+    problems_where(&mut client, 1, |lines| {
+        lines.len() == 2 && lines[1].contains("installed/me-third didn't load")
+    })
+    .await;
 }
 
 #[tokio::test]

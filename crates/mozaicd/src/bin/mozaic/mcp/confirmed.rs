@@ -6,10 +6,11 @@ use super::notices::Notice;
 use super::records;
 use crate::bump::wit_dirs;
 use crate::clashes::package_of;
+use crate::engines;
 use crate::pins::{self, Unconfirmed};
 use mozaic_catalog::{Extension, Source};
 use mozaic_window::OfferedTool;
-use mozaicd::short_name;
+use mozaicd::installed;
 
 fn packages() -> Vec<PathBuf> {
     Paths::from_env()
@@ -51,8 +52,8 @@ fn kept(offered: Vec<OfferedTool>, held: &[(&Extension, Unconfirmed)]) -> Vec<Of
 }
 
 fn said(name: &str, held: &Unconfirmed) -> (String, String) {
-    let engines = matches!(held, Unconfirmed::Tools(keys) if keys.iter().all(|key| pins::engine(key).is_some()));
-    if engines {
+    let only_engines = matches!(held, Unconfirmed::Tools(keys) if keys.iter().all(|key| pins::engine(key).is_some()));
+    if only_engines {
         return (
             format!("{name}'s script engine isn't confirmed, so scripts can't run on it"),
             format!("Run mozaic ext tools {name} to see it and confirm it"),
@@ -64,15 +65,38 @@ fn said(name: &str, held: &Unconfirmed) -> (String, String) {
     )
 }
 
+fn said_of_gone(name: &str) -> (String, String) {
+    (
+        format!("{name}'s folder is gone, so your agent doesn't see its tools"),
+        "It keeps running until Mozaic restarts".to_owned(),
+    )
+}
+
 fn told(extension: &Extension, held: &Unconfirmed, packages: &[&Path]) -> Notice {
-    let name = short_name(&extension.pkg);
-    let (title, detail) = said(name, held);
+    let folder = Path::new(&extension.folder);
+    let name = installed::named(folder, &extension.pkg);
+    let (title, detail) = if folder.is_dir() {
+        said(name, held)
+    } else {
+        said_of_gone(name)
+    };
     Notice {
         key: format!("tools-changed/{name}"),
         title,
         detail,
-        mark: pins::mark(Path::new(&extension.folder), packages, held),
+        mark: pins::mark(folder, packages, held),
     }
+}
+
+fn offers_any(extension: &Extension) -> bool {
+    !extension.tools.is_empty() || !engines::rows_in(Path::new(&extension.folder)).is_empty()
+}
+
+fn noticed(held: &[(&Extension, Unconfirmed)], packages: &[&Path]) -> Vec<Notice> {
+    held.iter()
+        .filter(|(extension, held)| *held != Unconfirmed::All || offers_any(extension))
+        .map(|(extension, held)| told(extension, held, packages))
+        .collect()
 }
 
 pub(super) fn held(
@@ -82,10 +106,7 @@ pub(super) fn held(
     let packages = packages();
     let packages: Vec<&Path> = packages.iter().map(PathBuf::as_path).collect();
     let held = held_in(installed, &packages);
-    let notices = held
-        .iter()
-        .map(|(extension, held)| told(extension, held, &packages))
-        .collect();
+    let notices = noticed(&held, &packages);
     (kept(offered, &held), notices)
 }
 
@@ -100,3 +121,7 @@ pub(super) async fn quietly(offered: Vec<OfferedTool>) -> anyhow::Result<Vec<Off
     let installed = records::installed().await?;
     Ok(kept(offered, &held_now(&installed)))
 }
+
+#[cfg(test)]
+#[path = "confirmed_tests.rs"]
+mod tests;

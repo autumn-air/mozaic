@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use mozaic_content::ContentRef;
 use mozaic_host::{
-    Asked, Budgets, Cache, Check, CorePackage, FoldHost, Origin, Outlets, ReactorHost,
+    Asked, Budgets, Cache, Check, Claim, CorePackage, FoldHost, Origin, Outlets, ReactorHost,
     ReactorNotice, ReactorSpec, Role, Settings, Spec, SystemProcesses, engine,
 };
 use mozaic_log::{Durability, Log, NewEvent, Stored, StoredRow};
@@ -24,6 +24,8 @@ const CORE: &str = "core:upper";
 const STREAM: &str = "terminal:a";
 const DEADLINE: Duration = Duration::from_secs(10);
 const WINDOW: &str = "test window";
+const BARE: &str = "t:bare";
+const TRAPS: &str = include_str!("../../../fixtures/components/reactor.wat");
 
 type Kept = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
 type Murmurs = Arc<Mutex<Vec<(String, String, String)>>>;
@@ -99,7 +101,6 @@ impl Rig {
             folds.reader().unwrap(),
             dir.path().join("logs"),
             Outlets {
-                emitted: Arc::new(|_| {}),
                 put_content: {
                     let kept = Arc::clone(&kept);
                     Arc::new(move |kind, bytes| {
@@ -123,8 +124,6 @@ impl Rig {
                             .map(|(_, bytes)| bytes.clone()))
                     })
                 },
-                settings: Arc::new(|_| None),
-                processes: Arc::new(SystemProcesses::default()),
                 live: {
                     let murmurs = Arc::clone(&murmurs);
                     Arc::new(move |stream, type_name, payload| {
@@ -135,14 +134,8 @@ impl Rig {
                         ));
                     })
                 },
-                notify: Arc::new(|_, _, _| {}),
-                show_panel: Arc::new(|_| {}),
-                save_settings: Arc::new(|_, _| {
-                    let (answer, reply) = mozaic_reply::channel("settings");
-                    answer.send(Err(anyhow::anyhow!("these tests don't save settings")));
-                    reply
-                }),
                 core: HashMap::from([(CORE.to_owned(), upper())]),
+                ..no_outlets()
             },
         )
         .unwrap();
@@ -165,8 +158,15 @@ impl Rig {
             check,
             env: vec![("MOZAIC_EXTENSION_DATA".into(), "/data/echo".into())],
             logs: vec![(format!("{TERMINAL}/cwd-changed"), "0.3.0".into())],
+            claim: Claim::default(),
         };
         reactors.install(spec.clone()).wait().unwrap();
+        assert_eq!(
+            notices.recv_timeout(DEADLINE).unwrap().unwrap(),
+            ReactorNotice::Started {
+                package: ECHO.into()
+            }
+        );
         Rig {
             log,
             kept,
@@ -215,7 +215,10 @@ impl Rig {
 
     fn reload(&self) {
         self.reactors
-            .install(self.spec.clone())
+            .install(ReactorSpec {
+                claim: Claim::default(),
+                ..self.spec.clone()
+            })
             .wait_timeout(DEADLINE)
             .expect("the reactor host didn't answer the reload within the deadline")
             .unwrap();
@@ -236,6 +239,101 @@ impl Rig {
 
     fn rows(&self) -> Vec<StoredRow> {
         self.log.reader().unwrap().after(STREAM, 0, 100).unwrap()
+    }
+}
+
+struct Bare {
+    reactors: ReactorHost,
+    notices: Receiver<anyhow::Result<ReactorNotice>>,
+    cache: Cache,
+    _folds: FoldHost,
+    _dir: TempDir,
+}
+
+impl Bare {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let log =
+            Arc::new(Log::open_with(&dir.path().join("log.sqlite"), Durability::Normal).unwrap());
+        let engine = engine().unwrap();
+        let cache = || Cache::new(dir.path().join("cache"), engine.clone());
+        let (folds, _) = FoldHost::spawn(
+            engine.clone(),
+            cache(),
+            Arc::clone(&log),
+            Settings::default(),
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        let (reactors, notices) = ReactorHost::spawn(
+            engine.clone(),
+            cache(),
+            log,
+            folds.reader().unwrap(),
+            dir.path().join("logs"),
+            no_outlets(),
+        )
+        .unwrap();
+        Bare {
+            reactors,
+            notices,
+            cache: cache(),
+            _folds: folds,
+            _dir: dir,
+        }
+    }
+
+    fn install(&self, wat: &str, claim: &Claim) -> anyhow::Result<()> {
+        self.reactors
+            .install(ReactorSpec {
+                package: BARE.into(),
+                version: "0.1.0".into(),
+                reacts: Vec::new(),
+                requests: Vec::new(),
+                installed: self.cache.install_reactor(wat.as_bytes()).unwrap(),
+                fuel: 1_000_000_000,
+                fuel_origin: Origin::Default,
+                check: accept_all(),
+                env: Vec::new(),
+                logs: Vec::new(),
+                claim: claim.clone(),
+            })
+            .wait()
+    }
+
+    fn heard(&self) -> Vec<ReactorNotice> {
+        self.notices.try_iter().map(Result::unwrap).collect()
+    }
+
+    fn first_crash(&self) -> String {
+        self.reactors.set_environment(Vec::new());
+        match self.notices.recv_timeout(DEADLINE).unwrap().unwrap() {
+            ReactorNotice::Restarted { reason, .. } => reason,
+            other => panic!("the fixture traps on its first message, and this was {other:?}"),
+        }
+    }
+}
+
+fn no_outlets() -> Outlets {
+    Outlets {
+        emitted: Arc::new(|_| {}),
+        put_content: Arc::new(|_, _| Err(anyhow::anyhow!("no content store"))),
+        read_content: Arc::new(|_| Ok(None)),
+        settings: Arc::new(|_| None),
+        live: Arc::new(|_, _, _| {}),
+        notify: Arc::new(|_, _, _| {}),
+        show_panel: Arc::new(|_| {}),
+        save_settings: Arc::new(|_, _| {
+            Reply::ready(Err(anyhow::anyhow!("these tests don't save settings")))
+        }),
+        processes: Arc::new(SystemProcesses::default()),
+        core: HashMap::new(),
+    }
+}
+
+fn bare_started() -> ReactorNotice {
+    ReactorNotice::Started {
+        package: BARE.into(),
     }
 }
 
@@ -312,6 +410,61 @@ fn accept_all() -> Check {
         (Role::Reply, Some("ok" | "err")) | (Role::Fact | Role::Live | Role::Request, _) => Ok(()),
         (Role::Reply, _) => Err(format!("{payload} isn't an ok or an err")),
     })
+}
+
+#[test]
+fn an_install_given_up_before_it_ran_never_runs() {
+    let bare = Bare::new();
+    let claim = Claim::default();
+    assert!(claim.take());
+    assert!(bare.install(TRAPS, &claim).is_err());
+    bare.install(TRAPS, &Claim::default()).unwrap();
+    assert_eq!(bare.heard(), [bare_started()]);
+}
+
+#[test]
+fn an_install_given_up_leaves_the_one_it_would_replace() {
+    let bare = Bare::new();
+    bare.install(TRAPS, &Claim::default()).unwrap();
+    let divides = TRAPS.replace(
+        "unreachable",
+        "i32.const 1 i32.const 0 i32.div_u drop unreachable",
+    );
+    let claim = Claim::default();
+    assert!(claim.take());
+    assert!(bare.install(&divides, &claim).is_err());
+    assert_eq!(bare.heard(), [bare_started()]);
+    let crash = bare.first_crash();
+    assert!(crash.contains("unreachable"), "{crash}");
+}
+
+#[test]
+fn a_reactor_that_replaces_none_says_it_started_before_it_hears_anything() {
+    let bare = Bare::new();
+    bare.reactors.set_environment(Vec::new());
+    bare.install(TRAPS, &Claim::default()).unwrap();
+    let heard = bare.heard();
+    assert_eq!(heard.first(), Some(&bare_started()));
+    assert!(
+        matches!(heard.get(1), Some(ReactorNotice::Restarted { .. })),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn a_reload_says_it_was_reloaded_and_not_that_it_started() {
+    let bare = Bare::new();
+    bare.install(TRAPS, &Claim::default()).unwrap();
+    assert_eq!(bare.heard(), [bare_started()]);
+    bare.install(TRAPS, &Claim::default()).unwrap();
+    let heard = bare.heard();
+    assert_eq!(
+        heard.first(),
+        Some(&ReactorNotice::Reloaded {
+            package: BARE.into()
+        })
+    );
+    assert!(!heard.contains(&bare_started()), "{heard:?}");
 }
 
 #[test]

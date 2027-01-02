@@ -1,16 +1,22 @@
 use std::collections::{HashMap, VecDeque};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use mozaic_catalog::{Extension, Source};
 
+const DOWNLOADS: &str = "installed";
 const MOST_LINKS: u32 = 40;
 const HEALTHY_MS: u64 = 60_000;
 const DELAYS_MS: [u64; 3] = [5_000, 30_000, 300_000];
 
+pub fn downloaded(folder: &str) -> bool {
+    Path::new(folder).parent().and_then(Path::file_name) == Some(OsStr::new(DOWNLOADS))
+}
+
 pub fn to_rebuild(installed: &[Extension]) -> Vec<String> {
     installed
         .iter()
-        .filter(|extension| extension.source != Source::Shipped)
+        .filter(|extension| extension.source != Source::Shipped && !downloaded(&extension.folder))
         .map(|extension| extension.folder.clone())
         .collect()
 }
@@ -197,6 +203,22 @@ mod tests {
         assert_eq!(
             to_rebuild(&installed),
             ["/config/extensions/mine", "/config/extensions/queue"]
+        );
+    }
+
+    #[test]
+    fn a_download_is_never_rebuilt() {
+        let folder = "/Library/Application Support/Mozaic/installed/kim-queue";
+        let mine = "/config/extensions/installed";
+        assert!(downloaded(folder));
+        assert!(!downloaded(mine));
+        assert_eq!(
+            to_rebuild(&[
+                extension("yours", folder),
+                extension("linked", folder),
+                extension("yours", mine)
+            ]),
+            [mine]
         );
     }
 

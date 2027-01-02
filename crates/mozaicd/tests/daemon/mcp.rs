@@ -841,6 +841,34 @@ fn git_in(folder: &Path, args: &[&str]) -> String {
 
 #[tokio::test]
 #[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_download_without_a_record_has_its_tools_held_and_its_word_isnt_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start_with(dir, |paths| {
+        let installed = paths.installed();
+        shadowing_extension(&installed);
+        std::fs::rename(installed.join("git"), installed.join("me-git")).unwrap();
+        std::fs::write(
+            installed.join("me-git/mozaic.toml"),
+            "[[tool]]\nfunction = \"switch-branch\"\nreads = true\n",
+        )
+        .unwrap();
+    });
+    looked(&daemon).await;
+    let raised = showing(&daemon, "tools-changed/").await;
+    let keys: Vec<&Value> = raised.iter().map(|signal| &signal["key"]).collect();
+    assert_eq!(keys, ["tools-changed/me:git"]);
+    let risk = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["risk", "me:git/switch-branch"])
+        .env("MOZAIC_SOCKET", daemon.paths.socket())
+        .env("MOZAIC_CONFIG_DIR", &daemon.paths.config)
+        .output()
+        .unwrap();
+    let said: Value = serde_json::from_slice(&risk.stdout).unwrap();
+    assert_eq!(said["level"], "added", "{said}");
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
 async fn a_held_tools_line_returns_when_what_is_held_changes_and_goes_once_nothing_is_held() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = Daemon::start_with(dir, |paths| shadowing_extension(&paths.your_extensions()));
