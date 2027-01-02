@@ -212,6 +212,7 @@ A finding that ends in `(bump)` is such a change. One that ends in `(bump-uncomp
 - A new fact, query, request or type, when the version is the same.
 - A package yours uses, such as `mozaic:ui`. The old WIT is read beside the packages installed now.
 - An extension whose folder moved since then, which counts as new.
+- Whether `wit/history` keeps the shape you released, once the version went up by enough.
 
 Your extension reads a record that gained a field it doesn't know, and leaves an `option` that's none out of what it writes, so an extension you use can add an optional field without breaking yours. Only a query's or a request's own arguments still refuse a name they don't know, so a misspelled one is an error. Extensions built before Mozaic worked this way refuse a new field until you build them again: run `mozaic build <folder>` once on each extension of your own, and on each you added from git.
 
