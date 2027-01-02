@@ -75,7 +75,7 @@ impl Paths {
     }
 
     pub fn installed(&self) -> PathBuf {
-        self.data.join("installed")
+        self.data.join(crate::installed::FOLDER)
     }
 
     pub fn socket(&self) -> PathBuf {

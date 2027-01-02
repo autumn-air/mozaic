@@ -110,6 +110,28 @@ fn an_added_extensions_engine_waits_to_be_confirmed_and_again_when_it_changes() 
 }
 
 #[test]
+fn a_downloads_engine_is_confirmed_by_its_whole_package_beside_yours_of_that_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let yours = extension(&dir.path().join("extensions"), "git", "ours", true);
+    let theirs = Found {
+        package: "kim:git".to_owned(),
+        ..extension(&dir.path().join("installed"), "kim-git", "theirs", true)
+    };
+    git(&yours.folder, &["init", "--quiet"]);
+    let found = declared(&[yours, theirs.clone()]);
+    let command = |language| {
+        let why = why_not(&found, language);
+        why.split('`').nth(1).unwrap().to_owned()
+    };
+    assert_eq!(command("ours"), "mozaic ext tools git");
+    assert_eq!(command("theirs"), "mozaic ext tools kim:git");
+    crate::downloads::recorded(&theirs.folder, "kim:git");
+    assert_eq!(languages(&found), Vec::<&str>::new());
+    confirm(&theirs);
+    assert_eq!(languages(&found), ["theirs"]);
+}
+
+#[test]
 fn an_unconfirmed_engine_doesnt_take_a_language_from_yours() {
     let dir = tempfile::tempdir().unwrap();
     let theirs = extension(dir.path(), "theirs", "lines", true);

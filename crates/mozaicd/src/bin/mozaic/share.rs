@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
+use mozaicd::{Paths, installed, write_extensions_workspace, write_workspace_in};
 
 use crate::bump::{Package, package_of, package_wit, read, wit_dirs};
 use crate::forget;
@@ -146,21 +146,22 @@ fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
     pins::definitions(folder, &dirs)
 }
 
-fn confirm_tools(paths: &Paths, folder: &Path, seen: bool) -> Result<(), String> {
+fn confirm_tools(paths: &Paths, folder: &Path, package: &str, seen: bool) -> Result<(), String> {
     let definitions = defined(paths, folder).unwrap_or_else(|problem| {
         println!("your agent doesn't see these tools until you confirm them: {problem}");
         pins::Definitions::new()
     });
-    pins::pin(folder, &kept_engines(folder, definitions, seen)?)
+    pins::pin(folder, &kept_engines(folder, package, definitions, seen))
 }
 
 fn kept_engines(
     folder: &Path,
+    package: &str,
     now: pins::Definitions,
     seen: bool,
-) -> Result<pins::Definitions, String> {
+) -> pins::Definitions {
     if seen {
-        return Ok(now);
+        return now;
     }
     let before = pins::pinned(folder).ok().flatten().unwrap_or_default();
     let kept = pins::seen(&before, now.clone());
@@ -169,12 +170,16 @@ fn kept_engines(
         .filter(|key| !kept.contains_key(*key))
         .filter_map(|key| pins::engine(key))
     {
-        let name = folder.file_name().unwrap_or_default().to_string_lossy();
-        println!(
-            "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
-        );
+        println!("{}", waiting(folder, package, language));
     }
-    Ok(kept)
+    kept
+}
+
+fn waiting(folder: &Path, package: &str, language: &str) -> String {
+    let name = installed::named(folder, package);
+    format!(
+        "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
+    )
 }
 
 fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
@@ -298,8 +303,8 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
     recorded(&folder, url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
-    crate::reads::ask(&folder, &name, yes)?;
+    confirm_tools(&paths, &folder, &package.name, !yes && prompt::answerable())?;
+    crate::reads::ask(&folder, &package.name, yes)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!(
         "added {name} at {}; Mozaic loads it within a few seconds",
@@ -429,7 +434,7 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     }
     git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
     recorded(&folder, &url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
+    confirm_tools(&paths, &folder, &package.name, !yes && prompt::answerable())?;
     crate::build::build(&folder, &folder)?;
     println!(
         "updated {name} to {}; Mozaic loads the new build within a few seconds",
@@ -538,6 +543,14 @@ fn remove_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_engine_that_waits_is_named_for_the_command_that_reaches_it() {
+        let yours = waiting(Path::new("/c/extensions/git"), "kim:git", "lines");
+        assert!(yours.contains("mozaic ext tools git in"), "{yours}");
+        let theirs = waiting(Path::new("/d/installed/kim-git"), "kim:git", "lines");
+        assert!(theirs.contains("mozaic ext tools kim:git in"), "{theirs}");
+    }
 
     #[test]
     fn a_repo_is_named_for_its_last_part() {

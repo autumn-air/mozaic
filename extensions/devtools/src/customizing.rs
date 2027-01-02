@@ -377,6 +377,9 @@ async fn real_folder(tools: &Tools, folder: &str) -> Option<String> {
 }
 
 pub async fn was_added(tools: &Tools, folder: &str) -> bool {
+    if watched::downloaded(folder) {
+        return true;
+    }
     let script = "git -C \"$0\" config --get mozaic.added";
     Process::run(&tools.command("/bin/sh", &["-c", script, folder]))
         .await

@@ -86,12 +86,12 @@ fn described(description: &str) -> String {
 
 fn installed_as(extension: &Extension) -> Installed {
     let folder = Path::new(&extension.folder);
-    let declares = std::fs::read_to_string(folder.join("mozaic.toml"))
-        .is_ok_and(|manifest| manifest.contains(crate::engines::TABLE));
+    let declares = !crate::engines::rows_in(folder).is_empty();
     Installed {
         package: extension.pkg.clone(),
         folder: folder.to_owned(),
-        added: declares && extension.source != Source::Shipped && labels::added(folder),
+        added: extension.source != Source::Shipped
+            && (mozaicd::downloaded(folder) || declares && mozaicd::added(folder)),
     }
 }
 
