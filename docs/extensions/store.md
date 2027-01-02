@@ -39,17 +39,17 @@ No extensions are listed yet. Yours could be the first.
    - [pr-board](https://github.com/you/pr-board): your open pull requests as a board in a sidebar.
    ```
 
-Your extension's page in Extensions does both for you. Once it builds and passes its tests, **List it in the store…** has your agent check whether an extension that already does the job exists, then get yours ready: a public GitHub repository with a description, a picture in `ABOUT.md`, and every commit pushed. It then opens the pull request, and the page says **Store PR made** until it's merged.
+Your extension's page in Extensions does both for you. Once it builds and passes its tests, **List it in the store…** has your agent check whether an extension that already does the job exists, then get yours ready: a public GitHub repository with a description, a picture in `ABOUT.md`, and every commit pushed. It also builds the files for a release, so people can add yours without git or Rust, and asks you before it publishes them ([Attach a release](#attach-a-release)). It then opens the pull request, and the page says **Store PR made** until it's merged.
 
 ![A new extension's page: its steps, and List it in the store…](../images/extensions/store-on-its-way.png)
 
-On the command line, `mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
+On the command line, `mozaic ext list-in-store <name> --check` says what yours still needs, and advises attaching a release when your newest one doesn't have both files. You can list it without a release; `mozaic ext list-in-store <name>` opens that pull request for you.
 
 The review is a person reading the pull request. It checks that the extension builds, says what it does, and asks only for what it needs; it isn't a security audit, and a listing isn't a promise the extension is safe.
 
 ## Attach a release
 
-Adding an extension from its repository builds it, so whoever adds it needs Rust and `wasm-tools`. You can also build it for them and attach the files to a GitHub release:
+Adding an extension from its repository clones and builds it, so whoever adds it needs git, and Rust and `wasm-tools` unless it has nothing to compile. You can also build it for them and attach the files to a GitHub release:
 
 1. Commit your changes, and run `mozaic ext pack` in the extension's folder. It builds the extension, leaves the folders of your Mac out of it, and makes `mozaic-extension.tar.gz` and `mozaic-extension.json`.
 2. Push the commit it names.
