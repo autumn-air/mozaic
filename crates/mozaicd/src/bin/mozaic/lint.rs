@@ -4,18 +4,26 @@ use std::process::ExitCode;
 
 use mozaic_design::check;
 use mozaic_ui::Block;
-use mozaic_witgen::lints::{self, Repeated, StalePin};
+use mozaic_witgen::lints::{self, Repeated, StalePin, Unmet};
+use mozaic_witgen::uses::{self, OutOfRange};
 use mozaic_witgen::{Catalog, Entry, WitPackage};
 use mozaicd::Paths;
 
 use crate::build::{Location, Problem};
-use crate::bump::{committed, package_of, package_wit, read, wit_dirs};
+use crate::bump::{
+    HEAD, Package, committed, next_version, package_of, package_wit, read, still_accepted,
+    version_after, wit_dirs,
+};
+use crate::dependents::version;
 use crate::engines;
+use crate::since::{Against, SINCE, wit_at};
 
 pub const DOCS: &str = "docs";
 pub const HELD_RECORDS: &str = "held-records";
 pub const BUMP: &str = "bump";
+pub const UNCOMPARED: &str = "bump-uncompared";
 pub const PINS: &str = "pins";
+pub const RANGES: &str = "ranges";
 pub const FOLD_TESTS: &str = "fold-tests";
 pub const APPROVALS: &str = "approvals";
 pub const PACKAGE_NAMES: &str = "package-names";
@@ -25,6 +33,8 @@ pub const UI_DEFAULTS: &str = "ui-defaults";
 pub const RISK: &str = "risk";
 pub const ENGINES: &str = "engines";
 
+const LAST_COMMIT: &str = "the last commit";
+const RUN_BUMP: &str = "run mozaic ext bump";
 const HISTORY: &str = "history";
 const FIXTURES: &str = "fixtures";
 const BLOCKS_FIXTURE: &str = ".blocks.json";
@@ -59,13 +69,23 @@ impl From<Finding> for Problem {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
-    let folder = match args {
-        [] => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
-        [folder] => PathBuf::from(folder),
+    let (folder, since) = match args {
+        [] => (None, None),
+        [flag, named] if flag == SINCE => (None, Some(named)),
+        [folder] if folder != SINCE => (Some(folder), None),
+        [folder, flag, named] if flag == SINCE => (Some(folder), Some(named)),
         _ => return Err(crate::USAGE.to_owned()),
     };
+    let folder = match folder {
+        Some(folder) => PathBuf::from(folder),
+        None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
+    };
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
-    let found = lint(&folder, &paths)?;
+    let against = match since {
+        Some(named) => Against::named(&folder, named)?,
+        None => Against::LastCommit,
+    };
+    let found = lint_against(&folder, &paths, &against)?;
     for finding in &found {
         println!("{finding}");
     }
@@ -77,6 +97,10 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 }
 
 pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
+    lint_against(folder, paths, &Against::LastCommit)
+}
+
+fn lint_against(folder: &Path, paths: &Paths, against: &Against) -> Result<Vec<Finding>, String> {
     let panel = crate::panel::is_panel(folder);
     let wit = if panel {
         folder.join(crate::panel::SOURCE)
@@ -91,24 +115,38 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     let dirs = wit_dirs(paths)?;
     let own = wit.parent().map(Path::to_path_buf);
     let beside: Vec<&Path> = dirs.iter().chain(&own).map(PathBuf::as_path).collect();
-    let current =
-        WitPackage::load_text_beside(&wit, &text, &beside).map_err(|error| format!("{error:#}"))?;
+    let current = match WitPackage::load_text_beside(&wit, &text, &beside) {
+        Ok(current) => Ok(current),
+        Err(error) if error.is::<OutOfRange>() => Err(wit_error(error)),
+        Err(error) => return Err(wit_error(error)),
+    };
     let source = Source {
         path: &wit,
         text: &text,
     };
     let mut found = Vec::new();
-    found.extend(undocumented(&source, &current)?);
-    found.extend(repeated(&source, &current)?);
-    found.extend(unbumped(folder, &source, &current, &beside)?);
-    found.extend(unoffered(folder, &source, &current, paths)?);
-    found.extend(risks(folder, &current)?);
+    if let Ok(current) = &current {
+        found.extend(undocumented(&source, current)?);
+        found.extend(repeated(&source, current)?);
+        if let Against::LastCommit = against {
+            found.extend(unbumped(folder, &source, current, &beside)?);
+        }
+        found.extend(unoffered(folder, &source, current, paths)?);
+        found.extend(risks(folder, current)?);
+    }
+    if let Against::Ref { named, commit } = against {
+        let current = current.as_ref().map_err(String::as_str);
+        found.extend(unbumped_since(
+            folder, &source, current, &beside, named, commit,
+        ));
+    }
     let installed: Vec<&Path> = beside
         .iter()
         .copied()
         .filter(|dir| !dir.ends_with(HISTORY))
         .collect();
     found.extend(stale(&source, &installed)?);
+    found.extend(unmet(&source, &installed)?);
     let code = Code::read(folder)?;
     found.extend(code.hand_built_envelopes());
     found.extend(code.approving_tests());
@@ -285,6 +323,12 @@ impl Source<'_> {
         })
     }
 
+    fn changed(&self, type_name: &str, package: &Package, message: String) -> Finding {
+        let mut needles = self.declared(type_name);
+        needles.push(format!("package {}@", package.name));
+        self.finding(BUMP, message, &needles)
+    }
+
     fn declared(&self, type_name: &str) -> Vec<String> {
         match type_name.split_once('/') {
             Some((_, name)) => ["record", "variant", "enum"]
@@ -338,7 +382,7 @@ fn unbumped(
     current: &WitPackage,
     beside: &[&Path],
 ) -> Result<Option<Finding>, String> {
-    let Some(head) = committed(folder, source.path).map(|head| {
+    let Some(head) = committed(folder, source.path, HEAD).ok().map(|head| {
         if crate::panel::is_panel(folder) {
             crate::panel::installed(&head).map_or(head, |made| made.text)
         } else {
@@ -350,28 +394,144 @@ fn unbumped(
     let Some(package) = package_of(source.text) else {
         return Ok(None);
     };
-    let published = package_of(&head).is_some_and(|head| head.version == package.version);
-    if !published || head == source.text || only_commit(folder) {
-        return Ok(None);
-    }
-    let old = WitPackage::load_text_beside(source.path, &head, beside).map_err(wit_error)?;
-    let Some(type_name) = lints::changed(&old, current).map_err(wit_error)? else {
+    let Some(published) = package_of(&head) else {
         return Ok(None);
     };
-    let message = unbumped_message(&type_name, &package.name, &package.version);
-    let mut needles = source.declared(&type_name);
-    needles.push(format!("package {}@", package.name));
-    Ok(Some(source.finding(BUMP, message, &needles)))
+    let same = published.version == package.version;
+    if same && (head == source.text || only_commit(folder))
+        || !same && !still_accepted(&published.version, &package.version)
+    {
+        return Ok(None);
+    }
+    let old = match WitPackage::load_text_beside(source.path, &head, beside) {
+        Ok(old) => old,
+        Err(error) if !same || error.is::<OutOfRange>() => return Ok(None),
+        Err(error) => return Err(wit_error(error)),
+    };
+    let Some(type_name) = changed_type(&old, current, same)? else {
+        return Ok(None);
+    };
+    let message = if same {
+        unbumped_message(&type_name, LAST_COMMIT, &package, RUN_BUMP)
+    } else {
+        let needed = next_version(&published.version)?;
+        too_low_message(&type_name, LAST_COMMIT, &needed, &package.version, RUN_BUMP)
+    };
+    Ok(Some(source.changed(&type_name, &package, message)))
+}
+
+fn unbumped_since(
+    folder: &Path,
+    source: &Source,
+    current: Result<&WitPackage, &str>,
+    beside: &[&Path],
+    named: &str,
+    commit: &str,
+) -> Option<Finding> {
+    compared_since(folder, source, current, beside, named, commit).unwrap_or_else(|why| {
+        let why = why.split_whitespace().collect::<Vec<_>>().join(" ");
+        let message = format!("couldn't compare this with {named}: {why}");
+        Some(source.finding(UNCOMPARED, message, &["package ".to_owned()]))
+    })
+}
+
+fn compared_since(
+    folder: &Path,
+    source: &Source,
+    current: Result<&WitPackage, &str>,
+    beside: &[&Path],
+    named: &str,
+    commit: &str,
+) -> Result<Option<Finding>, String> {
+    let panel = crate::panel::is_panel(folder);
+    let Some(kept) = wit_at(folder, source.path, commit)? else {
+        return Ok(None);
+    };
+    let kept = if panel {
+        crate::panel::installed(&kept)?.text
+    } else {
+        kept
+    };
+    if kept == source.text {
+        return Ok(None);
+    }
+    let package = package_of(source.text).ok_or("it has no versioned package line")?;
+    let released = package_of(&kept).ok_or("it had no versioned package line there")?;
+    if released.name != package.name {
+        return Ok(None);
+    }
+    let same = released.version == package.version;
+    if !same && !still_accepted(&released.version, &package.version) {
+        return went_on(&released, &package).map(|()| None);
+    }
+    let old = WitPackage::load_text_beside(source.path, &kept, beside)
+        .map_err(|error| format!("its WIT there doesn't load: {}", wit_error(error)))?;
+    let current = current.map_err(|why| format!("its WIT doesn't load now: {why}"))?;
+    let Some(type_name) = changed_type(&old, current, same)? else {
+        return Ok(None);
+    };
+    let breaks = !same || changed_type(&old, current, false)?.is_some();
+    let needed = version_after(&released.version, breaks)?;
+    let remedy = if panel {
+        format!(
+            "a panel has no upcasters, so put it back and add something new beside it, or set the package line to {needed}"
+        )
+    } else {
+        format!(
+            "keep the WIT from {named} as wit/history/{}@{}.wit, set the package line to {needed}, then {RUN_BUMP} to add the upcasters",
+            released.short, released.version
+        )
+    };
+    let message = if same {
+        unbumped_message(&type_name, named, &package, &remedy)
+    } else {
+        too_low_message(&type_name, named, &needed, &package.version, &remedy)
+    };
+    Ok(Some(source.changed(&type_name, &package, message)))
+}
+
+fn went_on(released: &Package, package: &Package) -> Result<(), String> {
+    match (version(&released.version), version(&package.version)) {
+        (Some(then), Some(now)) if now > then => Ok(()),
+        _ => Err(format!(
+            "{} was {} there and is {} now, which isn't a later version",
+            package.name, released.version, package.version
+        )),
+    }
+}
+
+fn changed_type(
+    old: &WitPackage,
+    current: &WitPackage,
+    same: bool,
+) -> Result<Option<String>, String> {
+    let changed = if same {
+        lints::changed
+    } else {
+        lints::breaking
+    };
+    changed(old, current).map_err(wit_error)
 }
 
 fn only_commit(folder: &Path) -> bool {
     crate::git::run(folder, &["rev-list", "--count", "HEAD"]).is_ok_and(|count| count == "1")
 }
 
-fn unbumped_message(type_name: &str, package: &str, version: &str) -> String {
+fn unbumped_message(type_name: &str, since: &str, package: &Package, remedy: &str) -> String {
     format!(
-        "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
+        "`{type_name}` changed since {since}, but {} is still {}, so its events already in the log won't read; {remedy}",
+        package.name, package.version
     )
+}
+
+fn too_low_message(
+    type_name: &str,
+    since: &str,
+    needed: &str,
+    version: &str,
+    remedy: &str,
+) -> String {
+    format!("`{type_name}` changed since {since}, so this needs {needed}, not {version}; {remedy}")
 }
 
 fn unoffered(
@@ -529,6 +689,48 @@ fn stale(source: &Source, installed: &[&Path]) -> Result<Vec<Finding>, String> {
             source.finding(PINS, message, &pinned)
         })
         .collect())
+}
+
+fn unmet(source: &Source, installed: &[&Path]) -> Result<Vec<Finding>, String> {
+    let unmet = lints::unmet_ranges(source.path, source.text, installed).map_err(wit_error)?;
+    let Some(manifest) = uses::manifest_beside(source.path).filter(|_| !unmet.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let text = read(&manifest)?;
+    Ok(unmet
+        .into_iter()
+        .map(|each| Finding {
+            lint: RANGES,
+            at: uses::declared_at(&text, &each.out.package).and_then(|(line, column)| {
+                Some(Location {
+                    file: manifest.display().to_string(),
+                    line: u32::try_from(line).ok()?,
+                    column: u32::try_from(column).ok()?,
+                })
+            }),
+            message: unmet_message(&each),
+        })
+        .collect())
+}
+
+fn unmet_message(Unmet { out, optional }: &Unmet) -> String {
+    let OutOfRange {
+        package,
+        range,
+        found,
+    } = out;
+    let says = format!("this says it works with `{package}` {range}");
+    let Some(found) = found else {
+        return format!("{says}, which isn't installed, so it's turned off");
+    };
+    let result = if *optional {
+        "parts that use it may not work"
+    } else {
+        "it's turned off beside it"
+    };
+    format!(
+        "{says}, but {found} is installed, so {result}; check it against {found}, then widen the range"
+    )
 }
 
 struct RustFile {
@@ -798,43 +1000,202 @@ mod tests {
         );
     }
 
+    const NOTES_WIT: &str = "package me:notes@0.1.0;\n\ninterface facts {\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{note-taken};\n}\n";
+
+    fn holding(field: &str) -> String {
+        NOTES_WIT.replace("text: string,", &format!("text: string,\n    {field},"))
+    }
+
+    fn git(folder: &Path, args: &[&str]) {
+        let mut git = std::process::Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                git.env_remove(name);
+            }
+        }
+        git.args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .unwrap();
+    }
+
+    fn unbumped_after(commits: &[&str], edited: &str) -> Option<String> {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("wit")).unwrap();
+        let path = dir.path().join("wit/notes.wit");
+        git(dir.path(), &["init", "-q"]);
+        for committed in commits {
+            std::fs::write(&path, committed).unwrap();
+            git(dir.path(), &["add", "."]);
+            git(dir.path(), &["commit", "-q", "-m", "commit"]);
+        }
+        let current = WitPackage::load_text_beside(&path, edited, &[]).unwrap();
+        let source = Source {
+            path: &path,
+            text: edited,
+        };
+        unbumped(dir.path(), &source, &current, &[])
+            .unwrap()
+            .map(|finding| finding.message)
+    }
+
     #[test]
     fn an_extension_with_only_its_first_commit_is_not_told_to_bump() {
-        let wit = "package me:notes@0.1.0;\n\ninterface facts {\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{note-taken};\n}\n";
-        let changed = wit.replace("text: string,", "text: string,\n    tags: list<string>,");
-        let finding = |commits: usize| {
-            let dir = tempfile::tempdir().unwrap();
-            std::fs::create_dir(dir.path().join("wit")).unwrap();
-            let path = dir.path().join("wit/notes.wit");
-            let git = |args: &[&str]| {
-                std::process::Command::new("git")
-                    .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-                    .args(args)
-                    .current_dir(dir.path())
-                    .output()
-                    .unwrap()
-            };
-            git(&["init", "-q"]);
-            for number in 0..commits {
-                std::fs::write(&path, if number == 0 { wit } else { &changed }).unwrap();
-                git(&["add", "."]);
-                git(&["commit", "-q", "-m", "commit"]);
-            }
-            std::fs::write(
-                &path,
-                changed.replace("text: string,", "text: string,\n    when: u64,"),
-            )
-            .unwrap();
-            let text = std::fs::read_to_string(&path).unwrap();
-            let current = WitPackage::load_text_beside(&path, &text, &[]).unwrap();
-            let source = Source {
-                path: &path,
-                text: &text,
-            };
-            unbumped(dir.path(), &source, &current, &[]).unwrap()
+        let (tagged, timed) = (holding("tags: list<string>"), holding("when: u64"));
+        assert_eq!(unbumped_after(&[NOTES_WIT], &timed), None);
+        assert!(unbumped_after(&[NOTES_WIT, &tagged], &timed).is_some());
+    }
+
+    #[test]
+    fn a_patch_that_changed_what_was_there_needs_the_next_version() {
+        let at = |version: &str, field: &str| holding(field).replace("@0.1.0", version);
+        let needs = |next: &str, now: &str| {
+            Some(format!(
+                "`me:notes/note-taken` changed since the last commit, so this needs {next}, not {now}; run mozaic ext bump"
+            ))
         };
-        assert!(finding(1).is_none());
-        assert!(finding(2).is_some());
+        let first = [NOTES_WIT];
+        assert_eq!(
+            unbumped_after(&first, &at("@0.1.1", "when: u64")),
+            needs("0.2.0", "0.1.1")
+        );
+        assert_eq!(
+            unbumped_after(&first, &at("@0.1.1", "when: option<u64>")),
+            None
+        );
+        assert_eq!(unbumped_after(&first, &at("@0.2.0", "when: u64")), None);
+        let unreadable = NOTES_WIT.replace("  record", "  use me:gone/types@0.1.0.{id};\n  record");
+        assert_eq!(
+            unbumped_after(&[&unreadable], &at("@0.1.1", "when: u64")),
+            None
+        );
+        let stable = NOTES_WIT.replace("@0.1.0", "@1.4.2");
+        assert_eq!(
+            unbumped_after(&[&stable], &at("@1.5.0", "when: u64")),
+            needs("2.0.0", "1.5.0")
+        );
+        assert_eq!(unbumped_after(&[&stable], &at("@2.0.0", "when: u64")), None);
+    }
+
+    fn ranged(worlds: &str, range: &str, kept: Option<&str>) -> Vec<Finding> {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), &repo());
+        let yours = paths.your_extensions();
+        let put = |path: &str, text: &str| {
+            let path = yours.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let agent = |version: &str| {
+            format!(
+                "/// Agents.\npackage me:agent@{version};\n\ninterface facts {{\n  /// One began.\n  record began {{\n    id: string,\n  }}\n}}\n"
+            )
+        };
+        put("agent/wit/agent.wit", &agent("0.15.0"));
+        if let Some(version) = kept {
+            put(
+                &format!("agent/wit/history/agent@{version}.wit"),
+                &agent(version),
+            );
+        }
+        put(
+            "queue/wit/queue.wit",
+            &format!("/// Queues.\npackage me:queue@0.1.0;\n\n{worlds}"),
+        );
+        put(
+            "queue/mozaic.toml",
+            &format!("# beside me:agent\n\n[uses]\nmozaic = \">=99\"\n{range}\n"),
+        );
+        lint(&yours.join("queue"), &paths).unwrap()
+    }
+
+    const NEEDS_AGENT: &str = "world uses {\n  import me:agent/facts@0.13.0;\n}\n";
+    const TWO_MINORS: &str = "\"me:agent\" = \">=0.13, <0.15\"";
+
+    #[test]
+    fn a_range_nothing_installed_is_in_is_found_at_its_line_in_the_manifest() {
+        for kept in [None, Some("0.13.0")] {
+            let found = ranged(NEEDS_AGENT, TWO_MINORS, kept);
+            assert_eq!(lines(&found), [(RANGES, 5)], "{kept:?}");
+            let at = found[0].at.as_ref().unwrap();
+            assert!(at.file.ends_with("queue/mozaic.toml"), "{}", at.file);
+            assert_eq!(at.column, 1);
+            assert_eq!(
+                found[0].message,
+                "this says it works with `me:agent` >=0.13, <0.15, but 0.15.0 is installed, so it's turned off beside it; check it against 0.15.0, then widen the range"
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_a_package_it_can_do_without_is_out_of_doesnt_say_its_turned_off() {
+        let worlds = NEEDS_AGENT.replace("world uses", "world optional");
+        let found = ranged(&worlds, TWO_MINORS, None);
+        assert_eq!(lines(&found), [(RANGES, 5)]);
+        assert_eq!(
+            found[0].message,
+            "this says it works with `me:agent` >=0.13, <0.15, but 0.15.0 is installed, so parts that use it may not work; check it against 0.15.0, then widen the range"
+        );
+        let gone = (
+            worlds.replace("me:agent", "me:gone"),
+            TWO_MINORS.replace("me:agent", "me:gone"),
+        );
+        assert!(ranged(&gone.0, &gone.1, None).is_empty());
+    }
+
+    #[test]
+    fn a_range_on_a_package_that_isnt_installed_says_so_at_its_line() {
+        let found = ranged(
+            &NEEDS_AGENT.replace("me:agent", "me:gone"),
+            &TWO_MINORS.replace("me:agent", "me:gone"),
+            None,
+        );
+        assert_eq!(lines(&found), [(RANGES, 5)]);
+        assert_eq!(
+            found[0].message,
+            "this says it works with `me:gone` >=0.13, <0.15, which isn't installed, so it's turned off"
+        );
+    }
+
+    #[test]
+    fn a_range_the_installed_version_is_in_has_nothing_to_find() {
+        let found = ranged(NEEDS_AGENT, "\"me:agent\" = \">=0.13, <0.16\"", None);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_last_commit_that_needed_what_is_now_out_of_range_doesnt_stop_lint() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = tempfile::tempdir().unwrap();
+        let put = |path: &Path, text: &str| std::fs::write(path, text).unwrap();
+        put(
+            &agents.path().join("agent.wit"),
+            "package me:agent@0.15.0;\ninterface facts { record began { id: string } }\n",
+        );
+        put(
+            &dir.path().join(MANIFEST),
+            &format!("[uses]\n{TWO_MINORS}\n"),
+        );
+        let path = dir.path().join("notes.wit");
+        let needed = format!("{NOTES_WIT}{NEEDS_AGENT}");
+        git(dir.path(), &["init", "-q"]);
+        for committed in [NOTES_WIT, &needed] {
+            put(&path, committed);
+            git(dir.path(), &["add", "."]);
+            git(dir.path(), &["commit", "-q", "-m", "commit"]);
+        }
+        let optional = needed.replace("world uses", "world optional");
+        let beside = [agents.path()];
+        let current = WitPackage::load_text_beside(&path, &optional, &beside).unwrap();
+        let source = Source {
+            path: &path,
+            text: &optional,
+        };
+        assert_eq!(
+            unbumped(dir.path(), &source, &current, &beside).unwrap(),
+            None
+        );
     }
 
     #[test]

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 pub type Label = String;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Marks {
     pub bold: bool,
     pub faint: bool,
@@ -18,27 +18,29 @@ pub enum Tone {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum Shape {
     Dot,
     Line { value: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Plain {
     pub name: Label,
     pub count: U64,
     pub ratio: F32,
     pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<Tone>,
     pub marks: Marks,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Nested {
     pub inner: Plain,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra: Option<Shape>,
 }
 
@@ -51,7 +53,7 @@ pub enum Mood {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum Pick {
     #[default]
     None,
@@ -59,7 +61,7 @@ pub enum Pick {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum Carried {
     One { value: String },
     Named { value: String },
@@ -72,44 +74,44 @@ impl Default for Carried {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithMarkedEnum {
     pub mood: Mood,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithMarkedVariant {
     pub pick: Pick,
     pub carried: Carried,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithEnum {
     pub tone: Tone,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithVariant {
     pub shape: Shape,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithNestedEnum {
     pub inner: WithEnum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithChar {
     pub letter: char,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct WithResult {
     pub outcome: WitResult<String, String>,
 }

@@ -482,7 +482,7 @@ mod tests {
         folded.fold("panel-wanted", json!({ "panel": "p1", "width": 400 }));
         assert_eq!(
             folded.ask("panels-wanted", json!({})),
-            json!([{ "panel": "app:x", "width": null }, { "panel": "p1", "width": 400 }])
+            json!([{ "panel": "app:x" }, { "panel": "p1", "width": 400 }])
         );
         folded.fold(
             "panel-taken",

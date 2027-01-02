@@ -1,0 +1,44 @@
+package mozaic:options@0.2.0;
+
+interface types {
+  type maybe-note = option<string>;
+
+  flags marks { bold }
+
+  record row {
+    label: string,
+    note: option<string>,
+    aliased: maybe-note,
+    marks: marks,
+  }
+
+  variant picked {
+    row(row),
+    note(option<string>),
+  }
+
+  record nested {
+    notes: list<option<string>>,
+    pair: tuple<option<u32>, u32>,
+    picked: picked,
+  }
+}
+
+interface facts {
+  use types.{row};
+
+  record row-added {
+    row: row,
+  }
+}
+
+interface folds {
+  use facts.{row-added};
+}
+
+interface queries {
+  use types.{maybe-note, nested, row};
+
+  rows: func(after: option<u32>, note: maybe-note) -> list<row>;
+  nested-rows: func() -> nested;
+}
