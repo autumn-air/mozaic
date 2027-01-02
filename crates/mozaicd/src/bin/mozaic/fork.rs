@@ -1,6 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use mozaicd::installed::{self, Download, Found, Record};
@@ -9,10 +9,11 @@ use serde::Serialize;
 
 use crate::build::{crate_name, mark_building};
 use crate::bump::{Package, package_in, package_of, read};
+use crate::doctor::{self, Needs};
 use crate::package::printable;
 use crate::prebuilt::{Answer, Flags, JSON, say};
 use crate::source::{self, short};
-use crate::{build, doctor, git, panel, prompt, scaffold, shipped, staging, update};
+use crate::{build, git, panel, prompt, scaffold, shipped, staging, update};
 
 const YES: &str = "--yes";
 const FORKING: &str = "forking";
@@ -22,7 +23,6 @@ const ORIGINAL: &str = "original";
 const BRANCH: &str = "fork";
 const GUIDE: &str = include_str!("forked.md");
 const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
-const TOOLS: [&str; 2] = ["cargo", "wasm-tools"];
 const TRUST: &str = "Forking builds this on your Mac, which runs its build scripts.\nFrom then on Mozaic trusts it as your own code: its tools aren't held back when they change, and its labels are believed.\nThe download stays underneath. Updates to it don't change your fork.\n";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -67,32 +67,17 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     fork_in(
         &paths,
         &wanted,
-        || TOOLS.into_iter().try_for_each(there),
+        |needs| doctor::refused(&paths, needs),
         |folder| build::build(folder, folder),
         answer,
         &mut std::io::stdout(),
     )
 }
 
-fn there(tool: &str) -> Result<(), String> {
-    let ran = Command::new(tool)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|error| doctor::unran(tool, &error))?;
-    if ran.success() {
-        Ok(())
-    } else {
-        Err(doctor::unran(tool, &std::io::ErrorKind::NotFound.into()))
-    }
-}
-
 fn fork_in(
     paths: &Paths,
     wanted: &Wanted,
-    tools: impl FnOnce() -> Result<(), String>,
+    mut refused: impl FnMut(Needs) -> Option<ExitCode>,
     build: impl FnOnce(&Path) -> Result<(), String>,
     mut answer: Answer,
     out: &mut dyn Write,
@@ -101,12 +86,15 @@ fn fork_in(
     let name = &download.name;
     let record = update::kept(&download, "forked")?;
     folder_for(paths, name)?;
+    if let Some(stopped) = refused(Needs::GIT) {
+        return Ok(stopped);
+    }
     let temporary = temporary(paths)?;
     let clone = temporary.path().join(short_name(name));
     cloned(temporary.path(), &clone, &record)?;
     of_the_release(&clone, &record)?;
-    if clone.join("Cargo.toml").is_file() || panel::is_panel(&clone) {
-        tools()?;
+    if let Some(stopped) = refused(Needs::to_build(&clone)) {
+        return Ok(stopped);
     }
     crate_apart(paths, &clone, name)?;
     let source = source::inspect(&clone, &record.repo, None)?;

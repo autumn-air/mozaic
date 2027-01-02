@@ -286,7 +286,7 @@ fn signed_in(found: &Found) -> Option<Check> {
     })
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Needs {
     git: bool,
     tools: bool,

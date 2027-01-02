@@ -2,12 +2,12 @@ use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
     ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, KeptPanelsReply,
-    LoadProblemsReply, NoteProgress, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview,
-    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SavedScript,
-    SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
-    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
-    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
-    v0_6_0, v0_7_0,
+    LoadProblemsReply, NoteProgress, NotedUpdates, Offered, Outcome, PanelFound, PanelKept,
+    PanelLetGo, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted,
+    SavedScript, SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted,
+    Shown, ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead,
+    StoresFetched, Template, TemplatesFound, Upcasters, UpdateNotesReply, UpdatesNoted, Upstream,
+    Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::folder;
 use crate::page;
 use crate::store_page;
+use crate::updates::Noted;
 
 const KEPT_ABOUTS: usize = 20;
 
@@ -66,6 +67,8 @@ pub struct Catalog {
     panels: Vec<PanelFound>,
     #[serde(default)]
     kept_panels: Vec<String>,
+    #[serde(default)]
+    updates: Option<NotedUpdates>,
 }
 
 impl Fold for Catalog {
@@ -235,6 +238,11 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn updates_noted(&mut self, event: Event<UpdatesNoted>) -> Result<(), String> {
+        self.updates = Some(event.payload.noted_updates);
+        Ok(())
+    }
+
     fn panel_let_go(&mut self, event: Event<PanelLetGo>) -> Result<(), String> {
         let PanelLetGo { pkg } = event.payload;
         self.panels.retain(|each| each.pkg != pkg);
@@ -244,6 +252,13 @@ impl Fold for Catalog {
 
     fn kept_panels(&self) -> KeptPanelsReply {
         self.kept_panels.clone()
+    }
+
+    fn update_notes(&self) -> UpdateNotesReply {
+        self.updates.clone().unwrap_or_else(|| NotedUpdates {
+            checked: String::new(),
+            updates: Vec::new(),
+        })
     }
 
     fn installed(&self) -> InstalledReply {
@@ -303,6 +318,7 @@ impl Fold for Catalog {
             panels: &self.panels,
             kept_panels: &self.kept_panels,
             scripts: &self.scripts,
+            updates: self.updates.as_ref().map_or_else(Noted::default, Noted::of),
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -733,6 +749,34 @@ mod tests {
             json!({"extensions": [loaded("mozaic:git")]}),
         );
         assert!(folded.state.load_problems().is_empty());
+    }
+
+    fn update(name: &str, state: &str) -> Value {
+        json!({"name": name, "folder": "/data/installed/kim-git", "from": "https://github.com/kim/git", "have": "0.3.0", "haveId": "aa", "latest": "0.4.0", "id": "bb", "state": state})
+    }
+
+    #[test]
+    fn the_updates_noted_last_replace_the_ones_before_and_read_back_whole() {
+        let mut folded = folded();
+        assert_eq!(
+            folded.ask("update-notes", json!({})),
+            json!({"checked": "", "updates": []})
+        );
+        folded.fold(
+            "updates-noted",
+            json!({"notedUpdates": {"checked": "Jan 1, 09:12", "updates": [update("kim:git", "ready"), update("jar", "held")]}}),
+        );
+        let later = json!({"checked": "Jan 2, 09:12", "updates": [update("kim:git", "current")]});
+        folded.fold("updates-noted", json!({"notedUpdates": later}));
+        assert_eq!(folded.ask("update-notes", json!({})), later);
+    }
+
+    #[test]
+    fn a_state_from_before_updates_were_noted_still_reads() {
+        let mut state = serde_json::to_value(Catalog::default()).unwrap();
+        state.as_object_mut().unwrap().remove("updates").unwrap();
+        let read: Catalog = serde_json::from_value(state).unwrap();
+        assert!(read.update_notes().updates.is_empty());
     }
 
     #[test]

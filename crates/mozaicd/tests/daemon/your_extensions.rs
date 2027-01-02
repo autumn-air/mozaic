@@ -9,6 +9,7 @@ use common::{
     repo, watch, without_git,
 };
 use mozaic_window::{ListContributions, OfferedSection, ToDaemon, ToWindow};
+use mozaicd::installed::{self, Record};
 use serde_json::json;
 
 const BUILDING: Duration = Duration::from_secs(300);
@@ -1880,6 +1881,95 @@ async fn changing_a_download_by_its_package_makes_a_fork_of_yours() {
     .await;
 }
 
+fn with_nothing_of_yours(root: &Path) -> PathBuf {
+    let bin = root.join("bin");
+    let home = root.join("home");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let mozaic = bin.join("mozaic");
+    written(
+        &mozaic,
+        &format!(
+            "#!/bin/sh\nexec /usr/bin/env -i HOME='{}' PATH='{}' MOZAIC_SOCKET=\"$MOZAIC_SOCKET\" MOZAIC_CONFIG_DIR=\"$MOZAIC_CONFIG_DIR\" MOZAIC_CACHE_DIR=\"$MOZAIC_CACHE_DIR\" MOZAIC_SDK=\"$MOZAIC_SDK\" MOZAIC_BUILTINS='{}' MOZAIC_WIT='{}' '{}' \"$@\"\n",
+            home.display(),
+            bin.display(),
+            root.join("builtins").display(),
+            repo().join("wit").display(),
+            env!("CARGO_BIN_EXE_mozaic"),
+        ),
+    );
+    std::fs::set_permissions(&mozaic, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    bin
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn checking_for_updates_notes_what_is_out_for_a_download_in_its_own_mozaics_data_folder() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let next = packed_next(&packing, &folder);
+    let offered = packing.join("offered");
+    copy_dir(&release, &offered);
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let bin = with_nothing_of_yours(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| {
+        paths.builtins = builtins;
+        paths.bin = bin;
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    sharing(&mut client, 1, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 2, "add-extension", &offered).await;
+    assert_eq!(added["_tag"], "ok", "{added}");
+    watch(
+        &mut client,
+        3,
+        "mozaic:catalog",
+        "mozaic:catalog/update-notes",
+        json!({}),
+    )
+    .await;
+    let current = answer_where(&mut client, 3, |notes| {
+        notes["updates"][0]["state"] == "current"
+    })
+    .await;
+    let installed = daemon.paths.data.join("installed/me-ocean");
+    assert_eq!(current["updates"][0]["name"], "me:ocean");
+    assert_eq!(current["updates"][0]["folder"], json!(installed));
+    assert_eq!(current["updates"][0]["have"], "0.1.0");
+
+    for file in ["mozaic-extension.json", "mozaic-extension.tar.gz"] {
+        std::fs::copy(next.join(file), offered.join(file)).unwrap();
+    }
+    let mut check = async |id: u32| {
+        let request = "mozaic:devtools/check-updates";
+        ask(&mut client, id, "mozaic:devtools", request, json!({})).await
+    };
+    let out = json!({ "_tag": "ok", "value": "1 update is out" });
+    assert_eq!(check(4).await, out);
+    let unreadable = daemon.paths.your_extensions().join("closed/wit");
+    std::fs::create_dir_all(&unreadable).unwrap();
+    let open_to = |mode| {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&unreadable, mode).unwrap();
+    };
+    open_to(0o000);
+    let failed = check(5).await;
+    open_to(0o755);
+    assert_eq!(failed["_tag"], "err", "{failed}");
+
+    let ready = answer_where(&mut client, 3, |notes| {
+        notes["updates"][0]["problem"].is_string()
+    })
+    .await;
+    assert_eq!(ready["updates"][0]["state"], "ready", "{ready}");
+    assert_eq!(ready["updates"][0]["latest"], "0.2.0");
+    assert_ne!(ready["checked"], "");
+}
+
 async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {
     let request = format!("mozaic:devtools/{request}");
     ask(
@@ -2094,6 +2184,42 @@ fn with_git_alone_only_an_extension_with_nothing_to_compile_is_made() {
         String::from_utf8_lossy(&made.stderr)
     );
     assert!(bare.yours().contains(&"ocean".to_owned()));
+}
+
+#[test]
+fn a_fork_makes_nothing_without_git_or_what_its_crate_needs() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        folder, release, ..
+    } = packed_theme(&packing);
+    let offered = release.display().to_string();
+    let with_ocean = |bare: Bare| {
+        std::fs::create_dir_all(bare.root().join("builtins")).unwrap();
+        worked(&bare.ext(&["add", "--prebuilt", &offered, "--yes"]));
+        bare
+    };
+    let fork = ["fork", "me:ocean", "--yes"];
+
+    let bare = with_ocean(Bare::new());
+    bare.refused(&fork, "git, which isn't");
+    assert!(!bare.root().join("cache/forking").exists());
+
+    let bare = with_ocean(Bare::with_git());
+    written(
+        &folder.join("Cargo.toml"),
+        "[package]\nname = \"ocean-extension\"\n",
+    );
+    let download = bare.root().join("data/installed/me-ocean");
+    let record = Record {
+        repo: folder.display().to_string(),
+        commit: saved(&folder, "Add a crate"),
+        ..installed::record(&download).unwrap()
+    };
+    installed::keep(&download, &record).unwrap();
+    bare.refused(&fork, TOOLS);
+    let left = std::fs::read_dir(bare.root().join("cache/forking")).unwrap();
+    assert_eq!(left.count(), 0);
 }
 
 #[test]

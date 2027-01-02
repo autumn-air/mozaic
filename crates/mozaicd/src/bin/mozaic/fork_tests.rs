@@ -83,7 +83,7 @@ struct Run {
     out: String,
     asked: Vec<String>,
     built: Vec<PathBuf>,
-    looked_for_tools: bool,
+    looked_for: Vec<Needs>,
 }
 
 impl Run {
@@ -121,12 +121,12 @@ impl Theirs {
     fn run(
         &self,
         wanted: &Wanted,
-        tools: Result<(), String>,
+        lacks: Option<Needs>,
         build: impl FnOnce(&Path) -> Result<(), String>,
         answer: Option<bool>,
     ) -> Run {
         let (mut asked, mut built, mut out) = (Vec::new(), Vec::new(), Vec::new());
-        let mut looked_for_tools = false;
+        let mut looked_for = Vec::new();
         let mut ask = |question: &str| {
             asked.push(question.to_owned());
             answer == Some(true)
@@ -134,9 +134,9 @@ impl Theirs {
         let code = fork_in(
             &self.home.paths,
             wanted,
-            || {
-                looked_for_tools = true;
-                tools
+            |needs| {
+                looked_for.push(needs);
+                (lacks == Some(needs)).then(|| ExitCode::from(4))
             },
             |folder| {
                 built.push(folder.to_owned());
@@ -154,12 +154,12 @@ impl Theirs {
             out: String::from_utf8(out).unwrap(),
             asked,
             built,
-            looked_for_tools,
+            looked_for,
         }
     }
 
     fn fork(&self, name: &str) -> Run {
-        self.run(&yes(name), Ok(()), |_| Ok(()), None)
+        self.run(&yes(name), None, |_| Ok(()), None)
     }
 }
 
@@ -204,7 +204,7 @@ fn a_fork_is_the_commit_you_have_with_its_history_on_a_branch_of_its_own() {
     let fork = theirs.yours("queue");
     let run = theirs.run(
         &nobody("queue"),
-        Ok(()),
+        None,
         |folder| {
             assert!(folder.join(BUILDING).is_file());
             let workspace = folder.parent().unwrap().join("Cargo.toml");
@@ -216,7 +216,7 @@ fn a_fork_is_the_commit_you_have_with_its_history_on_a_branch_of_its_own() {
     run.worked();
     assert_eq!(run.asked, ["Fork queue?"]);
     assert_eq!(run.built, [fork.canonicalize().unwrap()]);
-    assert!(!run.looked_for_tools);
+    assert_eq!(run.looked_for, [Needs::GIT, Needs::to_build(&theirs.repo)]);
     for shown in [
         format!("  repo     {}\n", theirs.repo.display()),
         format!("  commit   {}\n", theirs.commit),
@@ -345,7 +345,7 @@ fn what_the_author_wrote_cant_hide_anything_in_the_review() {
 #[test]
 fn nothing_is_made_until_you_say_yes() {
     let theirs = queue();
-    let run = theirs.run(&nobody("queue"), Ok(()), |_| Ok(()), None);
+    let run = theirs.run(&nobody("queue"), None, |_| Ok(()), None);
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     assert!(
         run.out
@@ -358,10 +358,10 @@ fn nothing_is_made_until_you_say_yes() {
         json: true,
         ..nobody("queue")
     };
-    let run = theirs.run(&for_a_program, Ok(()), |_| Ok(()), None);
+    let run = theirs.run(&for_a_program, None, |_| Ok(()), None);
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     assert!(run.built.is_empty() && theirs.nothing_made());
-    let run = theirs.run(&nobody("queue"), Ok(()), |_| Ok(()), Some(false));
+    let run = theirs.run(&nobody("queue"), None, |_| Ok(()), Some(false));
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     assert!(!run.out.contains("--yes"), "{}", run.out);
     assert!(run.built.is_empty() && theirs.nothing_made());
@@ -380,7 +380,7 @@ fn a_clone_an_earlier_fork_left_behind_is_cleared_and_one_still_in_use_stays() {
         .unwrap()
         .set_modified(before)
         .unwrap();
-    theirs.run(&nobody(QUEUE), Ok(()), |_| Ok(()), None);
+    theirs.run(&nobody(QUEUE), None, |_| Ok(()), None);
     assert!(!old.exists() && new.is_dir());
 }
 
@@ -392,7 +392,7 @@ fn json_ends_with_the_folder_that_was_made() {
         json: true,
         ..yes(QUEUE)
     };
-    let run = theirs.run(&wanted, Ok(()), |_| Ok(()), None);
+    let run = theirs.run(&wanted, None, |_| Ok(()), None);
     run.worked();
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(run.out.lines().last().unwrap()).unwrap(),
@@ -407,7 +407,7 @@ fn a_build_that_fails_leaves_the_fork_to_fix() {
         json: true,
         ..yes(QUEUE)
     };
-    let run = theirs.run(&wanted, Ok(()), |_| Err("no such type".to_owned()), None);
+    let run = theirs.run(&wanted, None, |_| Err("no such type".to_owned()), None);
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     let fork = theirs.yours("queue");
     assert!(fork.join("wit/queue.wit").is_file());
@@ -452,7 +452,7 @@ fn a_name_that_is_taken_makes_it_a_fork_by_its_whole_package() {
     let full = queue();
     downloads::holding(&full.yours("queue"), "me:queue", "0.1.0");
     downloads::holding(&full.yours("kim-queue-fork"), "me:other", "0.1.0");
-    let run = full.run(&nobody(QUEUE), Ok(()), |_| Ok(()), Some(true));
+    let run = full.run(&nobody(QUEUE), None, |_| Ok(()), Some(true));
     assert_eq!(
         run.refused(),
         format!(
@@ -525,7 +525,7 @@ fn a_package_is_forked_once() {
     let code = fork_in(
         &meanwhile.home.paths,
         &nobody(QUEUE),
-        || Ok(()),
+        |_| None,
         |_| {
             built = true;
             Ok(())
@@ -622,7 +622,7 @@ fn a_repository_that_is_gone_or_a_record_that_cant_be_read_says_so() {
 }
 
 #[test]
-fn without_the_tools_that_build_it_no_folder_is_made() {
+fn without_git_or_the_tools_that_build_it_no_folder_is_made() {
     let source = wit(QUEUE, "0.3.0");
     let krate = [
         ("mozaic.toml", ""),
@@ -636,14 +636,17 @@ fn without_the_tools_that_build_it_no_folder_is_made() {
     ];
     for files in [&krate[..], &panel] {
         let theirs = published(QUEUE, files);
-        let missing = || Err("couldn't run cargo".to_owned());
-        let run = theirs.run(&nobody(QUEUE), missing(), |_| Ok(()), Some(true));
-        assert_eq!(run.refused(), "couldn't run cargo");
-        assert_eq!(run.out, "");
-        assert!(theirs.nothing_made());
+        let tools = Needs::to_build(&theirs.repo);
+        for lacks in [Needs::GIT, tools] {
+            let run = theirs.run(&nobody(QUEUE), Some(lacks), |_| Ok(()), Some(true));
+            assert_eq!(run.code, Ok(ExitCode::from(4)));
+            assert!(run.asked.is_empty() && run.built.is_empty());
+            assert_eq!(run.out, "");
+            assert!(theirs.nothing_made());
+        }
         let run = theirs.fork(QUEUE);
         run.worked();
-        assert!(run.looked_for_tools);
+        assert_eq!(run.looked_for, [Needs::GIT, tools]);
     }
 }
 
@@ -657,7 +660,7 @@ fn a_panel_is_read_from_its_panel_wit_and_what_the_build_makes_is_kept_out_of_gi
             ("src/panel.rs", ""),
         ],
     );
-    let run = theirs.run(&yes(QUEUE), Ok(()), |_| Err("unbuilt".to_owned()), None);
+    let run = theirs.run(&yes(QUEUE), None, |_| Err("unbuilt".to_owned()), None);
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     let fork = theirs.yours("queue");
     assert_eq!(said(&fork, &["status", "--porcelain"]), "");
@@ -679,7 +682,7 @@ fn a_panel_writes_nothing_through_a_link_in_its_repository_before_you_say_yes() 
         ..record
     });
     let before = downloads::snapshot(&outside);
-    let run = theirs.run(&nobody(QUEUE), Ok(()), |_| Ok(()), Some(false));
+    let run = theirs.run(&nobody(QUEUE), None, |_| Ok(()), Some(false));
     assert_eq!(run.asked, ["Fork queue?"]);
     assert_eq!(downloads::snapshot(&outside), before);
 }
@@ -708,16 +711,4 @@ fn a_crate_named_like_one_of_yours_is_refused_before_it_stops_both_from_building
     std::fs::rename(&mine, &elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, &mine).unwrap();
     theirs.fork(QUEUE).worked();
-}
-
-#[test]
-fn a_tool_that_cant_run_is_named_with_how_to_set_it_up() {
-    assert_eq!(
-        there("mozaic-no-such-tool"),
-        Err(
-            "couldn't run mozaic-no-such-tool: it isn't installed, and mozaic doctor can set it up"
-                .to_owned()
-        )
-    );
-    assert_eq!(there("git"), Ok(()));
 }

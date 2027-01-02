@@ -5,12 +5,13 @@ use crate::mozaic_catalog::{
     LetGoPanel, LetGoPanelReply, LoadProblems, NoteCheckout, NoteCheckoutReply, NoteComments,
     NoteCommentsReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
     NoteProgress, NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts,
-    NoteSavedScriptsReply, OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply,
-    PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide,
-    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
-    ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted,
-    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source,
-    StoppedExtensions, Store, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
+    NoteSavedScriptsReply, NoteUpdates, NoteUpdatesReply, NotedUpdates, OpenChange,
+    OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept, PanelLetGo, PickView,
+    PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress, ProgressDropped,
+    ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted,
+    RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe, ShowMeInterrupted,
+    ShowMeReply, ShowReply, Shown, Source, StoppedExtensions, Store, Template, TemplatesFound,
+    UpdatesNoted, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, folder, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -600,6 +601,22 @@ impl Reactor for Pages {
         } = event;
         let noted = PreviewNoted {
             preview: payload.preview,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_updates(
+        &mut self,
+        event: Event<NoteUpdates>,
+    ) -> Result<Answer<NoteUpdatesReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload: NoteUpdates { checked, updates },
+            ..
+        } = event;
+        let noted = UpdatesNoted {
+            noted_updates: NotedUpdates { checked, updates },
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }

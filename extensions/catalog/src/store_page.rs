@@ -2,7 +2,7 @@ use crate::mozaic_catalog::{Store, StoreAboutRead, StoreEntry};
 use crate::page::{badge, color_of, initials, markdown, sending, showing, text};
 use crate::store::{self, View};
 use mozaic_ui::{
-    Badge, Banner, Block, Choice, ChoiceOption, Does, Emphasis, EmptyState, Entry, Filter,
+    Action, Badge, Banner, Block, Choice, ChoiceOption, Does, Emphasis, EmptyState, Entry, Filter,
     FilterChip, Grouping, Header, ListEntry, Listing, Row, SectionHeading, Sent, Tone,
 };
 
@@ -135,26 +135,38 @@ fn unread(store: &Store) -> Option<Block> {
     })
 }
 
+pub fn reading_again(label: &str, request: &str) -> Action {
+    Action {
+        emphasis: Some(Emphasis::Quiet),
+        icon: Some(REFRESH_ICON.to_owned()),
+        ..sending(label, request, serde_json::json!({}))
+    }
+}
+
+pub fn counted(count: String, again: Option<Action>) -> Block {
+    Block::Section(SectionHeading {
+        rename: None,
+        title: String::new(),
+        count: Some(count),
+        folds: None,
+        closed: None,
+        sort: None,
+        actions: again.into_iter().collect(),
+        priority: None,
+        remember: None,
+        check: None,
+    })
+}
+
 fn heading(listed: usize, fetched: Option<&str>) -> Block {
     let read = fetched.map_or_else(
         || "reading the store…".to_owned(),
         |when| format!("read {when}"),
     );
-    let mut refresh = sending("Refresh", REFRESH, serde_json::json!({}));
-    refresh.emphasis = Some(Emphasis::Quiet);
-    refresh.icon = Some(REFRESH_ICON.to_owned());
-    Block::Section(SectionHeading {
-        rename: None,
-        title: String::new(),
-        count: Some(format!("{listed} · {read}")),
-        folds: None,
-        closed: None,
-        sort: None,
-        actions: vec![refresh],
-        priority: None,
-        remember: None,
-        check: None,
-    })
+    counted(
+        format!("{listed} · {read}"),
+        Some(reading_again("Refresh", REFRESH)),
+    )
 }
 
 fn empty() -> Vec<Block> {

@@ -58,6 +58,8 @@ It can't forget two things yet. The facts the extension recorded stay in the log
 
 `mozaic ext outdated` asks where each extension you added came from whether there is a newer one. For one its author built, it reads the newest release's description from GitHub the same way, and not the extension itself. For one you added from source, it runs your `git` against the repository it came from, and git sends what it always sends there, such as the sign-in it has for a private one. `--local` asks nobody.
 
+Mozaic runs that check by itself once a day, and again when an update to Mozaic turns off an extension you added. If it can't reach anyone, it tries again in an hour. Each extension you add is checked once soon after, too. So GitHub, or the host you added it from, sees your address and which extensions you added. It isn't told which version you have. Nothing is installed: an update that is out shows in Extensions, and you take it with `mozaic ext update`. To stop these checks, turn off **Look for updates to extensions you added** in Settings. **Check for updates** in Extensions looks when you press it, whatever the setting says.
+
 ## Uninstall Mozaic
 
 Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Apple's command line tools, Rust, wasm-tools), those are yours to keep or remove.

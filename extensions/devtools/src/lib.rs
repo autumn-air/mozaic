@@ -54,6 +54,8 @@ mod sharing;
 #[cfg(feature = "reactor")]
 mod suggesting;
 #[cfg(feature = "reactor")]
+mod updating;
+#[cfg(feature = "reactor")]
 mod watched;
 
 #[cfg(feature = "folds")]
