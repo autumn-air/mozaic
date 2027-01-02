@@ -466,10 +466,10 @@ mod tests {
 
     #[test]
     fn an_example_of_one_word_takes_a_name_with_dashes_by_what_is_around_it() {
-        let text = "me:jot; mod me_jot; fn jot(event: Event<Jot>) -> JotReply; use me_jot::{Jot, Noted}; \"Jot\"; fn jot_keeps";
+        let text = "me:jot; mod me_jot; fn jot(event: Event<Jot>) -> JotReply; use me_jot::{Jot, Noted}; \"Jot\"; let jot_kept";
         assert_eq!(
             renamed(text, "jot", "port-names"),
-            "me:port-names; mod me_port_names; fn port_names(event: Event<PortNames>) -> PortNamesReply; use me_port_names::{PortNames, Noted}; \"Port names\"; fn port_names_keeps"
+            "me:port-names; mod me_port_names; fn port_names(event: Event<PortNames>) -> PortNamesReply; use me_port_names::{PortNames, Noted}; \"Port names\"; let port_names_kept"
         );
     }
 
