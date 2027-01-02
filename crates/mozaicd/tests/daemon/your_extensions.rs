@@ -1493,6 +1493,14 @@ fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_
     }
     let list = worked(&mozaic_apart(&root, &["ext", "list"]));
     assert!(list.contains("me:ocean (downloaded, 0.1.0)"), "{list}");
+    let cloned = root.join("ocean").display().to_string();
+    let from_source = mozaic_apart(&root, &["ext", "add", &cloned, "--yes"]);
+    assert_eq!(from_source.status.code(), Some(2), "{from_source:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&from_source.stderr),
+        "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes\n"
+    );
+    assert!(!folder.exists());
     worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
     assert!(!installed.exists());
 }

@@ -203,6 +203,7 @@ fn a_yes_without_a_terminal_adds_it_with_its_read_tools_and_engines_unconfirmed(
         ]))
     );
     assert!(reads::held_back(&folder));
+    assert!(!home.paths.folds().exists());
     assert_eq!(
         std::fs::read_dir(home.paths.installed().join(".staging"))
             .unwrap()
@@ -373,6 +374,16 @@ fn what_changes_while_it_asks_is_checked_again_after_the_yes() {
             .reads_confirmed
             .is_empty()
     );
+}
+
+#[test]
+fn nothing_goes_where_mozaic_loads_from_before_its_record_is_kept() {
+    let home = home();
+    let (from, _) = home.packed("packed", &named("kim:queue"));
+    std::fs::create_dir_all(home.paths.installed()).unwrap();
+    std::fs::write(home.paths.installed().join(".records"), "").unwrap();
+    assert!(home.add(&yes(&from), None).0.is_err());
+    assert!(!home.folder().exists());
 }
 
 #[test]

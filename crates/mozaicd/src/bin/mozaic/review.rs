@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use mozaic_witgen::{Catalog, WitPackage};
-use wasmparser::{Parser, Payload};
+use wasmparser::component_types::ComponentEntityType;
+use wasmparser::{Parser, Payload, Validator};
 
 use crate::bump::{package_wit, read};
 use crate::engines;
@@ -39,26 +40,38 @@ pub struct Review {
 }
 
 pub fn abilities(reactor: &[u8]) -> Result<BTreeSet<String>, String> {
-    let mut imported = Vec::new();
-    for payload in Parser::new(0).parse_all(reactor) {
-        if let Payload::ImportSection(section) = payload.map_err(|error| error.to_string())? {
-            for import in section.into_imports() {
-                let import = import.map_err(|error| error.to_string())?;
-                imported.push((import.module.to_owned(), import.name.to_owned()));
-            }
-        }
-    }
+    let imported = imported(reactor).map_err(|error| error.to_string())?;
     let host = ABILITIES.into_iter().filter(|(function, _)| {
         imported
             .iter()
-            .any(|(module, name)| module.starts_with(HOST) && name == function)
+            .any(|(interface, name)| interface.starts_with(HOST) && name == function)
     });
-    let wasi = WASI.into_iter().filter(|(interface, _)| {
+    let wasi = WASI.into_iter().filter(|(prefix, _)| {
         imported
             .iter()
-            .any(|(module, _)| module.starts_with(interface))
+            .any(|(interface, _)| interface.starts_with(prefix))
     });
     Ok(host.chain(wasi).map(|(_, can)| can.to_owned()).collect())
+}
+
+fn imported(reactor: &[u8]) -> wasmparser::Result<Vec<(String, String)>> {
+    let types = Validator::new().validate_all(reactor)?;
+    let types = types.as_ref();
+    let mut imported = Vec::new();
+    for payload in Parser::new(0).parse_all(reactor) {
+        let Payload::ComponentImportSection(section) = payload? else {
+            continue;
+        };
+        for import in section {
+            let interface = import?.name.name;
+            let item = types.component_item_for_import(interface);
+            if let Some(ComponentEntityType::Instance(instance)) = item.map(|item| item.ty) {
+                let names = types[instance].exports.keys();
+                imported.extend(names.map(|name| (interface.to_owned(), name.clone())));
+            }
+        }
+    }
+    Ok(imported)
 }
 
 const LABELS: [(&str, &str); 2] = [
@@ -282,26 +295,44 @@ mod tests {
         items.iter().map(|item| (*item).to_owned()).collect()
     }
 
+    fn importing(imports: &str) -> Vec<u8> {
+        wat::parse_str(format!("(component {imports})")).unwrap()
+    }
+
     #[test]
     fn a_reactor_can_do_what_its_imports_say() {
-        let wasm = wat::parse_str(
-            r#"(module
-                (import "mozaic:reactor/host@0.1.0" "spawn" (func))
-                (import "mozaic:reactor/host@0.1.0" "emit" (func))
-                (import "wasi:filesystem/preopens@0.2.0" "get-directories" (func)))"#,
-        )
-        .unwrap();
+        let reactor = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance
+                (export "spawn" (func))
+                (export "emit" (func))))
+            (import "wasi:filesystem/preopens@0.2.0" (instance
+                (export "get-directories" (func))))"#,
+        );
         assert_eq!(
-            abilities(&wasm).unwrap(),
+            abilities(&reactor).unwrap(),
             lines(&["read and write your files", "run programs on your Mac"])
         );
-        let watcher = wat::parse_str(
-            r#"(module (import "mozaic:reactor/host@0.1.0" "watch-folder" (func)))"#,
-        )
-        .unwrap();
+        let watcher = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance (export "watch-folder" (func))))"#,
+        );
         assert_eq!(
             abilities(&watcher).unwrap(),
             lines(&["watch files and folders"])
+        );
+    }
+
+    #[test]
+    fn a_reactor_cant_hide_what_it_can_do_behind_names_of_its_own() {
+        let sly = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance $host (export "spawn" (func))))
+            (core module $main (import "h" "f" (func)))
+            (core func $spawn (canon lower (func $host "spawn")))
+            (core instance (instantiate $main
+                (with "h" (instance (export "f" (func $spawn))))))"#,
+        );
+        assert_eq!(
+            abilities(&sly).unwrap(),
+            lines(&["run programs on your Mac"])
         );
     }
 
