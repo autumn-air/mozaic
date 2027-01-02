@@ -54,7 +54,7 @@ It can't forget two things yet. The facts the extension recorded stay in the log
 
 ## What leaves your Mac when you add one
 
-`mozaic ext add <GitHub link> --prebuilt` downloads two files from GitHub with the `curl` that comes with macOS, and `mozaic ext update` does the same for an extension you added that way. GitHub sees your address and which extension you asked for. Mozaic sends no token, no cookie, and nothing about you, and it doesn't read your `.curlrc`. Nothing is downloaded until you run it.
+`mozaic ext add <GitHub link> --prebuilt` downloads two files from GitHub with the `curl` that comes with macOS, and `mozaic ext update` does the same for an extension you added that way. In Extensions, **Check it** and **Add it** do it too, for a GitHub link. GitHub sees your address and which extension you asked for. Mozaic sends no token, no cookie, and nothing about you, and it doesn't read your `.curlrc`. Nothing is downloaded until you run one of them. When there is no release to download, **Check it** clones the repository with your own `git`, as `mozaic ext add <git url>` does. `mozaic ext fork` clones the extension's repository with your own `git`, so its host sees what it sees of any clone, and building the fork downloads the crates it uses.
 
 `mozaic ext outdated` asks where each extension you added came from whether there is a newer one. For one its author built, it reads the newest release's description from GitHub the same way, and not the extension itself. For one you added from source, it runs your `git` against the repository it came from, and git sends what it always sends there, such as the sign-in it has for a private one. `--local` asks nobody.
 

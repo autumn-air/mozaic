@@ -744,6 +744,7 @@ pub struct Reading<'a> {
     pub wit: &'a str,
     pub manifest: &'a str,
     pub rust: bool,
+    pub download: bool,
 }
 
 fn header(reading: &Reading, wit: &Wit) -> String {
@@ -755,6 +756,13 @@ fn header(reading: &Reading, wit: &Wit) -> String {
         let _ = write!(text, "{doc}\n\n");
     }
     let _ = write!(text, "Folder: {}, its WIT in wit/.\n\n", reading.folder);
+    if reading.download {
+        let _ = write!(
+            text,
+            "Don't edit its folder. `mozaic ext fork {}` makes a copy to change.\n\n",
+            reading.pkg
+        );
+    }
     text
 }
 
@@ -810,11 +818,16 @@ pub fn extension(reading: &Reading, part: Option<&str>) -> Result<String, String
         "{top}All of it is {} characters, more than one read holds. Ask for one part at a time:\n\n",
         whole.chars().count()
     );
+    let asked_as = if reading.download {
+        reading.pkg
+    } else {
+        reading.name
+    };
     for each in &parts {
         let _ = writeln!(
             text,
             "- `mozaic guide {} {}`: {} characters",
-            reading.name,
+            asked_as,
             each.key,
             each.text.chars().count()
         );
@@ -895,7 +908,7 @@ This is `mozaic guide`, made just now from the {count} extensions this Mozaic ha
 Before you make or change an extension, or add a setting, check in this order, and stop at the first that does the job:
 
 1. A setting, a preset, or a command. `mozaic setting` lists every setting with what it takes, and your agent has `mozaic_settings` and `mozaic_change_setting`.
-2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`), which can then become Make a PR…. A different way of doing its job is a setting on it, with today's behavior as the default.
+2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`), which can then become Make a PR…; for one marked downloaded, `mozaic ext fork <package>` makes the copy. A different way of doing its job is a setting on it, with today's behavior as the default.
 3. One in a store, listed under the installed ones below. Tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 4. Only then, a new extension.
 
@@ -1037,7 +1050,30 @@ label = "Switch branch"
             wit,
             manifest,
             rust: false,
+            download: false,
         }
+    }
+
+    #[test]
+    fn a_downloads_guide_says_to_fork_it_and_names_its_parts_by_its_package() {
+        let wit = long_wit(900);
+        let download = Reading {
+            pkg: "kim:git",
+            folder: "/data/installed/kim-git",
+            download: true,
+            ..reading(&wit, MANIFEST)
+        };
+        let whole = extension(&download, None).unwrap();
+        assert!(
+            whole.contains(
+                "Folder: /data/installed/kim-git, its WIT in wit/.\n\nDon't edit its folder. `mozaic ext fork kim:git` makes a copy to change.\n"
+            ),
+            "{whole}"
+        );
+        assert!(whole.contains("- `mozaic guide kim:git facts`"), "{whole}");
+        let yours = extension(&reading(&wit, MANIFEST), None).unwrap();
+        assert!(!yours.contains("ext fork"));
+        assert!(yours.contains("- `mozaic guide git facts`"), "{yours}");
     }
 
     #[test]

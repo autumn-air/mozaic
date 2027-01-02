@@ -13,6 +13,14 @@ pub fn downloaded(folder: &str) -> bool {
     Path::new(folder).parent().and_then(Path::file_name) == Some(OsStr::new(DOWNLOADS))
 }
 
+pub fn downloads(installed: &[Extension]) -> Vec<String> {
+    installed
+        .iter()
+        .filter(|extension| extension.source != Source::Shipped && downloaded(&extension.folder))
+        .map(|extension| extension.folder.clone())
+        .collect()
+}
+
 pub fn to_rebuild(installed: &[Extension]) -> Vec<String> {
     installed
         .iter()
@@ -219,6 +227,14 @@ mod tests {
                 extension("yours", mine)
             ]),
             [mine]
+        );
+        assert_eq!(
+            downloads(&[
+                extension("shipped", "/app/installed/git"),
+                extension("yours", folder),
+                extension("yours", mine)
+            ]),
+            [folder]
         );
     }
 

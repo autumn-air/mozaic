@@ -359,7 +359,7 @@ impl Looking<'_> {
 
     fn download(&self, download: &Download) -> Entry {
         let Download { name, folder } = download;
-        let record = update::kept(download);
+        let record = update::kept(download, "updated");
         let (from, have) = match &record {
             Ok(record) => (
                 came_from(record),

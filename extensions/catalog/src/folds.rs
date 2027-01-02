@@ -14,6 +14,7 @@ use mozaic_ui::Here;
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
+use crate::folder;
 use crate::page;
 use crate::store_page;
 
@@ -73,6 +74,11 @@ impl Fold for Catalog {
             extensions,
             problems,
         } = event.payload;
+        self.panels.retain(|panel| {
+            extensions
+                .iter()
+                .any(|each| each.pkg == panel.pkg && !folder::is_download(each))
+        });
         self.extensions = extensions;
         self.problems = problems.unwrap_or_default();
         Ok(())
@@ -323,10 +329,8 @@ fn copy_panel(
 ) -> Option<Vec<mozaic_ui::Block>> {
     let progress = progress
         .iter()
-        .find(|each| crate::folder::name(&each.folder) == name)?;
-    let shipped = extensions.iter().find(|extension| {
-        page::name(&extension.pkg) == name || crate::folder::name(&extension.folder) == name
-    })?;
+        .find(|each| folder::name(&each.folder) == name)?;
+    let shipped = folder::changing(extensions, name)?;
     let made = shipped.source != Source::Shipped && !shipped.replaces_shipped;
     let shown = Extension {
         source: if made { shipped.source } else { Source::Yours },
@@ -1066,6 +1070,66 @@ mod tests {
         let blocks = folded.ask("change-panel", json!({}));
         let blocks = blocks.as_array().unwrap();
         assert_eq!(blocks[0]["title"], "On its way to the store");
+    }
+
+    #[test]
+    fn the_your_change_panel_draws_a_fork_by_its_folders_name() {
+        let mut folded = folded();
+        let in_folder = |pkg: &str, folder: &str| {
+            let mut made = loaded(pkg);
+            made["source"] = json!("yours");
+            made["folder"] = json!(folder);
+            made
+        };
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [
+                loaded("mozaic:git"),
+                in_folder("kim:git", "/me/extensions/kim-git-fork"),
+                in_folder("kim:queue", "/data/installed/kim-queue"),
+                in_folder("me:tasks", "/me/extensions/queue"),
+            ]}),
+        );
+        for name in ["kim-git-fork", "queue"] {
+            let folder = format!("/me/extensions/{name}");
+            folded.fold("change-opened", json!({"name": name}));
+            let noted = json!({"progress": {"folder": folder, "building": false, "built": null, "tested": null, "changes": null, "newer": null, "upstream": null, "kept": null, "reviewed": false, "inStore": false}});
+            folded.fold("progress-noted", noted);
+            let blocks = folded.ask("change-panel", json!({}));
+            assert_eq!(blocks[0]["title"], "On its way to the store", "{name}");
+        }
+    }
+
+    #[test]
+    fn a_panel_you_removed_isnt_one_of_your_panels_when_its_package_is_downloaded_and_forked() {
+        let mut folded = folded();
+        let mut tally = loaded("kim:tally");
+        tally["source"] = json!("yours");
+        let mut load = |folder: &str, panel: bool| {
+            tally["folder"] = json!(folder);
+            folded.fold("extensions-loaded", json!({"extensions": [&tally]}));
+            if panel {
+                folded.fold("panel-found", json!({"pkg": "kim:tally", "changed": "1"}));
+            }
+            let here =
+                json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/me"}});
+            let listing = folded.ask("section", here);
+            let blocks = listing.as_array().unwrap();
+            let entry = blocks
+                .iter()
+                .find_map(|block| block["entries"].as_array()?.first())
+                .unwrap();
+            (entry["group"].clone(), entry["menu"].clone())
+        };
+        let (group, menu) = load("/me/extensions/tally", true);
+        assert_eq!(group, "Your panels");
+        assert_eq!(menu[0]["label"], "Let go");
+        for (folder, group) in [
+            ("/data/installed/kim-tally", "Downloaded"),
+            ("/me/extensions/tally", "Yours"),
+        ] {
+            assert_eq!(load(folder, false), (json!(group), json!([])), "{folder}");
+        }
     }
 
     #[test]
