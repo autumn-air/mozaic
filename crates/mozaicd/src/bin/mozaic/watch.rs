@@ -51,7 +51,7 @@ pub fn once(folder: &Path, into: &Path, report: Report, profile: Profile) -> boo
     if report == Report::Json {
         println!("{}", json!({ "started": { "folder": folder } }));
     }
-    let outcome = built(folder, into, report, profile);
+    let outcome = built(folder, into, report, profile, None);
     let built_ms = elapsed_ms(started);
     if report == Report::Human && outcome.is_ok() {
         println!("built {} in {built_ms} ms", into.display());

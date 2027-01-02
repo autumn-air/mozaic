@@ -5,8 +5,8 @@ pre-commit:
 
 pre-push:
   jobs:
-    - name: real tier
-      run: scripts/budget "real tier" 180 bun x lefthook run real
+    - name: push checks
+      run: scripts/push-checks
 
 fast:
   parallel: true
@@ -27,6 +27,18 @@ fast:
     - name: css tokens
       glob: ["app/src/renderer/styles/**", "scripts/cssTokens*", "scripts/css-tokens"]
       run: scripts/css-tokens
+
+light:
+  parallel: true
+  jobs:
+    - name: rust format
+      run: cargo fmt --all --check
+
+    - name: biome
+      run: bun x biome ci .
+
+    - name: renderer purity
+      run: scripts/renderer-purity
 
 real:
   piped: true

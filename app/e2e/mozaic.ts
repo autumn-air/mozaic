@@ -41,6 +41,7 @@ const fakeGh = (bin: string, log: string) =>
     path.join(bin, "gh"),
     `printf '%s\\n' "$*" >> '${log}'
 case "$1 $2" in
+  "--version ") echo 'gh version 2.0.0' ;;
   "pr create") echo '${PULL_REQUEST}' ;;
   "pr view") echo '{"url":"${PULL_REQUEST}","title":"Offered","state":"OPEN","isDraft":false,"reviewDecision":""}' ;;
   "issue create") echo 'https://github.com/autumn-air/mozaic/issues/42' ;;

@@ -1,12 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Any {
     pub r#type: String,
     #[serde(rename = "self")]
     pub self_: u32,
     pub r#gen: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub r#try: Option<u32>,
     #[serde(rename = "URLPath")]
     pub url_path: String,
@@ -25,7 +26,7 @@ pub enum Mode {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum Shape {
     #[serde(rename = "URLBox")]
     URLBox { value: u32 },
@@ -36,7 +37,7 @@ pub enum Shape {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Marks {
     #[serde(rename = "URLSeen")]
     pub url_seen: bool,
@@ -45,13 +46,13 @@ pub struct Marks {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Strategy {
     pub just: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Noted {
     pub item: Any,
     pub mode: Mode,

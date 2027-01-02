@@ -3,10 +3,11 @@ use std::collections::BTreeSet;
 use crate::adds::{self, Where};
 use crate::gallery;
 use crate::mozaic_catalog::{
-    AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, PanelFound,
-    Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript, ShowsRead, Source, Stop,
-    Template,
+    AboutRead, BuildingToolsNoted, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead,
+    Offered, PanelFound, Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript,
+    ShowsRead, Source, Stop, Template,
 };
+use crate::offer::{self, Doing};
 use crate::problems::{self, Unloaded};
 use crate::scripts;
 use crate::showme::{self, Kept, Line, Status};
@@ -53,6 +54,7 @@ const FIRST_TEMPLATE: &str = "sidebar-app";
 const AUTHORS: &str = ":authors:";
 const CHANGED: &str = ":changed:";
 const UNDO: &str = ":undo:";
+const TOOLS: &str = ":tools:";
 const ADDS_SHOWN: usize = 5;
 const BUILD: &str = "mozaic:devtools/build";
 const FIX_LOAD: &str = "mozaic:devtools/fix-load";
@@ -645,6 +647,7 @@ pub struct Known<'a> {
     pub shows: &'a [ShowsRead],
     pub unloaded: &'a [Unloaded],
     pub stops: &'a [Stop],
+    pub tools: Option<&'a BuildingToolsNoted>,
     pub panels: &'a [PanelFound],
     pub kept_panels: &'a [String],
     pub scripts: &'a [SavedScript],
@@ -657,6 +660,7 @@ pub enum Part {
     Authors,
     Changes,
     Undo,
+    Tools,
 }
 
 impl Part {
@@ -665,11 +669,12 @@ impl Part {
             Part::Authors => AUTHORS,
             Part::Changes => CHANGED,
             Part::Undo => UNDO,
+            Part::Tools => TOOLS,
         }
     }
 
     fn split(pkg: &str) -> (Option<Part>, &str) {
-        [Part::Authors, Part::Changes, Part::Undo]
+        [Part::Authors, Part::Changes, Part::Undo, Part::Tools]
             .into_iter()
             .find_map(|part| {
                 pkg.strip_prefix(part.prefix())
@@ -690,6 +695,7 @@ pub enum Shown<'a> {
     Authors(&'a Extension),
     Changes(&'a Extension),
     Undo(&'a Extension),
+    Tools(&'a Extension),
     New,
     Add,
     AddFrom(String),
@@ -734,6 +740,11 @@ pub fn shown<'a>(
                     Shown::Changes(found)
                 }
                 (Some(found), Some(Part::Undo)) if found.replaces_shipped => Shown::Undo(found),
+                (Some(found), Some(Part::Tools))
+                    if customizable && found.source == Source::Shipped =>
+                {
+                    Shown::Tools(found)
+                }
                 (Some(found), _) => Shown::Extension(found),
                 (None, _) => Shown::Overview,
             }
@@ -916,7 +927,7 @@ pub(crate) fn sending(label: &str, request: &str, payload: serde_json::Value) ->
     }
 }
 
-fn new_page(templates: &[Template]) -> Vec<Block> {
+fn new_page(templates: &[Template], tools: Option<&BuildingToolsNoted>) -> Vec<Block> {
     let first = templates
         .iter()
         .find(|template| template.name == FIRST_TEMPLATE)
@@ -945,14 +956,19 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
         value: first.name.clone(),
         segmented: None,
     });
-    vec![
-        Block::Back(showing("All extensions".to_owned(), None)),
+    let back = showing("All extensions".to_owned(), None);
+    let offer = offer::banner(Doing::Making, tools, &back);
+    let mut blocks = vec![
+        Block::Back(back),
         page_header(
             "New extension",
             "Yours, from a template",
             "Before you make one, look through the list: when one already does the job, change it with your agent instead.",
             "+",
         ),
+    ];
+    blocks.extend(offer.map(Block::Banner));
+    blocks.extend([
         Block::Form(Form {
             fields: std::iter::once(name).chain(template).collect(),
             buttons: vec![sending("Create", NEW_EXTENSION, serde_json::json!({}))],
@@ -962,7 +978,8 @@ fn new_page(templates: &[Template]) -> Vec<Block> {
         }),
         text("Create builds it, then opens it in a workspace of its own with Claude ready."),
         Block::Action(showing("Add from a git URL…".to_owned(), Some(ADD))),
-    ]
+    ]);
+    blocks
 }
 
 fn added(preview: &Preview) -> Banner {
@@ -1000,7 +1017,23 @@ fn added(preview: &Preview) -> Banner {
     }
 }
 
-fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
+fn preview_banner(
+    preview: &Preview,
+    tools: Option<&BuildingToolsNoted>,
+    back: &Action,
+) -> Option<Banner> {
+    let needs_tools = preview.needs_tools == Some(true);
+    needs_tools
+        .then(|| offer::banner(Doing::Adding, tools, back))
+        .flatten()
+        .or_else(|| (preview.ok || !needs_tools).then(|| added(preview)))
+}
+
+fn add_page(
+    preview: Option<&Preview>,
+    from: Option<&str>,
+    tools: Option<&BuildingToolsNoted>,
+) -> Vec<Block> {
     let previewed = preview.filter(|preview| from.is_none_or(|from| preview.url == from));
     let url = FormField {
         name: "url".to_owned(),
@@ -1022,12 +1055,13 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
         || showing("All extensions".to_owned(), None),
         |_| showing("Store".to_owned(), Some(&store::store_pkg())),
     );
+    let banner = previewed.and_then(|preview| preview_banner(preview, tools, &back));
     vec![
         Block::Back(back),
         page_header(
             "Add an extension",
             "Someone else's, from a git URL",
-            "Mozaic clones it into its cache first and shows where it is from, its commit, and whether it has a build.rs or proc-macro crates and how many dependencies, without building it. Build and review then builds it and shows what it can do, and Add it adds it, so nothing of it runs until you say so.",
+            "Mozaic looks for a release its author built, checks the files, and shows what it can do. Nothing of it runs until you choose Add it. If there is no such release, it clones the source and shows its commit and build scripts first. Build and review then builds it.",
             "↓",
         ),
         Block::Form(Form {
@@ -1039,7 +1073,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
         }),
     ]
     .into_iter()
-    .chain(previewed.map(|preview| Block::Banner(added(preview))))
+    .chain(banner.map(Block::Banner))
     .collect()
 }
 
@@ -1077,7 +1111,8 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Extension(extension)
         | Shown::Authors(extension)
         | Shown::Changes(extension)
-        | Shown::Undo(extension) => Some(extension.pkg.as_str()),
+        | Shown::Undo(extension)
+        | Shown::Tools(extension) => Some(extension.pkg.as_str()),
         Shown::Unloaded(problem) => Some(problem.pkg.as_str()),
         Shown::Overview
         | Shown::New
@@ -1127,9 +1162,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
-        Shown::New => blocks.extend(new_page(known.templates)),
-        Shown::Add => blocks.extend(add_page(known.preview, None)),
-        Shown::AddFrom(link) => blocks.extend(add_page(known.preview, Some(&link))),
+        Shown::Tools(shown) => blocks.extend(tools_page(shown, known)),
+        Shown::New => blocks.extend(new_page(known.templates, known.tools)),
+        Shown::Add => blocks.extend(add_page(known.preview, None, known.tools)),
+        Shown::AddFrom(link) => blocks.extend(add_page(known.preview, Some(&link), known.tools)),
         Shown::Store | Shown::StoreEntry(_) => {}
         Shown::Script(name) => match known.scripts.iter().find(|one| one.name == name) {
             Some(script) => blocks.extend(scripts::page(script)),
@@ -1428,6 +1464,17 @@ fn changes_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block
                 .flat_map(|progress| yours::changes(extension, title, progress)),
         )
         .collect()
+}
+
+fn tools_page(shown: &Extension, known: &Known) -> Vec<Block> {
+    let back = showing(name(&shown.pkg).to_owned(), Some(&shown.pkg));
+    let banner = offer::banner(Doing::Changing, known.tools, &back)
+        .unwrap_or_else(|| offer::ready(customizing(shown, None)));
+    vec![
+        Block::Back(back),
+        Block::Header(header(shown, false, None, known.about_of(shown), None)),
+        Block::Banner(banner),
+    ]
 }
 
 fn undo_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
@@ -3300,6 +3347,7 @@ mod tests {
             shows: &[],
             unloaded: &[],
             stops: &[],
+            tools: None,
             panels: &[],
             kept_panels: &[],
             scripts: &[],
@@ -3368,6 +3416,7 @@ mod tests {
             shows: &[],
             unloaded: &[],
             stops: &[],
+            tools: None,
             panels: &[],
             kept_panels: &[],
             scripts: &[],
@@ -3765,7 +3814,7 @@ mod tests {
                 name: "sidebar-app".into(),
             },
         ];
-        let page = new_page(&templates);
+        let page = new_page(&templates, None);
         let Some(Block::Form(form)) = page.iter().find(|block| matches!(block, Block::Form(_)))
         else {
             panic!("a form")
@@ -3782,7 +3831,7 @@ mod tests {
         let options: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
         assert_eq!(options, ["Data panel", "Sidebar app"]);
         assert_eq!(form.buttons[0].request, NEW_EXTENSION);
-        let Some(Block::Form(bare)) = new_page(&[])
+        let Some(Block::Form(bare)) = new_page(&[], None)
             .into_iter()
             .find(|block| matches!(block, Block::Form(_)))
         else {
@@ -3802,6 +3851,7 @@ mod tests {
             ok,
             added,
             said: "github-prs 0.3.0".into(),
+            needs_tools: None,
         };
         let banner = |page: Vec<Block>| {
             page.into_iter().find_map(|block| match block {
@@ -3813,9 +3863,9 @@ mod tests {
                 _ => None,
             })
         };
-        assert_eq!(banner(add_page(None, None)), None);
+        assert_eq!(banner(add_page(None, None, None)), None);
         assert_eq!(
-            banner(add_page(Some(&preview(true, false)), None)),
+            banner(add_page(Some(&preview(true, false)), None, None)),
             Some((
                 Tone::Info,
                 "Ready to build from https://github.com/kim/github-prs".into(),
@@ -3823,7 +3873,7 @@ mod tests {
             ))
         );
         let request = |preview: &Preview| {
-            add_page(Some(preview), None)
+            add_page(Some(preview), None, None)
                 .into_iter()
                 .find_map(|block| match block {
                     Block::Banner(banner) => banner.primary.map(|primary| primary.request),
@@ -3840,11 +3890,16 @@ mod tests {
         };
         assert_eq!(request(&reviewed).as_deref(), Some(ADD_EXTENSION));
         assert_eq!(
-            banner(add_page(Some(&reviewed), None)).map(|shown| shown.1),
+            banner(add_page(Some(&reviewed), None, None)).map(|shown| shown.1),
             Some("Ready to add from https://github.com/kim/github-prs".to_owned())
         );
+        let prebuilt = Preview {
+            said: "kim:github-prs 0.3.0, from release v0.3.0 of https://github.com/kim/github-prs\n  Its author built these files. They say they used commit 1a2b3c4d5e6f.\n  Mozaic hasn't checked the files against that source.\n  6 files, 1.4 MB, sha256 5e55e55e\nkim:github-prs 0.3.0\nIt can\n  only keep its own records and answer what it's asked".into(),
+            ..preview(true, false)
+        };
+        assert_eq!(request(&prebuilt).as_deref(), Some(ADD_EXTENSION));
         assert_eq!(
-            banner(add_page(Some(&preview(true, true)), None)),
+            banner(add_page(Some(&preview(true, true)), None, None)),
             Some((
                 Tone::Ok,
                 "Added from https://github.com/kim/github-prs".into(),
@@ -3852,12 +3907,12 @@ mod tests {
             ))
         );
         assert_eq!(
-            banner(add_page(Some(&preview(false, false)), None))
+            banner(add_page(Some(&preview(false, false)), None, None))
                 .unwrap()
                 .0,
             Tone::Bad
         );
-        let Some(Block::Form(form)) = add_page(Some(&preview(true, false)), None)
+        let Some(Block::Form(form)) = add_page(Some(&preview(true, false)), None, None)
             .into_iter()
             .find(|block| matches!(block, Block::Form(_)))
         else {
@@ -3865,6 +3920,119 @@ mod tests {
         };
         assert_eq!(form.fields[0].value, "https://github.com/kim/github-prs");
         assert_eq!(form.buttons[0].request, PREVIEW);
+    }
+
+    fn lacking(missing: &[&str]) -> BuildingToolsNoted {
+        BuildingToolsNoted {
+            missing: missing.iter().map(|&name| name.to_owned()).collect(),
+            setting_up: false,
+        }
+    }
+
+    fn banners(blocks: &[Block]) -> Vec<(usize, &str)> {
+        blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(at, block)| match block {
+                Block::Banner(banner) => Some((at, banner.title.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_new_extension_shows_what_is_missing_above_its_form() {
+        let page = new_page(&[], Some(&lacking(&["Rust"])));
+        assert_eq!(banners(&page), [(2, "Making extensions needs Rust")]);
+        assert!(matches!(page[3], Block::Form(_)));
+        assert!(banners(&new_page(&[], Some(&lacking(&[])))).is_empty());
+    }
+
+    #[test]
+    fn what_is_missing_takes_the_place_of_the_add_pages_banner_when_the_next_step_needs_it() {
+        let url = "https://github.com/kim/github-prs";
+        let preview = |ok: bool, needs_tools: Option<bool>| Preview {
+            url: url.into(),
+            ok,
+            added: false,
+            said: "github-prs 0.3.0".into(),
+            needs_tools,
+        };
+        let titles = |preview: &Preview, missing: &[&str]| -> Vec<String> {
+            let page = add_page(Some(preview), Some(url), Some(&lacking(missing)));
+            banners(&page)
+                .into_iter()
+                .map(|(_, title)| title.to_owned())
+                .collect()
+        };
+        let offered = ["Building this extension needs Rust"];
+        let ready = [format!("Ready to build from {url}")];
+        assert_eq!(titles(&preview(true, Some(true)), &["Rust"]), offered);
+        assert_eq!(titles(&preview(true, Some(true)), &[]), ready);
+        assert_eq!(titles(&preview(true, None), &["Rust"]), ready);
+        assert_eq!(titles(&preview(false, Some(true)), &["Rust"]), offered);
+        assert!(titles(&preview(false, Some(true)), &[]).is_empty());
+        assert_eq!(
+            titles(&preview(false, None), &["Rust"]),
+            [format!("Couldn't add {url}")]
+        );
+        let page = add_page(
+            Some(&preview(true, Some(true))),
+            Some(url),
+            Some(&lacking(&["Rust"])),
+        );
+        let Some(Block::Banner(offer)) = page.last() else {
+            panic!("an offer")
+        };
+        assert_eq!(
+            offer.actions.last().map(|action| action.payload.as_str()),
+            Some(r#"{"pkg":":store"}"#)
+        );
+    }
+
+    #[test]
+    fn changing_a_shipped_extension_without_rust_has_a_page_that_ends_with_the_button_again() {
+        let all = [shipped("mozaic:git")];
+        let asked = Some(":tools:mozaic:git");
+        let opened = shown(asked, &all, &[], true);
+        assert!(matches!(opened, Shown::Tools(_)));
+        assert!(matches!(
+            shown(asked, &all, &[], false),
+            Shown::Extension(_)
+        ));
+        let copy = [git()];
+        assert!(matches!(
+            shown(asked, &copy, &[], true),
+            Shown::Extension(_)
+        ));
+
+        let page = |missing: &[&str]| {
+            let noted = lacking(missing);
+            let known = Known {
+                customizable: true,
+                tools: Some(&noted),
+                ..known(&all)
+            };
+            let blocks = section(&known, shown(asked, &all, &[], true), None);
+            let Some(Block::Banner(banner)) = blocks.last() else {
+                panic!("a banner")
+            };
+            let back = blocks.iter().find_map(|block| match block {
+                Block::Back(back) => Some(back.payload.clone()),
+                _ => None,
+            });
+            (back.unwrap(), banner.clone())
+        };
+        let (back, offer) = page(&["Rust"]);
+        assert_eq!(back, r#"{"pkg":"mozaic:git"}"#);
+        assert_eq!(offer.title, "Changing extensions needs Rust");
+        assert_eq!(offer.actions[1].payload, r#"{"pkg":"mozaic:git"}"#);
+        let (_, ready) = page(&[]);
+        assert_eq!(ready.title, "Ready to build");
+        let again = ready.primary.unwrap();
+        assert_eq!(again.label, "Change it with your agent…");
+        assert_eq!(again.request, CUSTOMIZE);
+        assert_eq!(again.payload, r#"{"name":"git"}"#);
     }
 
     #[test]
@@ -3875,8 +4043,9 @@ mod tests {
             ok: true,
             added: false,
             said: "github-prs 0.3.0".into(),
+            needs_tools: None,
         };
-        let blocks = add_page(Some(&other), Some(link));
+        let blocks = add_page(Some(&other), Some(link), None);
         let Some(Block::Form(form)) = blocks.iter().find(|block| matches!(block, Block::Form(_)))
         else {
             panic!("a form")

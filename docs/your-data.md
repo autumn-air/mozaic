@@ -11,9 +11,11 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../content.sqlite` | The content store: what each command printed, text from files you opened, and the larger parts of your agent's work (tool output, tool input, diffs, pictures you attached). It is plain text and pictures, not encrypted. |
 | `.../logs/` | One log file per extension, for what it writes to its error output. |
 | `.../extensions/` | Each extension's own data, in a folder named for it. |
+| `.../installed/` | Extensions someone else built, each in a folder named for its package. `.records/` in it says where each came from, when you added it, its files, and what you let its tools do. `.previous/` keeps the version before each update, with the same about it, so you can go back. `.staging/` holds one while Mozaic checks it and asks you, and is emptied after. |
 | `.../pty/` | What keeps your shells running when the window is closed. |
+| `.../daemon.lock` | Nothing. The daemon holds it while it runs, so a second one can't start on the same folder. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
-| `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`), the copy `mozaic ext add` builds before it asks (`adding/`), and each extension's cache (`extensions/`). |
+| `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`, `packing/`), the files `mozaic ext pack` makes (`packed/`), the copies `mozaic ext add` and `mozaic ext update` build before they ask (`adding/`, one for each run, removed when it ends), and each extension's cache (`extensions/`). |
 | `~/.config/mozaic/` | What you've chosen and made: `settings.toml`, your extensions (`extensions/`), your presets, and the sketches you keep. |
 
 Your terminal output and your agent's work are in the content store, so a command that printed a secret has the secret in the content store until it is cleared.
@@ -44,15 +46,19 @@ Compiled extensions in the cache are named for the engine that compiled them. Wh
 
 ## Removing an extension
 
-`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay.
+`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts; until then a notice says it keeps running, unless another copy of it takes over. That is all it does. An extension someone else built goes the same way from `installed/`, and what Mozaic kept about it there, its record and the version before it, is deleted. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay.
 
-`mozaic ext remove <name> --forget` also forgets what it can. It lists each thing it will change, with its path, and asks first (`--yes` agrees). Then it moves the extension's data folder (under `~/Library/Application Support/Mozaic/extensions/`), its cache folder (under `~/Library/Caches/Mozaic/extensions/`), and its presets to your Trash, and takes its tables out of `settings.toml`, leaving the rest of the file as it was and putting a copy of the old file in your Trash. The folders are named for the package id with the `:` replaced by `-`, such as `mozaic-git`.
+`mozaic ext remove <name> --forget` also forgets what it can. It lists each thing it will change, with its path, and asks first (`--yes` agrees). Then it moves the extension's data folder (under `~/Library/Application Support/Mozaic/extensions/`), its cache folder (under `~/Library/Caches/Mozaic/extensions/`), and its presets to your Trash, and takes its tables out of `settings.toml`, leaving the rest of the file as it was and putting a copy of the old file in your Trash. The folders are named for the package id with the `:` replaced by `-`, such as `mozaic-git`. It refuses while you have both a fork and the download it came from, since they share that data: remove one of them first, without `--forget`.
 
 It can't forget two things yet. The facts the extension recorded stay in the log, which only grows. What its commands printed and what its tools returned stay in the content store, which keeps content by what it is and when it was opened, not by which extension made it, so it ages out under the limits above. To clear them now, follow the steps for removing your data below.
 
+## What leaves your Mac when you add one
+
+`mozaic ext add <GitHub link> --prebuilt` downloads two files from GitHub with the `curl` that comes with macOS, and `mozaic ext update` does the same for an extension you added that way. In Extensions, **Check it** and **Add it** do it too, for a GitHub link. GitHub sees your address and which extension you asked for. Mozaic sends no token, no cookie, and nothing about you, and it doesn't read your `.curlrc`. Nothing is downloaded until you run one of them. When there is no release to download, **Check it** clones the repository with your own `git`, as `mozaic ext add <git url>` does. `mozaic ext fork` clones the extension's repository with your own `git`, so its host sees what it sees of any clone, and building the fork downloads the crates it uses.
+
 ## Uninstall Mozaic
 
-Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Rust, wasm-tools), those are yours to keep or remove.
+Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Apple's command line tools, Rust, wasm-tools), those are yours to keep or remove.
 
 1. Quit the window.
 2. Stop the daemon: `mozaic stop`. Shells you left running keep their own processes (`mozaic-pty`); check Activity Monitor for any left and quit them.

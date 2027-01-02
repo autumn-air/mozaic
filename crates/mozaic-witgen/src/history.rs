@@ -4,9 +4,9 @@ use std::path::Path;
 use anyhow::{Context, bail};
 use semver::Version;
 
-use wit_parser::TypeDefKind;
+use wit_parser::{Type, TypeDefKind};
 
-use crate::{Catalog, Entry, WitPackage, pascal, snake, words};
+use crate::{Catalog, Entry, Validator, WitPackage, is_option, pascal, snake, words};
 
 pub(crate) struct Chain<'a> {
     pub versions: Vec<Version>,
@@ -153,7 +153,7 @@ fn upcasts(steps: Vec<Step<'_>>) -> anyhow::Result<Option<Chain<'_>>> {
             if let Entry::Query { .. } | Entry::Live(_) = old_entry {
                 continue;
             }
-            if !same_reply(old_entry, new_entry) {
+            if !reply_only_adds(old_entry, new_entry) {
                 bail!(
                     "the reply to `{type_name}` changed in {}, and replies can't be upcast until a reply's envelope `type` is settled (ADR 0018)",
                     new.version
@@ -205,8 +205,17 @@ fn upcasts(steps: Vec<Step<'_>>) -> anyhow::Result<Option<Chain<'_>>> {
     }))
 }
 
-fn fields_of(wit: &WitPackage, local: &str) -> Option<Vec<String>> {
+struct Field {
+    name: String,
+    optional: bool,
+}
+
+fn fields_of(wit: &WitPackage, local: &str) -> Option<Vec<Field>> {
     let resolve = &wit.resolve;
+    let field = |name: &str, ty: Type| Field {
+        name: name.to_owned(),
+        optional: is_option(resolve, ty),
+    };
     resolve.packages[wit.package]
         .interfaces
         .values()
@@ -220,16 +229,18 @@ fn fields_of(wit: &WitPackage, local: &str) -> Option<Vec<String>> {
                         record
                             .fields
                             .iter()
-                            .map(|field| field.name.clone())
+                            .map(|declared| field(&declared.name, declared.ty))
                             .collect(),
                     ),
                     _ => None,
                 });
             record.or_else(|| {
-                interface
-                    .functions
-                    .get(local)
-                    .map(|call| call.params.iter().map(|param| param.name.clone()).collect())
+                interface.functions.get(local).map(|call| {
+                    call.params
+                        .iter()
+                        .map(|param| field(&param.name, param.ty))
+                        .collect()
+                })
             })
         })
 }
@@ -238,17 +249,25 @@ fn stub(
     method: &str,
     old_type: &str,
     new_type: &str,
-    old_fields: Option<Vec<String>>,
-    new_fields: Option<Vec<String>>,
+    old_fields: Option<Vec<Field>>,
+    new_fields: Option<Vec<Field>>,
 ) -> String {
     let body = match (old_fields, new_fields) {
         (Some(old), Some(new)) => {
-            let kept: String = new
+            let filled: String = new
                 .iter()
-                .filter(|field| old.contains(field))
-                .map(|field| format!("            {0}: old.{0},\n", snake(field)))
+                .filter_map(|field| {
+                    let name = snake(&field.name);
+                    if old.iter().any(|old| old.name == field.name) {
+                        Some(format!("            {name}: old.{name},\n"))
+                    } else {
+                        field
+                            .optional
+                            .then(|| format!("            {name}: None,\n"))
+                    }
+                })
                 .collect();
-            format!("        {new_type} {{\n{kept}        }}\n")
+            format!("        {new_type} {{\n{filled}        }}\n")
         }
         _ => "        todo!(\"turn the old payload into this version's\")\n".to_owned(),
     };
@@ -268,22 +287,38 @@ fn same_kind(a: &Entry, b: &Entry) -> bool {
     kind(a) == kind(b)
 }
 
-fn same_payload(a: &Entry, b: &Entry) -> bool {
+fn payloads<'e>(a: &'e Entry, b: &'e Entry) -> Option<(&'e Validator, &'e Validator)> {
     match (a, b) {
         (Entry::Fact(a), Entry::Fact(b))
         | (Entry::Live(a), Entry::Live(b))
         | (Entry::Request { payload: a, .. }, Entry::Request { payload: b, .. })
-        | (Entry::Query { args: a, .. }, Entry::Query { args: b, .. }) => a.same_encoding(b),
-        _ => false,
+        | (Entry::Query { args: a, .. }, Entry::Query { args: b, .. }) => Some((a, b)),
+        _ => None,
     }
 }
 
-fn same_reply(a: &Entry, b: &Entry) -> bool {
+fn replies<'e>(a: &'e Entry, b: &'e Entry) -> Option<(&'e Validator, &'e Validator)> {
     match (a, b) {
         (Entry::Request { reply: a, .. }, Entry::Request { reply: b, .. })
-        | (Entry::Query { reply: a, .. }, Entry::Query { reply: b, .. }) => a.same_encoding(b),
-        _ => true,
+        | (Entry::Query { reply: a, .. }, Entry::Query { reply: b, .. }) => Some((a, b)),
+        _ => None,
     }
+}
+
+fn same_payload(a: &Entry, b: &Entry) -> bool {
+    payloads(a, b).is_some_and(|(a, b)| a.same_encoding(b))
+}
+
+fn same_reply(a: &Entry, b: &Entry) -> bool {
+    replies(a, b).is_none_or(|(a, b)| a.same_encoding(b))
+}
+
+fn reply_only_adds(old: &Entry, new: &Entry) -> bool {
+    replies(old, new).is_none_or(|(old, new)| new.only_adds_to(old))
+}
+
+pub(crate) fn only_adds(old: &Entry, new: &Entry) -> bool {
+    payloads(old, new).is_some_and(|(old, new)| new.only_adds_to(old)) && reply_only_adds(old, new)
 }
 
 pub(crate) fn same_entry(a: &Entry, b: &Entry) -> bool {

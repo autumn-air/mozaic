@@ -1,13 +1,13 @@
 use crate::mozaic_catalog::{
-    AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
-    CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
-    ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, KeptPanelsReply,
-    LoadProblemsReply, NoteProgress, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview,
-    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SavedScript,
-    SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
-    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
-    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
-    v0_6_0, v0_7_0,
+    AboutRead, AboutReply, BuildingToolsNoted, ChangeKeyReply, ChangeOpened, ChangePanelReply,
+    ChangedFile, Checkout, CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension,
+    ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply,
+    KeptPanelsReply, LoadProblemsReply, NotePreview, NoteProgress, Offered, Outcome, PanelFound,
+    PanelKept, PanelLetGo, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted,
+    ReadsNoted, SavedScript, SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed,
+    ShowMeInterrupted, Shown, ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply, Store,
+    StoreAboutRead, StoresFetched, Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0,
+    v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0, v0_8_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
@@ -39,6 +39,8 @@ pub struct Catalog {
     checkout: Option<Checkout>,
     #[serde(default)]
     core_changes: Option<String>,
+    #[serde(default)]
+    tools: Option<BuildingToolsNoted>,
     #[serde(default)]
     abouts: Vec<AboutRead>,
     #[serde(default)]
@@ -120,6 +122,11 @@ impl Fold for Catalog {
 
     fn core_changes_noted(&mut self, event: Event<CoreChangesNoted>) -> Result<(), String> {
         self.core_changes = event.payload.checkout;
+        Ok(())
+    }
+
+    fn building_tools_noted(&mut self, event: Event<BuildingToolsNoted>) -> Result<(), String> {
+        self.tools = Some(event.payload);
         Ok(())
     }
 
@@ -294,6 +301,7 @@ impl Fold for Catalog {
             shows: &self.shows,
             unloaded: &unloaded,
             stops: &self.stops,
+            tools: self.tools.as_ref(),
             panels: &self.panels,
             kept_panels: &self.kept_panels,
             scripts: &self.scripts,
@@ -577,6 +585,28 @@ impl Upcasters for Catalog {
             progress: progress_0_7_0(old.progress),
         }
     }
+
+    fn note_preview_0_8_0(old: v0_8_0::NotePreview) -> NotePreview {
+        NotePreview {
+            preview: preview_0_8_0(old.preview),
+        }
+    }
+
+    fn preview_noted_0_8_0(old: v0_8_0::PreviewNoted) -> PreviewNoted {
+        PreviewNoted {
+            preview: preview_0_8_0(old.preview),
+        }
+    }
+}
+
+fn preview_0_8_0(old: v0_8_0::Preview) -> Preview {
+    Preview {
+        url: old.url,
+        ok: old.ok,
+        added: old.added,
+        said: old.said,
+        needs_tools: None,
+    }
 }
 
 fn outcome_0_7_0(old: v0_6_0::Outcome) -> v0_7_0::Outcome {
@@ -837,6 +867,50 @@ mod tests {
         }
         assert_eq!(progress["reviewed"], false);
         assert_eq!(progress["inStore"], false);
+    }
+
+    #[test]
+    fn a_preview_noted_before_it_could_need_tools_still_reads() {
+        let mut folded = folded();
+        let before = json!({"preview": {"url": "https://github.com/kim/jar", "ok": true, "added": false, "said": "jar 0.1.0"}});
+        folded.fold_at("preview-noted", "0.8.0", before);
+        let state = serde_json::to_value(&folded.state).unwrap();
+        assert_eq!(state["preview"]["said"], "jar 0.1.0");
+        assert_eq!(state["preview"]["needsTools"], Value::Null);
+    }
+
+    #[test]
+    fn what_building_still_misses_is_offered_until_nothing_does() {
+        let mut folded = folded();
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [loaded("mozaic:git"), loaded("mozaic:devtools")]}),
+        );
+        folded.fold("shown", json!({"pkg": ":new"}));
+        let offered = |folded: &Folded<Catalog>| {
+            let here = json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}});
+            let section = folded.ask("section", here);
+            section
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|block| block["_tag"] == "banner")
+                .map(|banner| banner["title"].clone())
+        };
+        assert_eq!(offered(&folded), None);
+        folded.fold(
+            "building-tools-noted",
+            json!({"missing": ["Rust"], "settingUp": false}),
+        );
+        assert_eq!(
+            offered(&folded),
+            Some(json!("Making extensions needs Rust"))
+        );
+        folded.fold(
+            "building-tools-noted",
+            json!({"missing": [], "settingUp": false}),
+        );
+        assert_eq!(offered(&folded), None);
     }
 
     #[test]
