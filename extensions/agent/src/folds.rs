@@ -2133,7 +2133,7 @@ mod tests {
     fn what_a_session_read_is_kept_until_a_new_session_starts() {
         let mut folded = folded();
         session_started(&mut folded);
-        assert_eq!(reads(&folded), json!({"untrusted": null, "private": null}));
+        assert_eq!(reads(&folded), json!({}));
         folded.fold(
             "reads-noted",
             json!({"notes": [{"what": "web page a", "untrusted": true, "private": false}]}),
@@ -2156,7 +2156,7 @@ mod tests {
                    "mode": "default", "modes": ["default"], "steering": true,
                    "options": []}),
         );
-        assert_eq!(reads(&folded), json!({"untrusted": null, "private": null}));
+        assert_eq!(reads(&folded), json!({}));
     }
 
     #[test]
@@ -2782,8 +2782,8 @@ mod tests {
         assert_eq!(
             folded.ask("attached", json!({})),
             json!([
-                {"key": "a", "label": "lines 3–9 of app.rs", "image": null},
-                {"key": "b", "label": "selected text", "image": null},
+                {"key": "a", "label": "lines 3–9 of app.rs"},
+                {"key": "b", "label": "selected text"},
             ])
         );
         folded.fold("excerpt-detached", json!({"key": "b"}));
@@ -2816,7 +2816,7 @@ mod tests {
         assert_eq!(
             folded.ask("attached", json!({})),
             json!([
-                {"key": "a", "label": "lines 3–9 of app.rs", "image": null},
+                {"key": "a", "label": "lines 3–9 of app.rs"},
                 {"key": "picture:h1", "label": "Screenshot of Extensions", "image": "h1"},
             ])
         );
@@ -3279,7 +3279,7 @@ mod tests {
         );
         assert_eq!(
             folded.ask("offered-commands", json!({})),
-            json!([{"name": "init", "description": "Write a CLAUDE.md", "hint": null}])
+            json!([{"name": "init", "description": "Write a CLAUDE.md"}])
         );
     }
 
@@ -3382,7 +3382,7 @@ mod tests {
             json!([])
         );
         let fast = |on: bool| {
-            json!([{"id": "fast", "name": "Fast mode", "description": null, "category": null,
+            json!([{"id": "fast", "name": "Fast mode",
                     "value": {"_tag": "boolean", "value": on}}])
         };
         let mut current = started;
@@ -3443,7 +3443,7 @@ mod tests {
             "agentVersion": "2.1.308", "adapterVersion": "0.94.0",
             "adapter": {"npm": "@zed-industries/claude-code-acp", "version": "0.94.0", "entry": "dist/index.js"},
             "meta": {"allowedTools": ["claudeCode"], "toolResponse": ["claudeCode"]},
-            "signIn": null, "startMode": "auto", "fallback": false,
+            "startMode": "auto", "fallback": false,
         });
         assert_eq!(
             upcast("provider-ready", provider.clone()),
@@ -3471,11 +3471,9 @@ mod tests {
         );
         let excerpt = json!({"path": "/repo/src/app.rs", "firstLine": 3, "lastLine": 9,
                              "text": {"hash": "abc", "bytes": "12"}});
-        let mut sourced = excerpt.clone();
-        sourced["source"] = Value::Null;
         assert_eq!(
             upcast("excerpt-attached", json!({"key": "a", "excerpt": excerpt})),
-            json!({"attached": {"key": "a", "excerpt": sourced}})
+            json!({"attached": {"key": "a", "excerpt": excerpt}})
         );
     }
 
@@ -3490,28 +3488,27 @@ mod tests {
             .unwrap();
             serde_json::from_str(&upcast).unwrap()
         };
-        let excerpt = json!({"path": "/repo/src/app.rs", "firstLine": 3, "lastLine": 9,
-                             "text": null});
-        let mut sourced = excerpt.clone();
-        sourced["source"] = Value::Null;
+        let sourceless = json!({"path": "/repo/src/app.rs", "firstLine": 3, "lastLine": 9});
+        let mut excerpt = sourceless.clone();
+        excerpt["text"] = Value::Null;
         assert_eq!(
             upcast(
                 "excerpt-attached",
                 json!({"attached": {"key": "a", "excerpt": excerpt}})
             ),
-            json!({"attached": {"key": "a", "excerpt": sourced}})
+            json!({"attached": {"key": "a", "excerpt": sourceless}})
         );
         let started = upcast(
             "turn-started",
             json!({"turn": 1, "prompt": "why?", "cwd": "/repo", "contextNote": null,
                    "attachment": null, "excerpts": [excerpt]}),
         );
-        assert_eq!(started["excerpts"], json!([sourced]));
+        assert_eq!(started["excerpts"], json!([sourceless]));
         let prompt = upcast(
             "prompt",
             json!({"text": "why?", "cwd": "/repo", "attachment": null, "excerpts": [excerpt]}),
         );
-        assert_eq!(prompt["excerpts"], json!([sourced]));
+        assert_eq!(prompt["excerpts"], json!([sourceless]));
     }
 
     #[test]
@@ -3631,7 +3628,7 @@ mod tests {
         assert_eq!(
             answers(&folded),
             [
-                json!({"_tag": "answered", "picked": ["Postgres"], "other": null}),
+                json!({"_tag": "answered", "picked": ["Postgres"]}),
                 Value::Null
             ]
         );
@@ -3661,7 +3658,7 @@ mod tests {
                 ],
             }}),
         );
-        let reply = |picked: &str| json!({"_tag": "answered", "picked": [picked], "other": null});
+        let reply = |picked: &str| json!({"_tag": "answered", "picked": [picked]});
         folded.fold(
             "question-answered",
             json!({"turn": 1, "question": "1-1-0", "answer": reply("Diffs")}),
@@ -3896,7 +3893,7 @@ mod tests {
         assert_eq!(
             empty[0],
             json!({"_tag": "empty", "icon": "claude", "title": "No reading yet",
-                   "detail": "Your limits show here once Claude answers in any terminal.", "action": null})
+                   "detail": "Your limits show here once Claude answers in any terminal."})
         );
         folded.fold(
             "limit-read",

@@ -8,13 +8,13 @@ use mozaicd::{Limits, Paths, Settings, trashed};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
-use crate::bump::{package_of, package_wit};
+use crate::bump::package_in;
 use crate::share::agreed;
 
 const USAGE: &str =
     "usage: mozaic storage [--json] | mozaic storage clear-caches [--build] [--yes]";
 const BUILT_IN_SWEPT: [&str; 2] = ["block-output", "file-text"];
-const BUILD_FOLDERS: [&str; 2] = ["build", "warm-up"];
+const BUILD_FOLDERS: [&str; 3] = ["build", "warm-up", crate::pack::PACKING];
 const TOP_FACT_TYPES: usize = 8;
 const DAY_MS: u64 = 86_400_000;
 
@@ -109,7 +109,7 @@ pub struct Sweep {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     match args {
         [] => report(&paths, false),
         [flag] if flag == "--json" => report(&paths, true),
@@ -244,6 +244,7 @@ fn swept_kinds(paths: &Paths) -> BTreeMap<String, Limits> {
         .map(|kind| (kind.to_owned(), Limits::default()))
         .into();
     let folders = [
+        paths.installed(),
         paths.builtins.clone(),
         paths.sdk.join("extensions"),
         paths.your_extensions(),
@@ -271,11 +272,7 @@ fn declared_kinds(folder: &Path) -> Vec<(String, Limits)> {
     else {
         return Vec::new();
     };
-    let Some(package) = package_wit(folder)
-        .ok()
-        .and_then(|wit| std::fs::read_to_string(wit).ok())
-        .and_then(|wit| package_of(&wit))
-    else {
+    let Some(package) = package_in(folder) else {
         return Vec::new();
     };
     declared
@@ -639,7 +636,7 @@ fn clear(paths: &Paths, args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
-fn size(bytes: u64) -> String {
+pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     if bytes < 1000 {
         return format!("{bytes} B");
@@ -677,7 +674,7 @@ fn number(value: u64) -> String {
     grouped
 }
 
-fn plural(value: u64, noun: &str) -> String {
+pub fn plural(value: u64, noun: &str) -> String {
     let s = if value == 1 { "" } else { "s" };
     format!("{} {noun}{s}", number(value))
 }
@@ -879,6 +876,7 @@ fn span_until(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
 
     const NOW: u64 = 100 * DAY_MS;
 
@@ -1017,6 +1015,25 @@ mod tests {
             retention.next_age_out_ms,
             Some(NOW - 8 * DAY_MS + 10 * DAY_MS)
         );
+    }
+
+    #[test]
+    fn a_downloads_kinds_are_swept_and_your_copys_limits_win() {
+        let (_dir, paths) = fixture();
+        let theirs = downloads::installed(&paths.data, "kim:queue", "0.3.0");
+        let declares = |folder: &Path, age: &str| {
+            std::fs::write(
+                folder.join("mozaic.toml"),
+                format!("[[swept-content]]\nkind = \"note\"\nmax-age = \"{age}\"\n"),
+            )
+            .unwrap();
+        };
+        declares(&theirs, "7d");
+        let limits = || age_ms(swept_kinds(&paths)["kim:queue/note"].max_age.unwrap().0);
+        assert_eq!(limits(), 7 * DAY_MS);
+        let yours = paths.your_extensions().join("queue");
+        declares(&downloads::holding(&yours, "kim:queue", "0.4.0"), "3d");
+        assert_eq!(limits(), 3 * DAY_MS);
     }
 
     fn extension_declaring(paths: &Paths, name: &str, swept: &str) {
@@ -1166,7 +1183,9 @@ mod tests {
         let (_dir, paths) = fixture();
         let cache = mozaic_host::Cache::new(paths.compiled.clone(), mozaic_host::engine().unwrap());
         cache
-            .install(&wat::parse_str("(component)").unwrap())
+            .install(include_bytes!(
+                "../../../../../fixtures/components/fold.wat"
+            ))
             .unwrap();
         let caches = gather(&paths, &current_key().unwrap(), NOW).caches;
         assert_eq!(
@@ -1227,7 +1246,7 @@ mod tests {
     #[test]
     fn build_clears_the_build_cache_folders_only_when_asked() {
         let (_dir, paths) = fixture();
-        for name in ["build", "warm-up", "extensions", "shipped"] {
+        for name in ["build", "warm-up", "packing", "extensions", "shipped"] {
             std::fs::create_dir_all(paths.cache.join(name)).unwrap();
             std::fs::write(paths.cache.join(name).join("file"), "x").unwrap();
         }
@@ -1236,6 +1255,7 @@ mod tests {
         clear_in(&paths, "key", true, |_, _| true).unwrap();
         assert!(!paths.cache.join("build").exists());
         assert!(!paths.cache.join("warm-up").exists());
+        assert!(!paths.cache.join("packing").exists());
         assert!(paths.cache.join("extensions/file").is_file());
         assert!(paths.cache.join("shipped/file").is_file());
         assert!(paths.home.join(".Trash/Mozaic build/file").is_file());

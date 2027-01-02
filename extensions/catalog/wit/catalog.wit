@@ -129,7 +129,7 @@ interface types {
   /// What adding an extension from a git URL would do, as `mozaic ext add` said before adding it.
   record preview {
     url: string,
-    /// Whether it cloned and built, so it can be added.
+    /// Whether nothing stops it so far, so it can be built or added.
     ok: bool,
     /// Whether it was added since.
     added: bool,

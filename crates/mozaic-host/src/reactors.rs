@@ -3,19 +3,20 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use anyhow::anyhow;
+use anyhow::{anyhow, bail};
 use mozaic_content::ContentRef;
 use mozaic_log::{Log, NewEvent, Reader, StoredRow};
 use mozaic_reply::{Answer, Reply};
 use mozaic_wit_json::{REPLY_SUFFIX, reply_type};
 use serde_json::{Value, json};
 use ulid::Ulid;
-use wasmtime::component::{HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Engine, Store, Trap};
 use wasmtime_wasi::cli::OutputFile;
 use wasmtime_wasi::{FsPerms, WasiCtx, WasiCtxView, WasiView};
@@ -30,10 +31,10 @@ mod bindings {
     wasmtime::component::bindgen!({ world: "reactor", path: "../../wit/reactor.wit" });
 }
 
-use bindings::Reactor as Bindings;
 use bindings::mozaic::reactor::types::{
     Answer as Answered, Command as Spawn, ContentRef as PutRef, Message, PanelWanted, SettingChange,
 };
+use bindings::{Reactor as Bindings, ReactorPre as BindingsPre};
 
 const PAGE: usize = 256;
 const CRASH_LIMIT: usize = 3;
@@ -92,6 +93,15 @@ pub struct Outlets {
     pub core: HashMap<String, CorePackage>,
 }
 
+#[derive(Clone, Default)]
+pub struct Claim(Arc<AtomicBool>);
+
+impl Claim {
+    pub fn take(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+}
+
 #[derive(Clone)]
 pub struct ReactorSpec {
     pub package: String,
@@ -104,6 +114,7 @@ pub struct ReactorSpec {
     pub check: Check,
     pub env: Vec<(String, String)>,
     pub logs: Vec<(String, String)>,
+    pub claim: Claim,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,6 +127,7 @@ pub struct Asked {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReactorNotice {
+    Started { package: String },
     Restarted { package: String, reason: String },
     Reloaded { package: String },
     Failed { package: String, reason: String },
@@ -651,6 +663,17 @@ impl Guest {
     }
 }
 
+fn linker(engine: &Engine) -> wasmtime::Result<Linker<Guest>> {
+    let mut linker = Linker::new(engine);
+    wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
+    Bindings::add_to_linker::<Guest, HasSelf<Guest>>(&mut linker, |guest| guest)?;
+    Ok(linker)
+}
+
+pub(crate) fn fits(engine: &Engine, component: &Component) -> wasmtime::Result<()> {
+    BindingsPre::new(linker(engine)?.instantiate_pre(component)?).map(drop)
+}
+
 struct Running {
     spec: ReactorSpec,
     store: Store<Guest>,
@@ -708,6 +731,9 @@ impl Reactors {
             self.sweep(&spec)?;
         }
         let running = self.start(spec, VecDeque::new())?;
+        if !running.spec.claim.take() {
+            bail!("it was given up before it was ready");
+        }
         let fresh = Owner {
             package: running.spec.package.clone(),
             instance: running.instance,
@@ -720,10 +746,16 @@ impl Reactors {
                 });
                 self.call(&fresh, Message::Restarted(RELOADED.to_owned()));
             }
-            None if self.has_environment => {
-                self.call(&fresh, Message::Restarted(STARTED.to_owned()));
+            None => {
+                self.notice(ReactorNotice::Started {
+                    package: fresh.package.clone(),
+                });
+                if self.has_environment {
+                    self.call(&fresh, Message::Restarted(STARTED.to_owned()));
+                } else {
+                    self.unstarted.push(fresh);
+                }
             }
-            None => self.unstarted.push(fresh),
         }
         Ok(())
     }
@@ -855,9 +887,7 @@ impl Reactors {
 
     fn start(&mut self, spec: ReactorSpec, crashes: VecDeque<Instant>) -> anyhow::Result<Running> {
         let component = self.cache.load(&spec.installed)?;
-        let mut linker = Linker::<Guest>::new(&self.engine);
-        wasmtime_wasi::p2::add_to_linker_sync(&mut linker)?;
-        Bindings::add_to_linker::<Guest, HasSelf<Guest>>(&mut linker, |guest| guest)?;
+        let linker = linker(&self.engine)?;
         let stderr = stderr_log(&self.logs, &spec.package);
         let mut wasi = WasiCtx::builder();
         match open_log(&stderr) {

@@ -6,6 +6,7 @@ use mozaic_test::Rig;
 use mozaic_wit_json::WitResult;
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_terminal_in_a_docker_folder_starts_in_its_container_and_one_elsewhere_stays_on_this_mac() {
     let work = tempfile::tempdir().unwrap();
     let folder = work.path().join("app");
@@ -82,6 +83,7 @@ fn a_terminal_in_a_docker_folder_starts_in_its_container_and_one_elsewhere_stays
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_terminal_in_an_apple_folder_starts_in_apples_container_and_the_chip_says_so() {
     let work = tempfile::tempdir().unwrap();
     let folder = work.path().display().to_string();
@@ -124,6 +126,7 @@ fn a_terminal_in_an_apple_folder_starts_in_apples_container_and_the_chip_says_so
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn the_menu_lists_each_runtime_with_what_the_checking_script_found() {
     let work = tempfile::tempdir().unwrap();
     let folder = work.path().display().to_string();
@@ -205,6 +208,7 @@ fn in_docker_stopping(ports: &str, stop_after: u32) -> (Rig, String) {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn what_listens_inside_a_container_gets_a_chip_that_goes_when_it_stops() {
     let (rig, _) = in_docker("5173");
     let watcher = rig.spawned();
@@ -240,6 +244,7 @@ fn what_listens_inside_a_container_gets_a_chip_that_goes_when_it_stops() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_server_that_is_not_published_or_only_inside_says_so_in_its_menu() {
     let (rig, _) = in_docker("5173");
     let watcher = rig.spawned();
@@ -255,6 +260,7 @@ fn a_server_that_is_not_published_or_only_inside_says_so_in_its_menu() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn two_or_more_servers_are_one_chip_that_opens_a_list_with_a_stop_on_each_row() {
     let (rig, _) = in_docker("5173");
     let watcher = rig.spawned();
@@ -303,6 +309,7 @@ fn two_or_more_servers_are_one_chip_that_opens_a_list_with_a_stop_on_each_row() 
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn stopping_a_server_kills_its_process_inside_the_container() {
     let (rig, _) = in_docker("5173");
     let _watcher = rig.spawned();
@@ -316,6 +323,7 @@ fn stopping_a_server_kills_its_process_inside_the_container() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_container_stops_after_its_wait_once_its_last_terminal_closes() {
     let (rig, _) = in_docker_stopping("", 1);
     let watcher = rig.spawned();
@@ -332,6 +340,7 @@ fn a_container_stops_after_its_wait_once_its_last_terminal_closes() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_container_is_not_stopped_when_a_terminal_joins_in_the_wait() {
     let (rig, folder) = in_docker_stopping("", 2);
     let _watcher = rig.spawned();

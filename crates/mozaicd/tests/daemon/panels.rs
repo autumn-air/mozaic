@@ -1,22 +1,18 @@
 use crate::common;
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::time::{Duration, Instant};
 
-use common::{Client, Daemon, answer_where, ask, built, repo, watch};
+use common::{Client, Daemon, answer_where, ask, built, customized, repo, watch};
 use mozaic_window::{ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
 const BUILDING: Duration = Duration::from_secs(600);
 
 fn mozaic(config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    customized(config)
         .args(args)
-        .env_remove("MOZAIC_TERMINAL")
-        .env_remove("MOZAIC_SOCKET")
-        .env("MOZAIC_CONFIG_DIR", config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", built("customized/target"))

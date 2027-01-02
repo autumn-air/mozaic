@@ -218,8 +218,7 @@ async fn a_reactor_runs_on_the_call_fuel_your_settings_give_it_and_its_crash_is_
 async fn an_extension_that_stops_for_good_is_noted_to_catalog() {
     let (daemon, _) = start_with_echo("", |echo| {
         std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
-        let builtins = echo.parent().unwrap();
-        std::os::unix::fs::symlink(built("extensions/catalog"), builtins.join("catalog")).unwrap();
+        link_catalog(echo.parent().unwrap());
     });
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     let stream = open(&mut client, None).await;
@@ -253,6 +252,196 @@ async fn an_extension_that_stops_for_good_is_noted_to_catalog() {
             .as_str()
             .is_some_and(|reason| reason.contains("so it stays stopped")),
         "{stop}"
+    );
+}
+
+fn link_catalog(builtins: &Path) {
+    std::os::unix::fs::symlink(built("extensions/catalog"), builtins.join("catalog")).unwrap();
+}
+
+async fn watch_catalog(client: &mut Client, id: u32, query: &str) {
+    watch(
+        client,
+        id,
+        "mozaic:catalog",
+        &format!("mozaic:catalog/{query}"),
+        json!({}),
+    )
+    .await;
+}
+
+fn noted_restarted(paths: &mozaicd::Paths) -> Vec<Value> {
+    let log = mozaic_log::Log::open(&paths.log()).unwrap();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test reads the facts the daemon just logged, all at the current version"
+    )]
+    let rows = log
+        .reader()
+        .unwrap()
+        .after("mozaic:catalog", 0, 10_000)
+        .unwrap();
+    rows.iter()
+        .filter(|row| row.type_name == "mozaic:catalog/extension-restarted")
+        .map(|row| serde_json::from_str(&row.payload).unwrap())
+        .collect()
+}
+
+fn echo_blocked_by(data: &Path) -> Value {
+    let reason = format!(
+        "it couldn't start: creating {}: File exists (os error 17)",
+        data.display()
+    );
+    json!([{"pkg": "fixture:echo", "reason": reason}])
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn an_extension_that_cant_start_is_noted_to_catalog_until_a_start_where_it_runs() {
+    let mut data = PathBuf::new();
+    let (mut daemon, _) = start_with_echo("", |echo| {
+        std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
+        let builtins = echo.parent().unwrap();
+        link_catalog(builtins);
+        data = mozaicd::Paths::under(builtins.parent().unwrap(), &repo())
+            .extension_data("fixture:echo");
+        std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+        std::fs::write(&data, "in the way").unwrap();
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    answer_where(&mut client, 7, |stops| stops == &echo_blocked_by(&data)).await;
+    drop(client);
+
+    std::fs::remove_file(&data).unwrap();
+    daemon.restart();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+    assert_eq!(
+        request(&mut client, 1, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
+    );
+    drop(client);
+    daemon.restart();
+    assert_eq!(
+        noted_restarted(&daemon.paths),
+        [json!({"pkg": "fixture:echo"})],
+        "only the one that was stopped is noted, and once"
+    );
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn an_extension_added_while_running_that_cant_start_is_noted_until_a_build_of_it_runs() {
+    let (daemon, _) = start_with_echo("", |echo| link_catalog(echo.parent().unwrap()));
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "stopped-extensions").await;
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+    let data = daemon.paths.extension_data("fixture:echo");
+    std::fs::write(&data, "in the way").unwrap();
+    let echo = daemon.paths.your_extensions().join("echo");
+    copy_dir(&built(ECHO), &echo);
+    answer_where(&mut client, 7, |stops| stops == &echo_blocked_by(&data)).await;
+
+    std::fs::remove_file(&data).unwrap();
+    rebuild_reactor(&echo);
+    answer_where(&mut client, 7, |stops| stops == &json!([])).await;
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test writes this before its daemon starts, so nothing waits behind it"
+)]
+fn raised_earlier(log: &mozaic_log::Log, source: &str) {
+    log.append(mozaic_log::NewEvent {
+        stream: "mozaic:attention",
+        source: "mozaic:attention",
+        caused_by: None,
+        type_name: "mozaic:attention/signal-raised",
+        version: "0.3.0",
+        payload: &json!({
+            "source": source,
+            "key": "stopped:fixture:echo",
+            "severity": "bad",
+            "title": "echo stopped",
+            "detail": null,
+            "panel": null,
+            "workspace": null,
+            "actions": [],
+        }),
+    })
+    .wait()
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "loads the built catalog and attention, so it runs in the real tier"]
+async fn after_a_restart_catalog_takes_back_its_own_inbox_items_that_no_longer_apply() {
+    let (daemon, _) = start_with_echo("", |echo| {
+        std::os::unix::fs::symlink(built(ECHO), echo).unwrap();
+        let builtins = echo.parent().unwrap();
+        link_catalog(builtins);
+        std::os::unix::fs::symlink(built("extensions/attention"), builtins.join("attention"))
+            .unwrap();
+        let paths = mozaicd::Paths::under(builtins.parent().unwrap(), &repo());
+        std::fs::create_dir_all(paths.log().parent().unwrap()).unwrap();
+        let log = mozaic_log::Log::open(&paths.log()).unwrap();
+        raised_earlier(&log, "mozaic:catalog");
+        raised_earlier(&log, "mozaic:agent");
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch(
+        &mut client,
+        7,
+        "mozaic:attention",
+        "mozaic:attention/signals",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut client, 7, |signals| {
+        let signals = signals.as_array().unwrap();
+        signals.len() == 1 && signals[0]["source"] == "mozaic:agent"
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "loads the echo fixture and the built catalog, so it runs in the real tier"]
+async fn your_new_build_that_cant_start_is_a_load_problem_and_the_old_one_answers() {
+    let mut echo = PathBuf::new();
+    let (daemon, _) = start_with_echo("", |shipped| {
+        let builtins = shipped.parent().unwrap();
+        link_catalog(builtins);
+        echo = mozaicd::Paths::under(builtins.parent().unwrap(), &repo())
+            .your_extensions()
+            .join("echo");
+        copy_dir(&built(ECHO), &echo);
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    watch_catalog(&mut client, 7, "load-problems").await;
+    answer_where(&mut client, 7, |problems| problems == &json!([])).await;
+    let data = daemon.paths.extension_data("fixture:echo");
+    std::fs::remove_dir_all(&data).unwrap();
+    std::fs::write(&data, "in the way").unwrap();
+    rebuild_reactor(&echo);
+    let line = format!(
+        "your extension in {} didn't load: its reactor couldn't start: creating {}: File exists (os error 17); the version before it stays",
+        echo.display(),
+        data.display()
+    );
+    answer_where(&mut client, 7, |problems| problems == &json!([line])).await;
+    assert_eq!(
+        request(&mut client, 1, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
+    );
+
+    std::fs::remove_file(&data).unwrap();
+    rebuild_reactor(&echo);
+    answer_where(&mut client, 7, |problems| problems == &json!([])).await;
+    assert_eq!(
+        request(&mut client, 2, "fixture:echo/shout", json!({"text": "hi"})).await,
+        json!({"_tag": "ok", "value": "HI"})
     );
 }
 

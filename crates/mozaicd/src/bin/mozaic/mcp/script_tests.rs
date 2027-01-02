@@ -198,6 +198,59 @@ fn the_tool_names_the_languages_there_are_now() {
     assert_eq!(listed["annotations"]["readOnlyHint"], true);
 }
 
+fn with_escaped_engine(folder: &Path) -> Extension {
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join("engine.wasm"), "wasm").unwrap();
+    std::fs::write(
+        folder.join("mozaic.toml"),
+        "[[\"script\\u002dengine\"]]\nlanguage = \"lines\"\nfile = \"engine.wasm\"\ndescription = \"One.\"\n",
+    )
+    .unwrap();
+    serde_json::from_value(json!({
+        "pkg": "kim:lines", "version": "0.1.0", "description": null, "source": "yours",
+        "replacesShipped": false, "folder": folder, "reactor": false, "facts": [],
+        "requests": [], "queries": [], "hears": [], "settings": false, "apps": [],
+        "scratches": [], "tools": [], "uses": []
+    }))
+    .unwrap()
+}
+
+fn from_outside(dir: &Path) -> [Extension; 2] {
+    let download = with_escaped_engine(&crate::downloads::folder_of(dir, "kim:lines"));
+    let cloned = dir.join("extensions/lines");
+    let added = with_escaped_engine(&cloned);
+    for args in [
+        ["init", "--quiet"].as_slice(),
+        &["config", mozaicd::ADDED, "https://example.com/x"],
+    ] {
+        crate::downloads::git(&cloned, args);
+    }
+    [download, added]
+}
+
+#[test]
+fn an_engine_from_outside_waits_however_its_manifest_spells_it() {
+    let dir = tempfile::tempdir().unwrap();
+    for extension in from_outside(dir.path()) {
+        let why = engines::pick(&declared(&[extension]), "lines").unwrap_err();
+        assert!(why.contains("isn't confirmed"), "{why}");
+    }
+}
+
+#[test]
+fn an_engine_from_outside_that_appears_between_two_looks_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    for extension in from_outside(dir.path()) {
+        let manifest = Path::new(&extension.folder).join("mozaic.toml");
+        let engine = std::fs::read_to_string(&manifest).unwrap();
+        std::fs::write(&manifest, "").unwrap();
+        let found = installed_as(&extension);
+        std::fs::write(&manifest, engine).unwrap();
+        let why = engines::pick(&engines::declared(&[found]), "lines").unwrap_err();
+        assert!(why.contains("isn't confirmed"), "{why}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn javascript_is_chosen_without_looking_for_an_engine() {
     for language in [Value::Null, json!("javascript")] {
