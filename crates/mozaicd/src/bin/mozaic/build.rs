@@ -286,6 +286,16 @@ pub fn build(folder: &Path, into: &Path) -> Result<(), String> {
         .map_err(|problems| problems.summary())
 }
 
+pub fn build_unopened(folder: &Path) -> Result<(), String> {
+    let (report, profile) = (Report::Human, Profile::Quick);
+    if crate::panel::is_panel(folder) {
+        crate::panel::built_unopened(folder, folder, report, profile, None).map(drop)
+    } else {
+        built(folder, folder, report, profile, None)
+    }
+    .map_err(|problems| problems.summary())
+}
+
 pub fn build_reporting(
     folder: &Path,
     into: &Path,

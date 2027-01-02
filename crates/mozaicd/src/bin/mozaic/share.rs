@@ -1,24 +1,26 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use mozaicd::installed::{self, Download, Found};
 use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
 use semver::Version;
 
-use crate::bump::{Package, package_in, package_of, package_wit, read, wit_dirs};
+use crate::bump::{Package, package_in, package_of, wit_dirs};
 use crate::doctor::Needs;
 use crate::forget;
 use crate::pins;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
-use crate::{doctor, git, prebuilt, prompt, staging, update};
+use crate::updating::{self, After, Built};
+use crate::{doctor, git, panel, prebuilt, prompt, staging, update};
 
 const YES: &str = "--yes";
 const REV: &str = "--rev";
 const BUILD: &str = "--build";
 const FORGET: &str = "--forget";
-const COMMIT: &str = "mozaic.commit";
-const PINNED: &str = "mozaic.rev";
+pub const COMMIT: &str = "mozaic.commit";
+pub const PINNED: &str = "mozaic.rev";
 const STAGING: &str = "adding";
 const HISTORY: &str = "history";
 pub use mozaicd::ADDED;
@@ -124,16 +126,20 @@ fn staged(
             "{url} has no mozaic.toml at its root, so it isn't an extension"
         ));
     }
-    let package = package_of(&read(&package_wit(&staged.folder)?)?)
+    let package = package_of(&panel::wit_of(&staged.folder)?)
         .ok_or_else(|| format!("{url}'s WIT has no versioned package line"))?;
     let source = source::inspect(&staged.folder, url, rev)?;
     Ok((staged, package, source))
 }
 
-fn built(paths: &Paths, staged: &Staged) -> Result<Review, String> {
+fn built(
+    paths: &Paths,
+    staged: &Staged,
+    build: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<Review, String> {
     let root = paths.cache.join(STAGING);
     write_workspace_in(paths, &root).map_err(|error| format!("{error:#}"))?;
-    crate::build::build(&staged.folder, &staged.folder)?;
+    build(&staged.folder)?;
     reviewed(paths, &staged.folder)
 }
 
@@ -206,9 +212,10 @@ fn waiting(name: &str, language: &str) -> String {
 }
 
 fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
-    let before = match pins::pinned(folder)? {
-        Some(pinned) => pinned,
-        None => defined(paths, folder)?,
+    let before = match pins::pinned(folder) {
+        Ok(Some(pinned)) => pinned,
+        Ok(None) => defined(paths, folder).unwrap_or_default(),
+        Err(_) => pins::Definitions::new(),
     };
     Ok(pins::shown(&pins::changes(
         &before,
@@ -332,7 +339,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     if let Some(stopped) = doctor::refused(&paths, Needs::to_build(&staged.folder)) {
         return Ok(stopped);
     }
-    let review = built(&paths, &staged)?;
+    let review = built(&paths, &staged, crate::build::build_unopened)?;
     print!("{}", shown(&review, None));
     println!("from {url} at {}", source::short(&source.sha));
     if !agreed(
@@ -397,17 +404,29 @@ fn untouched(folder: &Path, name: &str) -> Result<(), String> {
         Err(_) => head != git::run(folder, &["rev-parse", "@{upstream}"])?,
     };
     if changed || committed {
-        return Err(format!(
-            "{name} has changes of yours that an update would lose; move them aside first"
-        ));
+        return Err(unsaved(name));
     }
     Ok(())
 }
 
-fn code_changes(folder: &Path, old: &str, new: &str) -> Result<(), String> {
+pub fn unsaved(name: &str) -> String {
+    format!("{name} has changes of yours that an update would lose; move them aside first")
+}
+
+fn update_shown(after: &Review, before: Result<Review, String>) -> String {
+    match before {
+        Ok(before) => shown(after, Some(&before)),
+        Err(_) => format!(
+            "The version you have can't be read, so nothing is marked new.\n{}",
+            shown(after, None)
+        ),
+    }
+}
+
+fn code_changes(folder: &Path, old: &str, new: &str, answerable: bool) -> Result<(), String> {
     git::run(folder, &["fetch", "--quiet", "--depth", "1", "origin", new])?;
     println!("{}", git::run(folder, &["diff", "--stat", old, new])?);
-    if prompt::answerable() {
+    if answerable {
         if prompt::confirmed("Read the whole code diff?", false) {
             let diff = git::output(folder, &["diff", old, new], &[])?;
             print!("{}", String::from_utf8_lossy(&diff));
@@ -426,12 +445,32 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     if let Some(done) = update::of_a_download(&paths, args)? {
         return Ok(done);
     }
-    let Given {
+    update_in(
+        &paths,
+        &given(args)?,
+        prompt::answerable(),
+        updating::WAIT,
+        crate::build::build_unopened,
+        |question, otherwise| agreed(false, question, otherwise),
+        &mut |_| Ok(()),
+    )
+}
+
+pub fn update_in(
+    paths: &Paths,
+    given: &Given<'_>,
+    answerable: bool,
+    wait: Duration,
+    build_in: impl FnOnce(&Path) -> Result<(), String>,
+    mut agree: impl FnMut(&str, &str) -> bool,
+    after_step: After<'_>,
+) -> Result<ExitCode, String> {
+    let &Given {
         what: name,
         yes,
         build,
         rev,
-    } = given(args)?;
+    } = given;
     let given_rev = rev;
     let folder = paths.your_extensions().join(name);
     let metadata = std::fs::symlink_metadata(&folder)
@@ -439,20 +478,22 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     if metadata.file_type().is_symlink() {
         return Err(format!("{name} is linked, so it changes when you build it"));
     }
-    if let Some(stopped) = doctor::refused(&paths, Needs::GIT) {
+    if let Some(stopped) = doctor::refused(paths, Needs::GIT) {
         return Ok(stopped);
     }
     let url = git::run(&folder, &["remote", "get-url", "origin"]).map_err(|_| {
         format!("{name} wasn't added from a git URL, so there's nothing to update it from")
     })?;
+    let alone = updating::alone(&folder, name, wait, after_step)?;
     untouched(&folder, name)?;
+    let now = git::run(&folder, &["rev-parse", "HEAD"])?;
     let pin = pin_of(&folder);
+    drop(alone);
     let rev = rev.or(pin.as_deref());
     if let (Some(pin), None) = (&pin, given_rev) {
         println!("{name} is pinned at {pin}; pass --rev to move it");
     }
-    let (staged, package, source) = staged(&paths, &url, rev)?;
-    let now = git::run(&folder, &["rev-parse", "HEAD"])?;
+    let (staged, package, source) = staged(paths, &url, rev)?;
     if now == source.sha {
         println!("{name} is up to date at {}", source::short(&now));
         return Ok(ExitCode::SUCCESS);
@@ -465,40 +506,52 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
         source::short(&now),
         source::short(&source.sha)
     );
-    code_changes(&folder, &now, &source.sha)?;
+    code_changes(&folder, &now, &source.sha, answerable)?;
     print!("{}", source::shown(&source));
-    if !agreed(
-        yes || build,
-        &format!("Build the update of {name}?"),
-        &format!(
-            "Run mozaic ext update {name}{} --yes to build and update it.",
-            rev_flag(rev)
-        ),
-    ) {
+    let building = yes
+        || build
+        || agree(
+            &format!("Build the update of {name}?"),
+            &format!(
+                "Run mozaic ext update {name}{} --yes to build and update it.",
+                rev_flag(rev)
+            ),
+        );
+    if !building {
         return Ok(ExitCode::from(1));
     }
-    if let Some(stopped) = doctor::refused(&paths, Needs::to_build(&staged.folder)) {
+    if let Some(stopped) = doctor::refused(paths, Needs::to_build(&staged.folder)) {
         return Ok(stopped);
     }
-    let before = reviewed(&paths, &folder)?;
-    let after = built(&paths, &staged)?;
-    print!("{}", shown(&after, Some(&before)));
-    print!("{}", tool_changes(&paths, &folder, &staged.folder)?);
+    let after = built(paths, &staged, build_in)?;
+    let files = Built::of(&staged.folder)?;
+    print!("{}", update_shown(&after, reviewed(paths, &folder)));
+    print!("{}", tool_changes(paths, &folder, &staged.folder)?);
     println!("from {url} at {}", source::short(&source.sha));
-    if !agreed(
-        yes,
-        &format!("Update {name}?"),
-        &format!(
-            "Run mozaic ext update {name}{} --yes to update it.",
-            rev_flag(rev)
-        ),
-    ) {
+    let taking_in = yes
+        || agree(
+            &format!("Update {name}?"),
+            &format!(
+                "Run mozaic ext update {name}{} --yes to update it.",
+                rev_flag(rev)
+            ),
+        );
+    if !taking_in {
         return Ok(ExitCode::from(1));
     }
-    git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
-    recorded(&folder, &url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder, &package.name, !yes && prompt::answerable())?;
-    crate::build::build(&folder, &folder)?;
+    let alone = updating::alone(&folder, name, wait, after_step)?;
+    untouched(&folder, name)?;
+    if git::run(&folder, &["rev-parse", "HEAD"])? != now {
+        return Err(format!(
+            "{name} changed while you were looking at it; run it again"
+        ));
+    }
+    let record = || {
+        recorded(&folder, &url, &source.sha, rev)?;
+        confirm_tools(paths, &folder, &package.name, !yes && answerable)
+    };
+    alone.take_in(&source.sha, &files, record, after_step)?;
+    write_extensions_workspace(paths).map_err(|error| format!("{error:#}"))?;
     println!(
         "updated {name} to {}; Mozaic loads the new build within a few seconds",
         source::short(&source.sha)
@@ -860,7 +913,7 @@ mod tests {
         )
         .unwrap();
         let second = commit(&theirs, "a", "two");
-        code_changes(&mine, &first, &second).unwrap();
+        code_changes(&mine, &first, &second, false).unwrap();
         assert!(
             git::run(&mine, &["diff", "--stat", &first, &second])
                 .unwrap()
@@ -1254,5 +1307,46 @@ mod tests {
         let home = home();
         let said = remove_in(&home.paths, "nothing", true, always).unwrap_err();
         assert_eq!(said, "you have no extension named nothing");
+    }
+
+    fn looking(folder: &Path, wit: &str) {
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(folder.join("wit/queue.wit"), wit).unwrap();
+        std::fs::write(
+            folder.join("mozaic.toml"),
+            "[[tool]]\nfunction = \"look\"\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn an_update_of_a_version_that_cant_be_read_marks_nothing_new_and_every_tool_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        std::fs::create_dir_all(paths.sdk.join("wit")).unwrap();
+        let (mine, staged) = (dir.path().join("mine"), dir.path().join("staged"));
+        let good = "package acme:queue@0.2.0;\n\ninterface requests {\n  /// Looks.\n  look: func() -> result<_, string>;\n}\n";
+        looking(&mine, "package acme:queue@0.1.0;\n\ninterface {");
+        looking(&staged, good);
+        let after = reviewed(&paths, &staged).unwrap();
+        let said = update_shown(&after, reviewed(&paths, &mine));
+        assert!(
+            said.starts_with(
+                "The version you have can't be read, so nothing is marked new.\nacme:queue 0.2.0\n"
+            ),
+            "{said}"
+        );
+        assert!(!said.contains("new: "), "{said}");
+        let marked = update_shown(&after, Ok(Review::default()));
+        assert!(marked.contains("  new: a tool"), "{marked}");
+
+        let tools = |said: &str| said.lines().next().map(str::to_owned);
+        let new = Some("The tool look is new".to_owned());
+        assert_eq!(tools(&tool_changes(&paths, &mine, &staged).unwrap()), new);
+        git::run(&mine, &["init", "--quiet"]).unwrap();
+        git::run(&mine, &["config", pins::PINNED, "0000"]).unwrap();
+        assert_eq!(tools(&tool_changes(&paths, &mine, &staged).unwrap()), new);
+        pins::pin(&mine, &defined(&paths, &staged).unwrap()).unwrap();
+        assert_eq!(tool_changes(&paths, &mine, &staged).unwrap(), "");
     }
 }
