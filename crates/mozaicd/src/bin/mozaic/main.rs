@@ -25,6 +25,7 @@ mod shipped;
 mod source;
 mod storage;
 mod store;
+mod updating;
 mod upstream;
 mod watch;
 

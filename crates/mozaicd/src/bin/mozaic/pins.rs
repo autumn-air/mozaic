@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::bump::{package_wit, read};
 use crate::engines;
 
-const PINNED: &str = "mozaic.tool-pins";
+pub const PINNED: &str = "mozaic.tool-pins";
 
 pub type Definitions = BTreeMap<String, String>;
 

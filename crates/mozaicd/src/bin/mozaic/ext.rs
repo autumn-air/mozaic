@@ -158,7 +158,7 @@ fn again(folder: &Path) -> String {
     format!("mozaic ext link {} {YES}", shell_word(folder))
 }
 
-fn shell_word(path: &Path) -> String {
+pub fn shell_word(path: &Path) -> String {
     let text = path.display().to_string();
     let plain = |letter: char| letter.is_alphanumeric() || "/._-+".contains(letter);
     if text.chars().all(plain) {
