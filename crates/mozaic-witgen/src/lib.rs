@@ -223,6 +223,26 @@ fn named_in(
     }
 }
 
+pub struct Declared {
+    pub package: String,
+    pub version: String,
+    pub optional: Vec<String>,
+}
+
+pub fn declared(path: &Path, text: &str) -> anyhow::Result<Declared> {
+    let group = parse_text(path, text)?;
+    let name = &group.main.name;
+    let version = name
+        .version
+        .as_ref()
+        .with_context(|| format!("{}'s package line has no version", path.display()))?;
+    Ok(Declared {
+        package: depends::package_of(name),
+        version: version.to_string(),
+        optional: depends::optional_packages(&group),
+    })
+}
+
 fn parse_text(path: &Path, text: &str) -> anyhow::Result<UnresolvedPackageGroup> {
     UnresolvedPackageGroup::parse(path, text)
         .map_err(|(map, error)| anyhow!("{}", error.render(&map)))

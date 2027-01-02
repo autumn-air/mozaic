@@ -13,6 +13,7 @@ pub(crate) const REACTOR_BUILD: &str = "reactor/build";
 const FOLDS_TARGET: &str = "wasm32-unknown-unknown";
 const REACTOR_TARGET: &str = "wasm32-wasip2";
 const FOLDS_STACK: &str = "-C link-arg=-zstack-size=65536";
+const FLAGS_APART: &str = "\u{1f}";
 const RELEASE: &str = "--release";
 const FOLDS_FEATURES: [&str; 3] = ["--no-default-features", "--features", "folds"];
 const REACTOR_FEATURES: [&str; 3] = ["--no-default-features", "--features", "reactor"];
@@ -56,6 +57,51 @@ struct Crate {
     reactor: bool,
 }
 
+pub struct Folders(Vec<(PathBuf, &'static str)>);
+
+impl Folders {
+    pub fn new(named: Vec<(PathBuf, &'static str)>) -> Self {
+        let mut folders: Vec<(PathBuf, &'static str)> = named
+            .into_iter()
+            .flat_map(|(folder, name)| {
+                let real = folder.canonicalize().ok();
+                [Some(folder), real]
+                    .into_iter()
+                    .flatten()
+                    .map(move |folder| (folder, name))
+            })
+            .filter(|(folder, _)| folder.is_absolute() && folder.parent().is_some())
+            .collect();
+        folders.sort_by_key(|(folder, _)| folder.as_os_str().len());
+        folders.dedup();
+        Folders(folders)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &(PathBuf, &'static str)> {
+        self.0.iter()
+    }
+}
+
+pub struct Packing {
+    pub target: PathBuf,
+    pub folders: Folders,
+}
+
+impl Packing {
+    fn rustflags(&self, more: Option<&str>) -> String {
+        more.into_iter()
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .chain(
+                self.folders.iter().map(|(folder, name)| {
+                    format!("--remap-path-prefix={}={name}", folder.display())
+                }),
+            )
+            .collect::<Vec<_>>()
+            .join(FLAGS_APART)
+    }
+}
+
 const PREPARE: &str = "--prepare";
 const WARM: &str = "--warm";
 const WARM_TEMPLATE: &str = "sidebar-app";
@@ -90,7 +136,7 @@ impl From<String> for Problems {
 }
 
 impl Problems {
-    fn summary(&self) -> String {
+    pub fn summary(&self) -> String {
         let messages: Vec<&str> = self
             .0
             .iter()
@@ -138,7 +184,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
-fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
+pub fn given(args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
     let (given, into) = match args {
         [] => (".", None),
         [folder] => (folder.as_str(), None),
@@ -155,10 +201,14 @@ fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
             folder.display()
         ));
     }
+    Ok((folder, into.map(PathBuf::from)))
+}
+
+fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
+    let (folder, into) = given(args)?;
     let Some(into) = into else {
         return Ok((folder.clone(), folder));
     };
-    let into = PathBuf::from(into);
     refuse_overlap(&folder, &into)?;
     Ok((folder, into))
 }
@@ -235,13 +285,19 @@ pub fn build_reporting(
     report: Report,
     profile: Profile,
 ) -> Result<Vec<Problem>, Problems> {
-    built(folder, into, report, profile)?;
+    built(folder, into, report, profile, None)?;
     Ok(warnings(folder))
 }
 
-pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Result<(), Problems> {
+pub fn built(
+    folder: &Path,
+    into: &Path,
+    report: Report,
+    profile: Profile,
+    packing: Option<&Packing>,
+) -> Result<(), Problems> {
     if crate::panel::is_panel(folder) {
-        return crate::panel::built_panel(folder, into, report, profile);
+        return crate::panel::built_panel(folder, into, report, profile, packing);
     }
     if !folder.join(CARGO).is_file() {
         return data_only(folder, into);
@@ -251,7 +307,8 @@ pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Re
     mark_building(into)?;
     let _building = Building(into.join(BUILDING));
     let krate = read_crate(folder)?;
-    let (target, root) = metadata(folder)?;
+    let (usual, root) = metadata(folder)?;
+    let target = packing.map_or(usual, |packing| packing.target.clone());
     let artifact = krate.name.replace('-', "_");
     let cargo = |dir: &Path| Cargo {
         folder,
@@ -259,6 +316,7 @@ pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Re
         target_dir: dir.to_owned(),
         report,
         profile,
+        packing,
     };
     let (folds_dir, reactor_dir) = target_folders(&target);
     let folds = || -> Result<(), Problems> {
@@ -337,6 +395,7 @@ fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
             target_dir: dir,
             report: Report::Human,
             profile,
+            packing: None,
         };
         cargo(folds_dir)
             .build_folds(&krate)
@@ -527,6 +586,7 @@ pub(crate) struct Cargo<'a> {
     target_dir: PathBuf,
     report: Report,
     profile: Profile,
+    packing: Option<&'a Packing>,
 }
 
 impl<'a> Cargo<'a> {
@@ -536,6 +596,7 @@ impl<'a> Cargo<'a> {
         target_dir: PathBuf,
         report: Report,
         profile: Profile,
+        packing: Option<&'a Packing>,
     ) -> Self {
         Cargo {
             folder,
@@ -543,27 +604,36 @@ impl<'a> Cargo<'a> {
             target_dir,
             report,
             profile,
+            packing,
         }
     }
 
-    fn build_folds(&self, krate: &Crate) -> Result<(), Problems> {
+    fn folds(&self, krate: &Crate) -> Command {
         let features: &[&str] = if krate.reactor { &FOLDS_FEATURES } else { &[] };
-        self.build(FOLDS_TARGET, features, Some(FOLDS_STACK))
+        self.command(FOLDS_TARGET, features, Some(FOLDS_STACK))
+    }
+
+    fn reactor(&self) -> Command {
+        self.command(REACTOR_TARGET, &REACTOR_FEATURES, None)
+    }
+
+    fn build_folds(&self, krate: &Crate) -> Result<(), Problems> {
+        self.build(self.folds(krate), FOLDS_TARGET)
     }
 
     fn build_reactor(&self, krate: &Crate) -> Result<(), Problems> {
         if !krate.reactor {
             return Ok(());
         }
-        self.build(REACTOR_TARGET, &REACTOR_FEATURES, None)
+        self.build(self.reactor(), REACTOR_TARGET)
     }
 
-    pub(crate) fn build(
+    pub(crate) fn command(
         &self,
         target: &str,
         features: &[&str],
         rustflags: Option<&str>,
-    ) -> Result<(), Problems> {
+    ) -> Command {
         let mut command = Command::new("cargo");
         command.stdin(Stdio::null()).current_dir(self.folder).args([
             "build",
@@ -582,9 +652,15 @@ impl<'a> Cargo<'a> {
             .arg("--target-dir")
             .arg(&self.target_dir)
             .args(features);
-        if let Some(flags) = rustflags {
+        if let Some(packing) = self.packing {
+            command.env("CARGO_ENCODED_RUSTFLAGS", packing.rustflags(rustflags));
+        } else if let Some(flags) = rustflags {
             command.env("RUSTFLAGS", flags);
         }
+        command
+    }
+
+    pub(crate) fn build(&self, mut command: Command, target: &str) -> Result<(), Problems> {
         let what = format!("cargo build for {target}");
         if self.report == Report::Human {
             return Ok(run_tool(&mut command, &what)?);
@@ -971,6 +1047,68 @@ mod tests {
         ] {
             std::fs::remove_file(file).unwrap();
         }
+    }
+
+    fn flags(command: &Command) -> Vec<String> {
+        command
+            .get_envs()
+            .find(|(name, _)| *name == "CARGO_ENCODED_RUSTFLAGS")
+            .map(|(_, flags)| {
+                let flags = flags.unwrap().to_str().unwrap();
+                flags.split('\u{1f}').map(str::to_owned).collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn rustflags(command: &Command) -> Option<&str> {
+        command
+            .get_envs()
+            .find(|(name, _)| *name == "RUSTFLAGS")
+            .and_then(|(_, flags)| flags?.to_str())
+    }
+
+    #[test]
+    fn packing_replaces_the_folders_of_this_mac_in_a_crates_build_and_keeps_its_stack_size() {
+        let packing = Packing {
+            target: PathBuf::from("/cache/packing"),
+            folders: Folders::new(vec![
+                (PathBuf::from("/Users/kim lee/code/x"), "/extension"),
+                (PathBuf::from("/Users/kim lee"), "/home"),
+            ]),
+        };
+        let krate = Crate {
+            name: "x-extension".to_owned(),
+            reactor: true,
+        };
+        let cargo = |packing| {
+            Cargo::new(
+                Path::new("/Users/kim lee/code/x"),
+                Path::new("/Users/kim lee/code"),
+                PathBuf::from("/cache/packing/folds/build"),
+                Report::Human,
+                Profile::Release,
+                packing,
+            )
+        };
+        let remapped = [
+            "--remap-path-prefix=/Users/kim lee=/home",
+            "--remap-path-prefix=/Users/kim lee/code/x=/extension",
+        ];
+        let folds = cargo(Some(&packing)).folds(&krate);
+        assert_eq!(
+            flags(&folds),
+            [
+                &["-C", "link-arg=-zstack-size=65536"][..],
+                remapped.as_slice()
+            ]
+            .concat()
+        );
+        assert_eq!(flags(&cargo(Some(&packing)).reactor()), remapped);
+
+        let folds = cargo(None).folds(&krate);
+        assert_eq!(rustflags(&folds), Some(FOLDS_STACK));
+        assert!(flags(&folds).is_empty());
+        assert_eq!(cargo(None).reactor().get_envs().count(), 0);
     }
 
     #[test]

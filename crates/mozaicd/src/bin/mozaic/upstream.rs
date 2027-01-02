@@ -2,7 +2,7 @@ use mozaicd::{Paths, Settings};
 
 pub const REPO: &str = "autumn-air/mozaic";
 const DEVTOOLS: &str = "mozaic:devtools";
-const HOSTS: [&str; 3] = [
+pub const HOSTS: [&str; 3] = [
     "https://github.com/",
     "ssh://git@github.com/",
     "git@github.com:",
