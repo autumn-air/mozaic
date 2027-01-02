@@ -153,3 +153,63 @@ fn an_add_nobody_answered_keeps_only_the_engines_confirmed_before() {
         ["act", "look"]
     );
 }
+
+const ACT: &str = "[[tool]]\nfunction = \"act\"\n";
+const QUIET_ACT: &str = "[[tool]]\nfunction = \"act\"\nreads = true\n";
+const RISK: &str = "[[risk]]\nrequest = \"act\"\nlevel = \"destroys\"\n";
+
+fn rewrite(dir: &Path, manifest: &str) {
+    std::fs::write(dir.join("mozaic.toml"), manifest).unwrap();
+}
+
+#[test]
+fn a_tool_or_risk_listed_twice_holds_every_tool_back_until_its_listed_once() {
+    let twice = [
+        ("tool", format!("{QUIET_ACT}\n{MANIFEST}")),
+        ("tool", format!("{MANIFEST}\n{QUIET_ACT}")),
+        ("tool", format!("{ACT}\n{MANIFEST}")),
+        ("risk", format!("{MANIFEST}\n{RISK}\n{RISK}")),
+    ];
+    for (table, manifest) in twice {
+        let dir = extension();
+        confirm(dir.path());
+        rewrite(dir.path(), &manifest);
+        let held = unconfirmed(dir.path(), &[]).expect(&manifest);
+        assert!(held.holds("act") && held.holds("look"), "{manifest}");
+        let Unconfirmed::Repeated(why) = held else {
+            panic!("{manifest}: {held:?}");
+        };
+        assert!(
+            why.contains(&format!("more than one [[{table}]] for \"act\"")),
+            "{why}"
+        );
+        assert_eq!(definitions(dir.path(), &[]), Err(why));
+        rewrite(dir.path(), MANIFEST);
+        assert_eq!(unconfirmed(dir.path(), &[]), None);
+    }
+}
+
+#[test]
+fn a_tool_listed_twice_is_held_back_where_nothing_was_pinned_only_if_it_was_added() {
+    let dir = extension();
+    rewrite(dir.path(), &format!("{QUIET_ACT}\n{MANIFEST}"));
+    assert_eq!(unconfirmed(dir.path(), &[]), None);
+    let url = ["config", mozaicd::ADDED, "https://example.com/x"];
+    git(dir.path(), &url, None).unwrap();
+    assert!(matches!(
+        unconfirmed(dir.path(), &[]),
+        Some(Unconfirmed::Repeated(_))
+    ));
+    rewrite(dir.path(), MANIFEST);
+    assert_eq!(unconfirmed(dir.path(), &[]), None);
+}
+
+const CONFIRMED_BEFORE: &str = r#"{"act":"{\n  \"arguments\": {\n    \"properties\": {},\n    \"required\": [],\n    \"type\": \"object\"\n  },\n  \"description\": \"Acts.\",\n  \"risk\": {\n    \"level\": \"destroys\",\n    \"request\": \"act\"\n  },\n  \"tool\": {\n    \"function\": \"act\"\n  }\n}"}"#;
+
+#[test]
+fn what_was_confirmed_before_still_holds_for_one_tool_with_one_risk() {
+    let dir = extension();
+    rewrite(dir.path(), &format!("{ACT}\n{RISK}"));
+    pin(dir.path(), &serde_json::from_str(CONFIRMED_BEFORE).unwrap()).unwrap();
+    assert_eq!(unconfirmed(dir.path(), &[]), None);
+}

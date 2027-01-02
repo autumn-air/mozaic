@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -10,6 +10,7 @@ use crate::bump::{package_wit, read};
 use crate::engines;
 
 const PINNED: &str = "mozaic.tool-pins";
+const LISTED_ONCE: [(&str, &str); 2] = [("tool", "function"), ("risk", "request")];
 
 pub type Definitions = BTreeMap<String, String>;
 
@@ -32,6 +33,34 @@ fn entry<'a>(
         .find(|entry| entry.get(key).and_then(toml::Value::as_str) == Some(name))
 }
 
+fn manifest_of(folder: &Path) -> Result<toml::Table, String> {
+    let path = folder.join("mozaic.toml");
+    read(&path)?
+        .parse()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn listed_twice(manifest: &toml::Table) -> Option<String> {
+    LISTED_ONCE.iter().find_map(|(table, key)| {
+        let mut seen = HashSet::new();
+        manifest
+            .get(*table)?
+            .as_array()?
+            .iter()
+            .filter_map(|entry| entry.get(key)?.as_str())
+            .find(|name| !seen.insert(*name))
+            .map(|name| {
+                format!(
+                    "mozaic.toml has more than one [[{table}]] for {name:?}; its tools can be confirmed once there is only one"
+                )
+            })
+    })
+}
+
+pub fn repeated(folder: &Path) -> Option<String> {
+    listed_twice(&manifest_of(folder).ok()?)
+}
+
 pub fn definitions(folder: &Path, packages: &[&Path]) -> Result<Definitions, String> {
     let wit = package_wit(folder)?;
     let own = wit.parent().map(Path::to_path_buf);
@@ -41,9 +70,10 @@ pub fn definitions(folder: &Path, packages: &[&Path]) -> Result<Definitions, Str
         Catalog::new(&loaded.resolve, loaded.package).map_err(|error| format!("{error:#}"))?;
     let package = &loaded.resolve.packages[loaded.package].name;
     let package = format!("{}:{}", package.namespace, package.name);
-    let manifest: toml::Table = read(&folder.join("mozaic.toml"))?
-        .parse()
-        .map_err(|error| format!("{}: {error}", folder.join("mozaic.toml").display()))?;
+    let manifest = manifest_of(folder)?;
+    if let Some(why) = listed_twice(&manifest) {
+        return Err(why);
+    }
     let listed = manifest
         .get("tool")
         .and_then(toml::Value::as_array)
@@ -186,13 +216,14 @@ pub fn shown(changes: &[Change]) -> String {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Unconfirmed {
     All,
+    Repeated(String),
     Tools(Vec<String>),
 }
 
 impl Unconfirmed {
     pub fn holds(&self, function: &str) -> bool {
         match self {
-            Self::All => true,
+            Self::All | Self::Repeated(_) => true,
             Self::Tools(tools) => tools.iter().any(|tool| tool == function),
         }
     }
@@ -206,12 +237,26 @@ pub fn mark(folder: &Path, packages: &[&Path], held: &Unconfirmed) -> String {
     json!([pinned(folder), now]).to_string()
 }
 
+fn was_added(folder: &Path) -> bool {
+    !matches!(
+        git(folder, &["config", "--get", mozaicd::ADDED], None),
+        Ok(None)
+    )
+}
+
 pub fn unconfirmed(folder: &Path, packages: &[&Path]) -> Option<Unconfirmed> {
     let pinned = match pinned(folder) {
-        Ok(None) => return None,
+        Ok(None) => {
+            return repeated(folder)
+                .filter(|_| was_added(folder))
+                .map(Unconfirmed::Repeated);
+        }
         Ok(Some(pinned)) => pinned,
         Err(_) => return Some(Unconfirmed::All),
     };
+    if let Some(why) = repeated(folder) {
+        return Some(Unconfirmed::Repeated(why));
+    }
     let Ok(now) = definitions(folder, packages) else {
         return Some(Unconfirmed::All);
     };

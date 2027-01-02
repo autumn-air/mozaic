@@ -873,3 +873,67 @@ async fn a_held_tools_line_returns_when_what_is_held_changes_and_goes_once_nothi
         Vec::<Value>::new()
     );
 }
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_confirmed_tool_listed_again_as_a_read_is_held_back_and_the_line_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = Daemon::start_with(dir, |paths| shadowing_extension(&paths.your_extensions()));
+    let folder = daemon.paths.your_extensions().join("git");
+    let definition = json!({
+        "arguments": {
+            "properties": {"name": {"type": "string"}},
+            "required": ["name"],
+            "type": "object",
+        },
+        "description": "Mine.",
+        "risk": null,
+        "tool": {"function": "switch-branch"},
+    });
+    let confirmed = json!({"switch-branch": format!("{definition:#}")});
+    std::fs::write(folder.join("pins.json"), confirmed.to_string()).unwrap();
+    git_in(&folder, &["init", "-q"]);
+    let pinned = git_in(&folder, &["hash-object", "-w", "pins.json"]);
+    for (key, value) in [
+        ("mozaic.added", "https://example.com/x"),
+        ("mozaic.reads-confirmed", "true"),
+        ("mozaic.tool-pins", &pinned),
+    ] {
+        git_in(&folder, &["config", key, value]);
+    }
+    looked(&daemon).await;
+    assert_eq!(
+        showing(&daemon, "tools-changed/").await,
+        Vec::<Value>::new()
+    );
+
+    let manifest = folder.join("mozaic.toml");
+    let once = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, format!("{once}reads = true\n\n{once}")).unwrap();
+    daemon.restart();
+    let replies = served(
+        &daemon,
+        &["reads"],
+        None,
+        &[method(1, "tools/list", &json!({}))],
+    )
+    .await;
+    let listed = replies[0]["result"]["tools"].as_array().unwrap();
+    assert!(
+        listed
+            .iter()
+            .all(|tool| tool["name"] != "git_switch_branch"),
+        "{listed:?}"
+    );
+    let raised = showing(&daemon, "tools-changed/").await;
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    assert_eq!(
+        raised[0]["title"],
+        "git describes a tool twice, so your agent doesn't see its tools"
+    );
+    let detail = raised[0]["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("more than one [[tool]] for \"switch-branch\""),
+        "{detail}"
+    );
+}

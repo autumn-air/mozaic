@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -7,6 +8,8 @@ use mozaic_ui::Block;
 use mozaic_witgen::lints::{self, Repeated, StalePin};
 use mozaic_witgen::{Catalog, Entry, WitPackage};
 use mozaicd::Paths;
+use serde::Deserialize;
+use toml::Spanned;
 
 use crate::build::{Location, Problem};
 use crate::bump::{committed, package_of, package_wit, read, wit_dirs};
@@ -102,6 +105,7 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     found.extend(repeated(&source, &current)?);
     found.extend(unbumped(folder, &source, &current, &beside)?);
     found.extend(unoffered(folder, &source, &current, paths)?);
+    found.extend(offered_twice(folder)?);
     found.extend(risks(folder, &current)?);
     let installed: Vec<&Path> = beside
         .iter()
@@ -394,6 +398,52 @@ fn unoffered(
                 "`{function}` isn't a [[tool]], named by another table, or in not-tools: offer it to Claude as a [[tool]] in {MANIFEST}, or list it in not-tools when Claude has no use for it"
             );
             source.finding(TOOLS, message, &source.declared(&format!("{package}/{function}")))
+        })
+        .collect())
+}
+
+#[derive(Deserialize)]
+struct Listed {
+    #[serde(default, rename = "tool")]
+    tools: Vec<ListedTool>,
+}
+
+#[derive(Deserialize)]
+struct ListedTool {
+    function: Spanned<String>,
+}
+
+fn location(path: &Path, text: &str, offset: usize) -> Option<Location> {
+    let before = text.get(..offset)?;
+    let line = before.matches('\n').count() + 1;
+    let column = offset - before.rfind('\n').map_or(0, |newline| newline + 1) + 1;
+    Some(Location {
+        file: path.display().to_string(),
+        line: u32::try_from(line).ok()?,
+        column: u32::try_from(column).ok()?,
+    })
+}
+
+fn offered_twice(folder: &Path) -> Result<Vec<Finding>, String> {
+    let path = folder.join(MANIFEST);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    let Listed { tools } =
+        toml::from_str(&text).map_err(|error| format!("reading {}: {error}", path.display()))?;
+    let mut seen = HashSet::new();
+    Ok(tools
+        .iter()
+        .enumerate()
+        .filter(|(_, tool)| !seen.insert(tool.function.get_ref()))
+        .map(|(index, ListedTool { function })| Finding {
+            lint: TOOLS,
+            message: format!(
+                "[[tool]] #{}: `{}` already has a [[tool]]; list it once, since an extension someone added has its tools held back while one is listed twice",
+                index + 1,
+                function.get_ref()
+            ),
+            at: location(&path, &text, function.span().start),
         })
         .collect())
 }
@@ -965,6 +1015,35 @@ mod tests {
             found[0].message.starts_with("`save` isn't a [[tool]]"),
             "{}",
             found[0].message
+        );
+    }
+
+    #[test]
+    fn a_function_listed_as_a_tool_twice_is_found_at_its_second_entry() {
+        let repo = repo();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("jar");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(
+            folder.join("wit/jar.wit"),
+            "/// Keeps snippets.\npackage me:jar@0.1.0;\n\ninterface requests {\n  /// Saves `text` as a snippet.\n  save: func(text: string) -> result<_, string>;\n  /// Keeps snippet `text` for good.\n  keep: func(text: string) -> result<_, string>;\n}\n",
+        )
+        .unwrap();
+        let once = "[[tool]]\nfunction = \"save\"\n\n[[tool]]\nfunction = \"keep\"\n";
+        let paths = Paths::under(&repo.join("target/lint"), &repo);
+        let found = |manifest: &str| {
+            std::fs::write(folder.join(MANIFEST), manifest).unwrap();
+            lint(&folder, &paths).unwrap()
+        };
+        assert_eq!(found(once), []);
+        let twice = found(&format!(
+            "{once}\n[[tool]]\nreads = true\nfunction = \"save\"\n"
+        ));
+        assert_eq!(lines(&twice), [(TOOLS, 9)]);
+        let said = twice[0].to_string();
+        assert!(
+            said.contains("mozaic.toml:9:12: [[tool]] #3: `save`"),
+            "{said}"
         );
     }
 
