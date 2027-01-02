@@ -19,7 +19,7 @@ fn tools(count: u32) -> String {
 
 fn switch(extension: &Extension, noted: &ReadsNoted) -> Action {
     let to = !noted.confirmed;
-    let payload = json!({ "name": folder::name(&extension.folder), "on": to });
+    let payload = json!({ "name": folder::asked_as(extension), "on": to });
     if to {
         Action {
             emphasis: Some(Emphasis::Quiet),
@@ -39,10 +39,9 @@ fn switch(extension: &Extension, noted: &ReadsNoted) -> Action {
 }
 
 pub fn of<'a>(extension: &Extension, noted: &'a [ReadsNoted]) -> Option<&'a ReadsNoted> {
-    let wanted = folder::name(&extension.folder);
     noted
         .iter()
-        .find(|each| each.tools > 0 && folder::name(&each.folder) == wanted)
+        .find(|each| each.tools > 0 && folder::same(&each.folder, &extension.folder))
 }
 
 pub fn banner(extension: &Extension, noted: &[ReadsNoted]) -> Option<Banner> {
@@ -110,6 +109,34 @@ mod tests {
         }];
         assert!(banner(&added(), &elsewhere).is_none());
         assert!(banner(&added(), &noted(3, false)).is_some());
+    }
+
+    #[test]
+    fn a_downloads_line_is_its_own_and_its_switch_sends_its_full_name() {
+        let download = Extension {
+            pkg: "kim:git".into(),
+            folder: "/data/installed/kim-git".into(),
+            ..added()
+        };
+        let noted = |folder: &str| ReadsNoted {
+            folder: folder.into(),
+            tools: 2,
+            confirmed: false,
+        };
+        let of_yours = [noted("/me/extensions/kim-git")];
+        assert!(banner(&download, &of_yours).is_none());
+        let both = [
+            noted("/me/extensions/kim-git"),
+            noted("/data/installed/kim-git"),
+        ];
+        let on = banner(&download, &both).unwrap().actions.remove(0);
+        assert_eq!(on.payload, r#"{"name":"kim:git","on":true}"#);
+        let yours = Extension {
+            pkg: "me:kim-git".into(),
+            folder: "/me/extensions/kim-git".into(),
+            ..added()
+        };
+        assert!(banner(&yours, &both[1..]).is_none());
     }
 
     #[test]

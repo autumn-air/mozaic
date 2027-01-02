@@ -29,7 +29,9 @@ use crate::mozaic_devtools::{
 };
 use crate::names::{WINDOW, subject};
 use crate::progress;
+use crate::reads;
 use crate::replies;
+use crate::tooling::{self, Doing};
 use crate::watched;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -46,6 +48,8 @@ const STARTING_TRIES: u32 = 40;
 const STARTING_MS: u32 = 250;
 const FIXING: &str = "This extension, {name}, {what}:\n\n{said}\n\nFix it: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds it each time a file changes. Ask me when you can't tell what's wrong.";
 const FIXING_LOAD: &str = "This extension, {name}, didn't load. Mozaic said:\n\n{said}\n\nFix it: change what's needed so it loads, run `mozaic test`, and commit with a message that says what changed. Mozaic reloads it each time a file changes, and clears its notice once it loads. Ask me when you can't tell what's wrong.";
+const OUT_OF_RANGE: &str = " didn't load: it works with ";
+const FIXING_RANGE: &str = "Read what changed in the package it names, change this extension to fit, and only then widen the range in [uses].";
 const FIXING_STOPPED: &str = "This extension, {name}, stopped running. Mozaic said:\n\n{said}\n\nFix it: find why it stopped and change what's needed so it keeps running, run `mozaic test`, and commit with a message that says what changed. Mozaic reloads it each time a file changes, and clears its notice once it runs again. Ask me when you can't tell what's wrong.";
 const OFFERING: &str = "I'd like to offer my change to Mozaic's {name} extension back to Mozaic, as a pull request. First review it as a careful stranger would, and don't soften what you find: commit everything first (`git status` should be clean), then read `mozaic ext diff {name}` and the files around it. Check:\n- Correctness: logic errors, unhandled cases, bad edge conditions, and tests that don't test what they claim.\n- Where it lives: the change belongs in this extension's folder; tell me when it needs the daemon, the host, or `wit/reactor.wit`, which need an issue first.\n- No code comments: flag every comment the change adds.\n- Neighboring conventions: naming, layout, error handling, test style, and imports match the files beside the change, with shared code pulled out rather than copied.\n- Shared types: a changed record shape in `wit/` has `mozaic ext bump` and upcasters.\n- Checks: run `mozaic test` yourself now, after the last change, and report whether it passed.\n- Visible design choices: layout, wording, sizes, and interactions nothing settles must be listed with 2 to 4 options and a recommendation, not picked silently.\n- Nothing stray: no secrets, personal paths or names, or build output, and no decision entries or release notes.\nFix what you can in a small commit with a message that says what changed, and run `mozaic test` again; leave design questions in Left. Then write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it offers:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\nThen run `mozaic ext offer {name} --review {review}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
 const REVIEW_FILE: &str = ".git/mozaic-review.md";
@@ -54,10 +58,16 @@ const OFFER_EVERY_MS: u32 = 5000;
 const OFFER_TRIES: u32 = 720;
 const ANSWERING: &str = "The pull request for my change to Mozaic's {name} extension has comments asking for changes. Answer them in this copy:\n- Read them with `mozaic ext offered {name} --comments`: the reviews, the comments on the pull request, and the inline ones with their file and line.\n- Change the copy so each comment is answered, and commit with a message that says what changed. Where a comment is a question, or you disagree, leave the code alone and tell me why in the review.\n- Run `mozaic test` after the last change and report whether it passed.\n- Review the change as a careful stranger would, as when it was first offered, and write the review to `{review}` in this shape, with no Reviewed line, since Mozaic adds the commit it pushes:\n### Found\n- <finding, with file:line> (fixed in <short sha> | left)\n### Checked\n- `<command>`: passed | failed | not run (<why>)\n### Fixed\n- <what the review's own commits changed, or nothing>\n### Left\n- <open item for me, or nothing>\n- Then run `mozaic ext offer {name} --update --review {review}`, which adds your commit to the same pull request, and tell me its address, or what stopped it.\nFor each comment, draft a reply with the `draft-reply` tool: pass `{name}`, the comment's id as `--comments` shows it, and the words you'd say, in the first person, short and plain, saying what you changed or why you didn't. Drafting only keeps the words for me; I read each one and post it myself. Never post a reply yourself, with `mozaic ext reply`, `gh`, or anything else, and don't reply on GitHub or anywhere else. Ask me when you can't tell what a comment means.";
 const MERGING: &str = "Mozaic now ships a newer {name} than the one this copy last took in; it's on the `shipped` branch. Merge it into this copy: run `git merge shipped`, resolve any conflicts so my changes still do what they did (ask me when you can't tell), run `mozaic test`, and commit the merge.";
+const DIDNT_LOAD: (&str, &str) = ("your extension in ", " didn't load: ");
+const FIXING_FORK: &str = "Mozaic said that about {download}, which I downloaded. This folder is my own copy of it, built here just now: check whether it still happens before you change anything, and change only this copy.";
+const ADDED_OR_FORKED: &str = "git -C \"$0\" config --get-regexp '^mozaic\\.(added|forked)$'";
+const SOCKET: &str = "MOZAIC_SOCKET";
+const REVIEWING: &str = "exec 3>&1; warned=$(\"$0\" \"$@\" 2>&1 >&3 3>&-); code=$?; [ $code -le 1 ] || printf '%s\\n' \"$warned\"; exit $code";
 
 #[derive(Clone)]
 pub struct Tools {
     mozaic: String,
+    socket: String,
     config: String,
     cache: String,
     sdk: String,
@@ -68,6 +78,7 @@ impl Tools {
         let bin = std::env::var("MOZAIC_BIN").ok()?;
         Some(Tools {
             mozaic: format!("{bin}/mozaic"),
+            socket: std::env::var(SOCKET).ok()?,
             config: std::env::var("MOZAIC_CONFIG_DIR").ok()?,
             cache: std::env::var("MOZAIC_CACHE_DIR").ok()?,
             sdk: std::env::var("MOZAIC_SDK").ok()?,
@@ -77,6 +88,7 @@ impl Tools {
     pub fn command(&self, program: &str, args: &[&str]) -> Command {
         let mut command = Command::new(program, args, "/");
         command.env = vec![
+            (SOCKET.to_owned(), self.socket.clone()),
             ("MOZAIC_CONFIG_DIR".to_owned(), self.config.clone()),
             ("MOZAIC_CACHE_DIR".to_owned(), self.cache.clone()),
             ("MOZAIC_SDK".to_owned(), self.sdk.clone()),
@@ -84,8 +96,9 @@ impl Tools {
         command
     }
 
-    pub fn command_in(&self, program: &str, args: &[&str], cwd: &str) -> Command {
+    pub fn agent_in(&self, program: &str, args: &[&str], cwd: &str) -> Command {
         let mut command = self.command(program, args);
+        command.env.retain(|(name, _)| name != SOCKET);
         command.cwd = cwd.to_owned();
         command
     }
@@ -93,6 +106,13 @@ impl Tools {
     pub fn cli(&self, args: &[&str]) -> Command {
         let script = ["-c", "\"$0\" \"$@\" 2>&1", &self.mozaic];
         self.command("/bin/sh", &[&script[..], args].concat())
+    }
+
+    pub fn reviewing(&self, args: &[&str]) -> Command {
+        self.command(
+            "/bin/sh",
+            &[&["-c", REVIEWING, &self.mozaic], args].concat(),
+        )
     }
 
     pub fn warm(&self, on: bool) -> Option<Command> {
@@ -113,6 +133,10 @@ impl Tools {
 
     pub fn folder(&self, name: &str) -> String {
         format!("{}/extensions/{name}", self.config)
+    }
+
+    pub fn mozaic(&self) -> &str {
+        &self.mozaic
     }
 
     pub fn sdk(&self) -> &str {
@@ -138,8 +162,22 @@ pub fn checked(name: &str) -> Result<(), String> {
     }
 }
 
+pub fn names_a_download(name: &str) -> bool {
+    name.split_once(':')
+        .is_some_and(|(namespace, short)| named(namespace) && named(short))
+}
+
+pub fn checked_either(name: &str) -> Result<(), String> {
+    if names_a_download(name) {
+        Ok(())
+    } else {
+        checked(name)
+    }
+}
+
 pub fn named(name: &str) -> bool {
     !name.is_empty()
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
@@ -150,6 +188,7 @@ pub struct Watching {
     registry: Rc<RefCell<watched::Registry<Process>>>,
     now: Rc<Cell<u64>>,
     store_checks: Rc<RefCell<HashMap<String, u64>>>,
+    reads: Rc<RefCell<reads::Noted>>,
 }
 
 impl Watching {
@@ -377,8 +416,10 @@ async fn real_folder(tools: &Tools, folder: &str) -> Option<String> {
 }
 
 pub async fn was_added(tools: &Tools, folder: &str) -> bool {
-    let script = "git -C \"$0\" config --get mozaic.added";
-    Process::run(&tools.command("/bin/sh", &["-c", script, folder]))
+    if watched::downloaded(folder) {
+        return true;
+    }
+    Process::run(&tools.command("/bin/sh", &["-c", ADDED_OR_FORKED, folder]))
         .await
         .succeeded()
 }
@@ -406,6 +447,7 @@ async fn follow_folders_once(tools: &Tools, watching: &Watching) -> Result<(), S
     for folder in watched::to_rebuild(&installed) {
         watching.keep(tools, &folder).await;
     }
+    reads::follow(&watching.reads, &watched::downloads(&installed)).await;
     let listed: Vec<String> = mozaic_reactor::query(STREAM, &Yours {})?
         .into_iter()
         .map(|yours| yours.folder)
@@ -533,7 +575,27 @@ async fn report(tools: Tools, watching: Watching, process: Process, folder: Stri
 #[derive(Clone)]
 pub enum Making {
     Copy,
+    Fork,
     New { template: Option<String> },
+}
+
+impl Making {
+    fn doing(&self) -> Doing {
+        match self {
+            Making::Copy | Making::Fork => Doing::Changing,
+            Making::New { .. } => Doing::Making,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct Forked {
+    name: String,
+    folder: String,
+}
+
+fn forked(last: &str) -> Result<Forked, String> {
+    serde_json::from_str(last).map_err(|_| last.to_owned())
 }
 
 pub fn answer<R>(id: &str, result: Result<String, String>)
@@ -563,17 +625,25 @@ pub async fn made(
 ) -> Result<String, String> {
     let command = match &making {
         Making::Copy => tools.ext("customize", name),
+        Making::Fork => tools.cli(&["ext", "fork", name, "--yes", "--json"]),
         Making::New {
             template: Some(template),
         } => tools.cli(&["ext", "new", name, "--template", template]),
         Making::New { template: None } => tools.ext("new", name),
     };
     let output = Process::run(&command).await;
-    if !output.succeeded() {
-        return Err(output.tail(1));
+    if output.code == Some(tooling::LACKING) {
+        return Err(tooling::stopped(tools, making.doing(), name, output.tail(1)).await);
     }
-    let folder = tools.folder(name);
-    let (named, recorded) = (name.to_owned(), folder.clone());
+    let Forked { name, folder } = match making {
+        Making::Fork => forked(&output.tail(1))?,
+        _ if output.succeeded() => Forked {
+            name: name.to_owned(),
+            folder: tools.folder(name),
+        },
+        _ => return Err(output.tail(1)),
+    };
+    let (named, recorded) = (name.clone(), folder.clone());
     match making {
         Making::Copy => {
             let customized = Customized {
@@ -582,7 +652,7 @@ pub async fn made(
             };
             mozaic_reactor::emit(STREAM, &customized, Some(id))?;
         }
-        Making::New { .. } => {
+        Making::Fork | Making::New { .. } => {
             let made = ExtensionMade {
                 name: named,
                 folder: recorded,
@@ -595,10 +665,10 @@ pub async fn made(
     if let Err(reason) = shown(&folder).await {
         eprintln!("couldn't show {name} in Extensions: {reason}");
     }
-    let template = workspace(name, &folder, matches!(making, Making::Copy));
+    let template = workspace(&name, &folder, matches!(making, Making::Copy));
     match mozaic_reactor::request(WORKSPACES, &OpenTemplate { template }).await? {
         OpenTemplateReply::Ok { .. } => {
-            change_beside_agent(name, &folder);
+            change_beside_agent(&name, &folder);
             Ok(folder)
         }
         OpenTemplateReply::Err { value } => Err(value),
@@ -625,7 +695,10 @@ pub fn package_of(folder: &str) -> Result<String, String> {
 }
 
 async fn shown(folder: &str) -> Result<(), String> {
-    let pkg = Some(package_of(folder)?);
+    show(Some(package_of(folder)?)).await
+}
+
+pub async fn show(pkg: Option<String>) -> Result<(), String> {
     match mozaic_reactor::request(CATALOG, &Show { pkg }).await? {
         ShowReply::Ok { .. } => Ok(()),
         ShowReply::Err { value } => Err(value),
@@ -1117,39 +1190,107 @@ pub async fn fix(tools: Tools, name: String, id: String) {
     answer::<Fix>(&id, fixed(&tools, &name).await);
 }
 
-pub async fn fix_load(tools: Tools, name: String, said: String, id: String) {
-    answer::<FixLoad>(&id, fixed_load(&tools, &name, &said).await);
+struct Fixing<'a> {
+    name: &'a str,
+    said: &'a str,
+    prompt: &'a str,
+    what: &'a str,
 }
 
-async fn fixed_load(tools: &Tools, name: &str, said: &str) -> Result<String, String> {
-    asked_to_fix(tools, name, said, FIXING_LOAD, "why {name} didn't load").await
+fn downloaded_folder(said: &str) -> Option<&str> {
+    let (folder, _) = said.strip_prefix(DIDNT_LOAD.0)?.split_once(DIDNT_LOAD.1)?;
+    watched::downloaded(folder).then_some(folder)
 }
 
-pub async fn fix_stopped(tools: Tools, name: String, said: String, id: String) {
-    answer::<FixStopped>(
-        &id,
-        asked_to_fix(&tools, &name, &said, FIXING_STOPPED, "why {name} stopped").await,
-    );
+fn unloaded_name(name: &str, said: &str) -> Result<String, String> {
+    let Some(folder) = downloaded_folder(said) else {
+        return Ok(name.to_owned());
+    };
+    let package = package_of(folder)?;
+    if names_a_download(&package) {
+        Ok(package)
+    } else {
+        Err(format!("{folder} doesn't say which package it holds"))
+    }
+}
+
+pub async fn fix_load(tools: Tools, asked: FixLoad, id: String, watching: Watching) {
+    answer::<FixLoad>(&id, fixed_load(&tools, &asked, &id, &watching).await);
+}
+
+fn fixing_load(said: &str) -> String {
+    if said.contains(OUT_OF_RANGE) {
+        format!("{FIXING_LOAD} {FIXING_RANGE}")
+    } else {
+        FIXING_LOAD.to_owned()
+    }
+}
+
+async fn fixed_load(
+    tools: &Tools,
+    asked: &FixLoad,
+    id: &str,
+    watching: &Watching,
+) -> Result<String, String> {
+    let fixing = Fixing {
+        name: &unloaded_name(&asked.name, &asked.said)?,
+        said: &asked.said,
+        prompt: &fixing_load(&asked.said),
+        what: "why {name} didn't load",
+    };
+    asked_to_fix(tools, &fixing, id, watching).await
+}
+
+pub async fn fix_stopped(tools: Tools, asked: FixStopped, id: String, watching: Watching) {
+    let fixing = Fixing {
+        name: &asked.name,
+        said: &asked.said,
+        prompt: FIXING_STOPPED,
+        what: "why {name} stopped",
+    };
+    answer::<FixStopped>(&id, asked_to_fix(&tools, &fixing, &id, &watching).await);
 }
 
 async fn asked_to_fix(
     tools: &Tools,
-    name: &str,
-    said: &str,
-    prompt: &str,
-    what: &str,
+    fixing: &Fixing<'_>,
+    id: &str,
+    watching: &Watching,
 ) -> Result<String, String> {
+    let Fixing { name, what, .. } = fixing;
+    if names_a_download(name) {
+        let folder = made(tools, name, id, watching, Making::Fork).await?;
+        let copy = name_of(&folder);
+        let terminal = waited_terminal(&copy, &folder).await?;
+        prompted(&terminal, &folder, fixing_text(fixing, &copy)).await?;
+        return Ok(format!(
+            "Asked your agent to fix {}, in the terminal in your own copy's folder",
+            what.replace("{name}", name)
+        ));
+    }
     let folder = tools.folder(name);
     if !Path::new(&folder).is_dir() {
         return Err(format!("{name} isn't one of your extensions"));
     }
     let terminal = started_terminal(name, &folder).await?;
-    let text = prompt.replace("{name}", name).replace("{said}", said);
-    prompted(&terminal, &folder, text).await?;
+    prompted(&terminal, &folder, fixing_text(fixing, name)).await?;
     Ok(format!(
         "Asked your agent to fix {}, in the terminal in its folder",
         what.replace("{name}", name)
     ))
+}
+
+fn fixing_text(fixing: &Fixing, copy: &str) -> String {
+    let text = fixing
+        .prompt
+        .replace("{name}", copy)
+        .replace("{said}", fixing.said);
+    if names_a_download(fixing.name) {
+        let about = FIXING_FORK.replace("{download}", fixing.name);
+        format!("{text} {about}")
+    } else {
+        text
+    }
 }
 
 fn failure(yours: &YourExtension) -> Option<(&'static str, String)> {
@@ -1243,15 +1384,100 @@ mod tests {
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;
+    use crate::outside_hooks;
 
-    #[test]
-    fn warming_builds_only_when_the_setting_is_on() {
-        let tools = Tools {
+    fn tools() -> Tools {
+        Tools {
             mozaic: "/bin/mozaic".to_owned(),
+            socket: "/data/mozaicd.sock".to_owned(),
             config: "/config".to_owned(),
             cache: "/cache".to_owned(),
             sdk: "/sdk".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_review_leaves_out_what_the_build_warned_of_unless_the_command_failed() {
+        let said = |code: i32| {
+            let tools = Tools {
+                mozaic: "/bin/sh".to_owned(),
+                ..tools()
+            };
+            let script = format!("echo 'It can'; echo 'unused import' >&2; exit {code}");
+            let command = tools.reviewing(&["-c", &script]);
+            let output = std::process::Command::new(&command.program)
+                .args(&command.args)
+                .output()
+                .unwrap();
+            (
+                output.status.code(),
+                String::from_utf8(output.stdout).unwrap(),
+            )
         };
+        for code in [0, 1] {
+            assert_eq!(said(code), (Some(code), "It can\n".to_owned()));
+        }
+        for code in [2, 4] {
+            let all = "It can\nunused import\n".to_owned();
+            assert_eq!(said(code), (Some(code), all));
+        }
+    }
+
+    #[test]
+    fn what_a_review_leaves_running_does_not_hold_its_output_open() {
+        let tools = Tools {
+            mozaic: "/bin/sh".to_owned(),
+            ..tools()
+        };
+        let command = tools.reviewing(&["-c", "echo done; echo held 2>/dev/null >&3"]);
+        let output = std::process::Command::new(&command.program)
+            .args(&command.args)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "done\n");
+    }
+
+    #[test]
+    fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
+        let env = tools().command("git", &["status"]).env;
+        for (name, value) in [
+            ("MOZAIC_SOCKET", "/data/mozaicd.sock"),
+            ("MOZAIC_CONFIG_DIR", "/config"),
+            ("MOZAIC_CACHE_DIR", "/cache"),
+            ("MOZAIC_SDK", "/sdk"),
+        ] {
+            assert!(
+                env.contains(&(name.to_owned(), value.to_owned())),
+                "{name} is missing from {env:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_agent_it_runs_is_not_given_the_socket() {
+        let command = tools().agent_in("/bin/sh", &["-c", "claude"], "/merging");
+        assert_eq!(command.cwd, "/merging");
+        let names: Vec<&str> = command.env.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+        );
+    }
+
+    #[test]
+    fn a_fork_that_lacked_the_tools_offers_them_as_a_copy_does() {
+        for (making, page) in [
+            (Making::Copy, Some(":tools:kim:jar")),
+            (Making::Fork, Some(":tools:kim:jar")),
+            (Making::New { template: None }, None),
+        ] {
+            assert_eq!(making.doing().page("kim:jar").as_deref(), page);
+        }
+    }
+
+    #[test]
+    fn warming_builds_only_when_the_setting_is_on() {
+        let tools = tools();
         assert!(tools.warm(true).is_some());
         assert!(tools.warm(false).is_none());
     }
@@ -1277,6 +1503,26 @@ mod tests {
         assert!(asked.contains("your extension in /yours/queue didn't load: no wit"));
         assert!(asked.contains("run `mozaic test`"));
         assert!(!asked.contains("{"));
+    }
+
+    #[test]
+    fn the_agent_is_told_to_read_what_changed_only_when_a_range_turned_the_extension_off() {
+        let added = "Read what changed in the package it names, change this extension to fit, and only then widen the range in [uses].";
+        let off = "your extension in /yours/queue didn't load: it works with mozaic:agent <0.15, and 0.15.0 is running";
+        for said in [
+            off.to_owned(),
+            format!("{off}; the one that came with Mozaic runs instead"),
+            format!("{off}; the download under it runs instead"),
+            format!("{off}; it keeps running as it was until Mozaic restarts"),
+        ] {
+            assert_eq!(fixing_load(&said), format!("{FIXING_LOAD} {added}"));
+        }
+        for said in [
+            "your extension in /yours/queue didn't load: no wit",
+            "your extension in /yours/queue didn't load: mozaic.toml's [uses]: \"mozaic:agent\" = \"0.13+\" isn't a range of versions, such as \">=0.13, <0.15\"",
+        ] {
+            assert_eq!(fixing_load(said), FIXING_LOAD);
+        }
     }
 
     #[test]
@@ -1370,6 +1616,117 @@ mod tests {
         assert!(!named(""));
         assert!(!named("../git"));
         assert!(!named("git; rm"));
+    }
+
+    #[test]
+    fn a_name_with_a_colon_is_a_download_and_only_some_requests_take_one() {
+        assert!(names_a_download("kim:git-stats"));
+        for name in [
+            "git",
+            "kim:",
+            ":git",
+            "kim:git:x",
+            "kim:../git",
+            "kim:git; rm",
+        ] {
+            assert!(!names_a_download(name), "{name}");
+        }
+        assert!(checked("kim:git").is_err());
+        assert!(checked_either("kim:git").is_ok());
+        assert!(checked_either("git").is_ok());
+        assert!(checked_either("kim:../git").is_err());
+        let asking = include_str!("reactor.rs");
+        let takes_one: Vec<&str> = asking
+            .split("\n    fn ")
+            .filter(|function| function.contains("tools_for_either(&payload"))
+            .filter_map(|function| function.split('(').next())
+            .collect();
+        assert_eq!(takes_one, ["customize", "allow_reads", "fix_stopped"]);
+    }
+
+    #[test]
+    fn a_forks_name_and_folder_are_the_last_line_it_printed_or_else_that_line_says_why_not() {
+        let told = r#"{"name":"kim-git-fork","folder":"/config/extensions/kim-git-fork"}"#;
+        assert_eq!(
+            forked(told),
+            Ok(Forked {
+                name: "kim-git-fork".to_owned(),
+                folder: "/config/extensions/kim-git-fork".to_owned(),
+            })
+        );
+        let why = "kim-git is yours already, in /config/extensions/kim-git";
+        assert_eq!(forked(why), Err(why.to_owned()));
+    }
+
+    #[test]
+    fn what_to_fix_is_the_download_the_daemon_named_or_else_your_folder_with_that_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("installed/kim-git");
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        let wit = folder.join("wit/git.wit");
+        std::fs::write(&wit, "package kim:git@0.3.0;\n").unwrap();
+        let said = |folder: &str| format!("your extension in {folder} didn't load: bad key");
+        let download = said(folder.to_str().unwrap());
+        assert_eq!(
+            unloaded_name("kim-git", &download).as_deref(),
+            Ok("kim:git")
+        );
+        assert_eq!(
+            unloaded_name("kim-git", &said("/config/extensions/kim-git")).as_deref(),
+            Ok("kim-git")
+        );
+        assert_eq!(unloaded_name("kim-git", "no wit").as_deref(), Ok("kim-git"));
+        std::fs::write(&wit, "package kim:../git;\n").unwrap();
+        assert!(unloaded_name("kim-git", &download).is_err());
+        std::fs::remove_file(&wit).unwrap();
+        assert!(unloaded_name("kim-git", &download).is_err());
+    }
+
+    #[test]
+    fn the_agent_is_told_a_fork_is_your_own_copy_of_the_download_it_fixes() {
+        let fixing = |name| Fixing {
+            name,
+            said: "kim:git stopped: out of fuel",
+            prompt: FIXING_STOPPED,
+            what: "why {name} stopped",
+        };
+        let yours = fixing_text(&fixing("git"), "git");
+        assert!(!yours.contains("download"));
+        let fork = fixing_text(&fixing("kim:git"), "kim-git-fork");
+        assert!(fork.starts_with("This extension, kim-git-fork, stopped running."));
+        assert!(fork.ends_with("Mozaic said that about kim:git, which I downloaded. This folder is my own copy of it, built here just now: check whether it still happens before you change anything, and change only this copy."));
+        assert!(!fork.contains('{'));
+    }
+
+    #[test]
+    fn an_extension_added_from_its_source_or_forked_is_someone_elses() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let git = |args: &[&str]| {
+            let ran = outside_hooks::command("git")
+                .args(["-C", folder])
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(ran.success(), "{args:?}");
+        };
+        let someone_elses = || {
+            outside_hooks::command("/bin/sh")
+                .args(["-c", ADDED_OR_FORKED, folder])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        };
+        git(&["init", "--quiet"]);
+        git(&["config", "mozaic.offered", "https://example.com/added"]);
+        assert!(!someone_elses());
+        for key in ["mozaic.added", "mozaic.forked"] {
+            git(&["config", key, "https://example.com/x"]);
+            assert!(someone_elses(), "{key}");
+            git(&["config", "--unset", key]);
+        }
+        assert!(!someone_elses());
     }
 
     type Listed<'a> = (&'a str, &'a str, Option<&'a str>);

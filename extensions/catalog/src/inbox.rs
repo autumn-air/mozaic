@@ -2,11 +2,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mozaic_agent::{AgentListed, Agents};
-use mozaic_attention::{Action, Clear, Raise, Severity};
+use mozaic_attention::{Action, Clear, Raise, Severity, Signal, Signals};
 use mozaic_wit_json::WitResult;
 use serde_json::json;
 
-use crate::mozaic_catalog::Stop;
+use crate::mozaic_catalog::{ExtensionUpdate, Stop};
+use crate::newer;
 use crate::problems::{self, Unloaded};
 
 const ATTENTION: &str = mozaic_attention::PACKAGE;
@@ -29,10 +30,13 @@ pub struct Issue {
     pub actions: Vec<Action>,
 }
 
+pub type FixedIn = Option<String>;
+
 #[derive(Default)]
 struct Held {
     unloaded: Vec<Unloaded>,
-    stopped: Vec<(Stop, bool)>,
+    stopped: Vec<(Stop, FixedIn)>,
+    updates: Vec<ExtensionUpdate>,
     raised: BTreeMap<String, String>,
     waiting: BTreeSet<String>,
     wanted: Vec<Issue>,
@@ -45,6 +49,38 @@ thread_local! {
 pub struct Plan {
     pub gone: Vec<String>,
     pub wait: Vec<Issue>,
+}
+
+fn shows(signal: &Signal, issue: &Issue) -> bool {
+    signal.key == issue.key && signal.title == issue.title && signal.actions == issue.actions
+}
+
+pub fn raised_before(signals: &[Signal], now: &[Issue]) -> BTreeMap<String, String> {
+    signals
+        .iter()
+        .filter(|signal| signal.source == CATALOG)
+        .map(|signal| {
+            let said = now
+                .iter()
+                .find(|issue| shows(signal, issue))
+                .map(|issue| issue.said.clone())
+                .unwrap_or_default();
+            (signal.key.clone(), said)
+        })
+        .collect()
+}
+
+pub fn still_installed(
+    stops: Vec<Stop>,
+    fixed_in: impl Fn(&str) -> Option<FixedIn>,
+) -> Vec<(Stop, FixedIn)> {
+    stops
+        .into_iter()
+        .filter_map(|stop| {
+            let fixed_in = fixed_in(&stop.pkg)?;
+            Some((stop, fixed_in))
+        })
+        .collect()
 }
 
 fn waiting_key(issue: &Issue) -> String {
@@ -64,6 +100,21 @@ pub fn plan(raised: &BTreeMap<String, String>, waiting: &BTreeSet<String>, now: 
         .cloned()
         .collect();
     Plan { gone, wait }
+}
+
+fn leave_dismissed(raised: &mut BTreeMap<String, String>, signals: &[Signal], now: &[Issue]) {
+    let showing = |key: &str| {
+        signals
+            .iter()
+            .any(|signal| signal.source == CATALOG && signal.key == key)
+    };
+    for issue in now.iter().filter(|issue| !showing(&issue.key)) {
+        if let Some(said) = raised.get_mut(&issue.key)
+            && said.starts_with(&format!("{}\n", issue.said))
+        {
+            said.clone_from(&issue.said);
+        }
+    }
 }
 
 pub fn busy(agents: &[AgentListed]) -> bool {
@@ -90,37 +141,54 @@ fn action(label: &str, strm: &str, request: &str, payload: String) -> Action {
     }
 }
 
-pub fn unloaded_issue(problem: &Unloaded) -> Issue {
+pub fn unloaded_issue(problem: &Unloaded, update: Option<&ExtensionUpdate>) -> Issue {
+    let ready = newer::ready(update);
+    let take_in = ready.map(|update| {
+        action(
+            newer::UPDATE_LABEL,
+            DEVTOOLS,
+            newer::PREVIEW,
+            json!({ "name": update.name }).to_string(),
+        )
+    });
+    let fix = (!problem.downloaded()).then(|| {
+        action(
+            "Fix it with your agent",
+            DEVTOOLS,
+            FIX_LOAD,
+            json!({ "name": problem.name, "said": problem.said }).to_string(),
+        )
+    });
+    let open = action(
+        "Open its page",
+        CATALOG,
+        SHOW,
+        json!({ "pkg": problem.pkg }).to_string(),
+    );
+    let latest = ready.map(newer::newest);
     Issue {
-        key: format!("didnt-load:{}", problem.name),
-        said: problem.said.clone(),
-        title: problem.title(),
-        actions: vec![
-            action(
-                "Fix it with your agent",
-                DEVTOOLS,
-                FIX_LOAD,
-                json!({ "name": problem.name, "said": problem.said }).to_string(),
-            ),
-            action(
-                "Open its page",
-                CATALOG,
-                SHOW,
-                json!({ "pkg": problem.pkg }).to_string(),
-            ),
-        ],
+        key: format!("didnt-load:{}", problem.key()),
+        said: latest.map_or_else(
+            || problem.said.clone(),
+            |latest| format!("{}\n{latest}", problem.said),
+        ),
+        title: latest.map_or_else(
+            || problem.title(),
+            |latest| format!("{}: {latest} is out", problem.title()),
+        ),
+        actions: take_in.into_iter().chain(fix).chain([open]).collect(),
     }
 }
 
-pub fn stopped_issue(stop: &Stop, yours: bool) -> Issue {
+pub fn stopped_issue(stop: &Stop, fixed_in: Option<&str>) -> Issue {
     let name = problems::stop_name(&stop.pkg);
     let said = problems::stop_said(&stop.pkg, &stop.reason);
-    let fix = yours.then(|| {
+    let fix = fixed_in.map(|folder| {
         action(
             "Fix it with your agent",
             DEVTOOLS,
             FIX_STOPPED,
-            json!({ "name": name, "said": said }).to_string(),
+            json!({ "name": folder, "said": said }).to_string(),
         )
     });
     Issue {
@@ -158,11 +226,11 @@ fn held<T>(use_held: impl FnOnce(&mut Held) -> T) -> T {
 fn wanted(held: &Held) -> Vec<Issue> {
     held.unloaded
         .iter()
-        .map(unloaded_issue)
+        .map(|problem| unloaded_issue(problem, newer::of_unloaded(problem, &held.updates)))
         .chain(
             held.stopped
                 .iter()
-                .map(|(stop, yours)| stopped_issue(stop, *yours)),
+                .map(|(stop, fixed_in)| stopped_issue(stop, fixed_in.as_deref())),
         )
         .collect()
 }
@@ -235,14 +303,45 @@ fn reconsider(change: impl FnOnce(&mut Held)) {
     }
 }
 
+fn signals() -> Option<Vec<Signal>> {
+    mozaic_reactor::query(ATTENTION, &Signals {})
+        .inspect_err(|reason| eprintln!("catalog: couldn't read what it raised before: {reason}"))
+        .ok()
+}
+
+pub fn take_up(
+    unloaded: Vec<Unloaded>,
+    stopped: Vec<(Stop, FixedIn)>,
+    updates: Vec<ExtensionUpdate>,
+) {
+    let signals = signals().unwrap_or_default();
+    reconsider(|held| {
+        held.unloaded = unloaded;
+        held.stopped = stopped;
+        held.updates = updates;
+        held.raised = raised_before(&signals, &wanted(held));
+    });
+}
+
 pub fn follow(now: Vec<Unloaded>) {
     reconsider(|held| held.unloaded = now);
 }
 
-pub fn stopped(stop: Stop, yours: bool) {
+pub fn updated(updates: Vec<ExtensionUpdate>) {
+    let signals = signals();
+    reconsider(|held| {
+        held.updates = updates;
+        let now = wanted(held);
+        if let Some(signals) = signals {
+            leave_dismissed(&mut held.raised, &signals, &now);
+        }
+    });
+}
+
+pub fn stopped(stop: Stop, fixed_in: FixedIn) {
     reconsider(|held| {
         held.stopped.retain(|(each, _)| each.pkg != stop.pkg);
-        held.stopped.push((stop, yours));
+        held.stopped.push((stop, fixed_in));
     });
 }
 
@@ -252,16 +351,26 @@ pub fn running(pkg: &str) {
 
 #[cfg(test)]
 mod tests {
+    use mozaic_wit_json::U64;
+
     use super::*;
+    use crate::mozaic_catalog::UpdateState;
+    use crate::updates::tests::update;
+
+    const OFF: &str = "it works with t:agent <0.15, and 0.15.0 is running";
 
     fn unloaded(name: &str, why: &str) -> Unloaded {
-        Unloaded {
-            name: name.to_owned(),
-            folder: format!("/me/extensions/{name}"),
-            pkg: format!(":broken:{name}"),
-            reason: why.to_owned(),
-            said: format!("your extension in /me/extensions/{name} didn't load: {why}"),
-        }
+        problems::read(&[format!(
+            "your extension in /me/extensions/{name} didn't load: {why}"
+        )])
+        .remove(0)
+    }
+
+    fn turning_off(name: &str) -> Unloaded {
+        unloaded(
+            name,
+            &format!("{OFF}; it keeps running as it was until Mozaic restarts"),
+        )
     }
 
     fn git_stop() -> Stop {
@@ -311,7 +420,7 @@ mod tests {
 
     #[test]
     fn the_item_for_a_load_problem_offers_your_agent_and_its_page_and_is_bad_news() {
-        let raised = signal(&unloaded_issue(&unloaded("queue", "no wit")));
+        let raised = signal(&unloaded_issue(&unloaded("queue", "no wit"), None));
         assert_eq!(raised.key, "didnt-load:queue");
         assert_eq!(raised.severity, Severity::Bad);
         assert_eq!(raised.title, "queue didn't load");
@@ -326,14 +435,66 @@ mod tests {
     }
 
     #[test]
+    fn the_item_for_a_download_that_didnt_load_only_opens_its_page_since_a_fork_is_asked_first() {
+        let problem = problems::read(&[
+            "your extension in /data/installed/kim-queue didn't load: no wit".to_owned(),
+        ])
+        .remove(0);
+        let raised = signal(&unloaded_issue(&problem, None));
+        assert_eq!(raised.key, "didnt-load:installed/kim-queue");
+        assert_eq!(raised.title, "kim-queue didn't load");
+        assert_eq!(raised.actions.len(), 1);
+        assert_eq!(
+            raised.actions[0].payload,
+            r#"{"pkg":":broken:installed/kim-queue"}"#
+        );
+    }
+
+    #[test]
+    fn the_item_for_one_that_is_turned_off_says_so_and_what_runs_now() {
+        let titled = |problem: &Unloaded| {
+            let raised = signal(&unloaded_issue(problem, None));
+            assert_eq!(raised.key, format!("didnt-load:{}", problem.name));
+            assert_eq!(raised.actions[0].label, "Fix it with your agent");
+            raised.title
+        };
+        assert_eq!(titled(&unloaded("queue", OFF)), "queue is turned off");
+        assert_eq!(
+            titled(&unloaded(
+                "agent",
+                &format!("{OFF}; the one that came with Mozaic runs instead")
+            )),
+            "Your copy of agent is turned off"
+        );
+        assert_eq!(
+            titled(&turning_off("queue")),
+            "queue turns off when Mozaic restarts"
+        );
+    }
+
+    #[test]
+    fn the_item_is_raised_again_when_an_extension_goes_from_turning_off_to_off() {
+        let turning = unloaded_issue(&turning_off("queue"), None);
+        let off = unloaded_issue(&unloaded("queue", OFF), None);
+        let now = std::slice::from_ref(&off);
+        let while_running = BTreeMap::from([(turning.key.clone(), turning.said.clone())]);
+        for raised in [while_running, raised_before(&[showing(&turning)], now)] {
+            let planned = plan(&raised, &BTreeSet::new(), now);
+            assert!(planned.gone.is_empty(), "{:?}", planned.gone);
+            assert_eq!(planned.wait, now);
+        }
+    }
+
+    #[test]
     fn the_item_for_a_stop_offers_your_agent_only_for_an_extension_of_yours() {
-        let yours = signal(&stopped_issue(&git_stop(), true));
+        let yours = signal(&stopped_issue(&git_stop(), Some("my-git")));
         assert_eq!(yours.key, "stopped:mozaic:git");
         assert_eq!(yours.title, "git stopped");
         assert_eq!(yours.actions[0].label, "Fix it with your agent");
         assert_eq!(yours.actions[0].request, "mozaic:devtools/fix-stopped");
+        assert!(yours.actions[0].payload.starts_with(r#"{"name":"my-git","#));
         assert_eq!(yours.actions[1].payload, r#"{"pkg":"mozaic:git"}"#);
-        let shipped = signal(&stopped_issue(&git_stop(), false));
+        let shipped = signal(&stopped_issue(&git_stop(), None));
         let labels: Vec<&str> = shipped
             .actions
             .iter()
@@ -344,7 +505,7 @@ mod tests {
 
     #[test]
     fn a_problem_is_waited_on_once_raised_once_and_cleared_once_it_loads_or_runs_again() {
-        let queue = unloaded_issue(&unloaded("queue", "no wit"));
+        let queue = unloaded_issue(&unloaded("queue", "no wit"), None);
         let mut raised = BTreeMap::new();
         let mut waiting = BTreeSet::new();
         let first = plan(&raised, &waiting, std::slice::from_ref(&queue));
@@ -360,15 +521,199 @@ mod tests {
         let after = plan(&raised, &waiting, std::slice::from_ref(&queue));
         assert!(after.wait.is_empty() && after.gone.is_empty());
 
-        let changed = unloaded_issue(&unloaded("queue", "still no wit"));
+        let changed = unloaded_issue(&unloaded("queue", "still no wit"), None);
         let new_words = plan(&raised, &waiting, std::slice::from_ref(&changed));
         assert_eq!(new_words.wait, std::slice::from_ref(&changed));
 
         let loaded = plan(&raised, &waiting, &[]);
         assert_eq!(loaded.gone, ["didnt-load:queue"]);
 
-        let stop = stopped_issue(&git_stop(), true);
+        let stop = stopped_issue(&git_stop(), Some("git"));
         let both = plan(&raised, &waiting, &[queue, stop.clone()]);
         assert_eq!(both.wait, [stop]);
+    }
+
+    fn showing(issue: &Issue) -> Signal {
+        let Raise {
+            key,
+            severity,
+            title,
+            detail,
+            panel,
+            workspace,
+            actions,
+        } = signal(issue);
+        Signal {
+            source: CATALOG.to_owned(),
+            key,
+            severity,
+            title,
+            detail,
+            panel,
+            workspace,
+            actions,
+            raised_at: U64(1),
+        }
+    }
+
+    #[test]
+    fn after_a_restart_an_item_that_still_applies_stays_and_one_that_doesnt_is_cleared() {
+        let queue = unloaded_issue(&unloaded("queue", "no wit"), None);
+        let fixed = unloaded_issue(&unloaded("fixed", "no wit"), None);
+        let stop = stopped_issue(&git_stop(), Some("git"));
+        let others = Signal {
+            source: "mozaic:agent".to_owned(),
+            ..showing(&unloaded_issue(&unloaded("others", "no wit"), None))
+        };
+        let now = [queue.clone(), stop.clone()];
+        let raised = raised_before(
+            &[showing(&queue), showing(&fixed), showing(&stop), others],
+            &now,
+        );
+        let planned = plan(&raised, &BTreeSet::new(), &now);
+        assert_eq!(planned.gone, ["didnt-load:fixed"]);
+        assert!(planned.wait.is_empty(), "{:?}", planned.wait);
+    }
+
+    #[test]
+    fn after_a_restart_an_item_that_changed_is_raised_again_and_a_new_one_is_raised() {
+        let queue = unloaded_issue(&unloaded("queue", "no wit"), None);
+        let changed = unloaded_issue(&unloaded("queue", "still no wit"), None);
+        let stop = stopped_issue(&git_stop(), None);
+        let now = [changed, stop];
+        let planned = plan(
+            &raised_before(&[showing(&queue)], &now),
+            &BTreeSet::new(),
+            &now,
+        );
+        assert!(planned.gone.is_empty(), "{:?}", planned.gone);
+        assert_eq!(planned.wait, now);
+    }
+
+    #[test]
+    fn a_stop_kept_from_before_is_taken_up_only_for_an_extension_still_installed() {
+        let web = Stop {
+            pkg: "mozaic:web".to_owned(),
+            reason: "crashed".to_owned(),
+        };
+        let fixed_in = |pkg: &str| (pkg == "mozaic:git").then(|| Some("git".to_owned()));
+        assert_eq!(
+            still_installed(vec![git_stop(), web], fixed_in),
+            [(git_stop(), Some("git".to_owned()))]
+        );
+    }
+
+    fn queues(latest: &str, state: UpdateState) -> ExtensionUpdate {
+        ExtensionUpdate {
+            latest: Some(latest.to_owned()),
+            ..update("queue", "/me/extensions/queue", state)
+        }
+    }
+
+    fn off_with(latest: &str) -> Issue {
+        unloaded_issue(
+            &unloaded("queue", OFF),
+            Some(&queues(latest, UpdateState::Ready)),
+        )
+    }
+
+    fn labels(issue: &Issue) -> Vec<&str> {
+        issue
+            .actions
+            .iter()
+            .map(|action| action.label.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_item_for_one_that_is_off_says_an_update_is_out_and_offers_it_first() {
+        let off = unloaded("queue", OFF);
+        let issue = off_with("0.4.0");
+        assert_eq!(issue.key, "didnt-load:queue");
+        assert_eq!(issue.title, "queue is turned off: 0.4.0 is out");
+        assert_eq!(
+            labels(&issue),
+            ["Update…", "Fix it with your agent", "Open its page"]
+        );
+        let first = &issue.actions[0];
+        assert_eq!(first.strm, "mozaic:devtools");
+        assert_eq!(first.request, "mozaic:devtools/preview-extension-update");
+        assert_eq!(first.payload, r#"{"name":"queue"}"#);
+        let fix: serde_json::Value = serde_json::from_str(&issue.actions[1].payload).unwrap();
+        assert_eq!(fix, json!({ "name": "queue", "said": off.said }));
+
+        let broken = unloaded_issue(
+            &unloaded("queue", "no wit"),
+            Some(&queues("0.4.0", UpdateState::Ready)),
+        );
+        assert_eq!(broken.title, "queue didn't load: 0.4.0 is out");
+
+        let download = problems::read(&[format!(
+            "your extension in /data/installed/kim-queue didn't load: {OFF}"
+        )])
+        .remove(0);
+        let theirs = update("kim:queue", "/data/installed/kim-queue", UpdateState::Ready);
+        let issue = unloaded_issue(&download, Some(&theirs));
+        assert_eq!(labels(&issue), ["Update…", "Open its page"]);
+        assert_eq!(issue.actions[0].payload, r#"{"name":"kim:queue"}"#);
+    }
+
+    #[test]
+    fn only_an_update_that_can_be_taken_in_changes_the_item_for_one_that_is_off() {
+        let off = unloaded("queue", OFF);
+        let plain = unloaded_issue(&off, None);
+        for state in [
+            UpdateState::Unchecked,
+            UpdateState::Current,
+            UpdateState::Waits,
+            UpdateState::Held,
+            UpdateState::Failed,
+        ] {
+            let update = queues("0.4.0", state);
+            assert_eq!(unloaded_issue(&off, Some(&update)), plain, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn an_update_for_one_that_is_off_raises_its_item_again_once_even_after_you_dismissed_it() {
+        let before = unloaded_issue(&unloaded("queue", OFF), None);
+        let mut raised = BTreeMap::from([(before.key.clone(), before.said.clone())]);
+        for latest in ["0.4.0", "0.5.0"] {
+            let now = [off_with(latest)];
+            let planned = plan(&raised, &BTreeSet::new(), &now);
+            assert!(planned.gone.is_empty(), "{:?}", planned.gone);
+            assert_eq!(planned.wait, now);
+            raised.insert(now[0].key.clone(), now[0].said.clone());
+            assert!(plan(&raised, &BTreeSet::new(), &now).wait.is_empty());
+        }
+    }
+
+    #[test]
+    fn after_a_restart_the_item_with_an_update_isnt_raised_twice() {
+        let now = [off_with("0.4.0")];
+        let same = raised_before(&[showing(&now[0])], &now);
+        let planned = plan(&same, &BTreeSet::new(), &now);
+        assert!(planned.wait.is_empty() && planned.gone.is_empty());
+        let newer = [off_with("0.5.0")];
+        let older = raised_before(&[showing(&now[0])], &newer);
+        assert_eq!(plan(&older, &BTreeSet::new(), &newer).wait, newer);
+    }
+
+    #[test]
+    fn an_update_that_is_gone_again_changes_the_item_only_while_it_shows() {
+        let with = off_with("0.4.0");
+        let without = [unloaded_issue(&unloaded("queue", OFF), None)];
+        let raised = BTreeMap::from([(with.key.clone(), with.said.clone())]);
+        let again = |signals: &[Signal], now: &[Issue]| {
+            let mut raised = raised.clone();
+            leave_dismissed(&mut raised, signals, now);
+            plan(&raised, &BTreeSet::new(), now).wait
+        };
+        assert_eq!(again(&[showing(&with)], &without), without);
+        assert_eq!(again(&[], &without), []);
+        let newer = [off_with("0.5.0")];
+        assert_eq!(again(&[], &newer), newer);
+        let other = [unloaded_issue(&unloaded("queue", "no wit"), None)];
+        assert_eq!(again(&[], &other), other);
     }
 }

@@ -8,8 +8,10 @@ not-tools = [
   "image",
   "keep-panel",
   "kept-panels",
+  "last-update-review",
   "let-go-panel",
   "load-problems",
+  "note-building-tools",
   "note-checkout",
   "note-comments",
   "note-core-changes",
@@ -17,6 +19,8 @@ not-tools = [
   "note-reads",
   "note-progress",
   "note-saved-scripts",
+  "note-update-review",
+  "note-updates",
   "open-change",
   "open-store-entry",
   "pick-view",
@@ -27,6 +31,7 @@ not-tools = [
   "show",
   "show-me",
   "stopped-extensions",
+  "update-notes",
 ]
 
 [settings]

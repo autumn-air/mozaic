@@ -1,6 +1,5 @@
 use std::process::ExitCode;
 
-use mozaicd::Paths;
 use serde_json::{Value, json};
 
 use crate::git;
@@ -177,7 +176,7 @@ pub fn reply(args: &[String]) -> Result<ExitCode, String> {
     if to_flag != "--to" || file_flag != "--body-file" {
         return Err(NEEDS_REPLY.to_owned());
     }
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let (key, hasnt) = if store {
         (

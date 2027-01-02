@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.10.0;
+package mozaic:devtools@0.10.3;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -144,6 +144,18 @@ interface types {
     repair: option<catch-up-state>,
   }
 
+  /// What Mozaic remembers about looking for newer versions of the extensions you added.
+  record update-memory {
+    /// When it last looked at all of them, in milliseconds since 1970; none before the first look.
+    at: option<u64>,
+    /// Whether any place they came from answered then, or none had to be asked.
+    reached: bool,
+    /// What the daemon said then about your extensions that didn't load.
+    problems: list<string>,
+    /// The updates the Inbox already told you about, as `updates-told` keeps them; none before the first.
+    told: option<list<string>>,
+  }
+
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
   record merged-change {
     commit: string,
@@ -182,7 +194,7 @@ interface facts {
     folder: string,
   }
 
-  /// You made a new extension of your own from a template.
+  /// You made a new extension of your own, from a template or as a fork of one you downloaded.
   record extension-made {
     name: string,
     folder: string,
@@ -417,6 +429,22 @@ interface facts {
   record deploy-landed-seen {
     commits: list<string>,
   }
+
+  /// Mozaic looked for newer versions of every extension you added.
+  record updates-checked {
+    /// When, in milliseconds since 1970.
+    at: u64,
+    /// Whether any place they came from answered, or none had to be asked. When not, the next try is in an hour, not a day.
+    reached: bool,
+    /// What the daemon said then about your extensions that didn't load, so a new line of it is followed by another check.
+    problems: list<string>,
+  }
+
+  /// The Inbox told you about updates to extensions you added, so each version is raised once and one you dismissed doesn't come back.
+  record updates-told {
+    /// Each is the `name` of catalog's `extension-update`, a space, and its `id`. Only those still waiting to be taken in are kept.
+    ids: list<string>,
+  }
 }
 
 interface requests {
@@ -426,18 +454,22 @@ interface requests {
 
   /// Builds Mozaic in your checkout with the build command in Settings, unless a build is already running.
   build: func() -> result<_, string>;
-  /// Makes your own copy of the shipped extension `name`, rebuilds it as it changes, and opens a workspace for it. Answers with the copy's folder.
+  /// Makes your own copy of the shipped extension `name`, rebuilds it as it changes, and opens a workspace for it. For the whole package of one you downloaded, such as `kim:git`, it makes a fork, which builds the author's source here, so ask the person first. Answers with the copy's folder.
   customize: func(name: string) -> result<string, string>;
   /// Makes a new extension of yours named `name` from the sidebar-app template, rebuilds it as it changes, and opens a workspace for it. Answers with its folder.
   new-extension: func(name: string) -> result<string, string>;
   /// Makes a new extension of yours named `name` from the SDK's template `template`, as `new-extension` does from sidebar-app. Answers with its folder.
   make-extension: func(name: string, template: string) -> result<string, string>;
-  /// Clones the extension at the git URL `url` into the cache without building it, and notes where it is from, its commit, whether it has a build.rs or proc-macro crates, and how many dependencies it has on Extensions' Add page.
+  /// Checks the extension at the git URL `url` and notes what it found on Extensions' Add page. When its author attached a release Mozaic can install, it downloads and checks those files and notes what they would add and ask for. When there is none, it clones the source into the cache without building it, and notes where it is from, its commit, whether it has a build.rs or proc-macro crates, and how many dependencies it has. A release that can't be installed is noted with the reason, and isn't built from source instead.
   preview-extension: func(url: string) -> result<_, string>;
-  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build.
+  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build. It builds only the commit `preview-extension` showed: when the repository has a newer one, it notes that it changed instead. Fails until `preview-extension` has looked at it since the extension builder started.
   build-extension: func(url: string) -> result<_, string>;
-  /// Adds the extension at the git URL `url` to your extensions, as `mozaic ext add` does. Answers with what it said.
+  /// Adds the extension at the git URL `url`, as `mozaic ext add` does, the way `preview-extension` or `build-extension` last found it: the release whose files it checked, or the commit it showed, refused when either has changed since. Fails until one of them has looked at it since the extension builder started. Answers with what it said.
   add-extension: func(url: string) -> result<string, string>;
+  /// Looks for the tools extensions are built with, as `mozaic doctor --building` does, and notes what is missing for the pages of Extensions that offer to install them.
+  check-building-tools: func() -> result<_, string>;
+  /// Opens the Set up Rust workspace, whose terminal runs `mozaic doctor --building`, which asks before each command that installs something, and looks again until nothing is missing.
+  install-building-tools: func() -> result<_, string>;
   /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.
   run-tests: func(name: string) -> result<string, string>;
   /// Asks your agent to review your changes to your copy of Mozaic's extension `name` and offer them back as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when your agent has opened it.
@@ -446,7 +478,15 @@ interface requests {
   list-in-store: func(name: string) -> result<string, string>;
   /// Pushes the commits of your extension `name` that aren't on GitHub yet, with the GitHub CLI's credentials, and counts them again. Answers with what it pushed.
   push-to-github: func(name: string) -> result<string, string>;
-  /// Lets your agent call the read tools of the extension `name`, which you added from a git URL, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
+  /// Looks for newer versions of the extensions you added, as `mozaic ext outdated` does, and notes what it found in Extensions. Changes none of them. Answers with how many are out.
+  check-updates: func() -> result<string, string>;
+  /// Downloads the newest version of an extension you added and shows what it would bring on its update page in Extensions. `name` is the package of a download, such as `kim:git`, or the folder's name of one added from source. Answers once it has started; what it finds goes to the page. Nothing of it runs. Only one extension is updated at a time.
+  preview-extension-update: func(name: string) -> result<_, string>;
+  /// Builds the newer version of an extension added from source, when its commit is still `id`, and shows what it can do on its update page. Answers once it has started.
+  build-extension-update: func(name: string, id: string) -> result<_, string>;
+  /// Updates an extension you added to the version you reviewed, and to no other: `id` is the one its update page showed. Answers once it has started; how it went goes to the page.
+  update-extension: func(name: string, id: string) -> result<_, string>;
+  /// Lets your agent call the read tools of the extension `name`, which you added from a git URL or, by its whole package such as `kim:git`, downloaded, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
   allow-reads: func(name: string, on: bool) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
@@ -474,9 +514,9 @@ interface requests {
   change-core: func(name: string) -> result<string, string>;
   /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
-  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. When `said` names the folder of one you downloaded, it makes a fork first and asks there. Answers with where it went.
   fix-load: func(name: string, said: string) -> result<string, string>;
-  /// Asks your agent to fix why your extension `name` stopped running, with `said`, what Mozaic said when it stopped, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to fix why your extension `name` stopped running, with `said`, what Mozaic said when it stopped, in a terminal in its folder, opening its workspace when none has one. For the whole package of one you downloaded, such as `kim:git`, it makes a fork first and asks there. Answers with where it went.
   fix-stopped: func(name: string, said: string) -> result<string, string>;
   /// Gone with the Send feedback panel: answers that Change it with your agent… is how a change is made.
   open-feedback: func(here: option<here>) -> result<_, string>;
@@ -504,13 +544,13 @@ interface folds {
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen, comments-seen, reply-drafted, reply-posted, reply-skipped,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
     store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
-    deploy-dropped, deploy-forcing, deploy-landed-seen,
+    deploy-dropped, deploy-forcing, deploy-landed-seen, updates-checked, updates-told,
   };
 }
 
 interface queries {
   use mozaic:ui/section@0.1.0.{block, item, mark};
-  use types.{your-extension, comments-asked, reply};
+  use types.{your-extension, comments-asked, reply, update-memory};
   use facts.{build-finished};
 
   /// Whether a build of Mozaic is running.
@@ -535,6 +575,8 @@ interface queries {
   update: func() -> list<block>;
   /// Whether you clicked Deploy now and no deploy has taken it up yet.
   deploy-asked: func() -> bool;
+  /// What Mozaic remembers about looking for newer versions of the extensions you added, for after a restart.
+  update-checks: func() -> update-memory;
 }
 
 interface settings {
@@ -565,6 +607,8 @@ interface settings {
     warm-builds: bool,
     /// How many days you keep a change to a copy, or an extension you made, before Mozaic suggests making a pull request or listing it in the store.
     days-before-a-nudge: u32,
+    /// Whether Mozaic looks for newer versions of the extensions you added once a day, and after you add or change one. What it finds shows in Extensions and in the Inbox. It never installs one by itself.
+    check-for-updates: bool,
     /// Whether Mozaic brings each of your copies up to date by itself when it ships a newer version of that extension.
     catch-up: bool,
     /// The Claude model that does a catch-up's merge when your changes conflict with Mozaic's update.
@@ -587,4 +631,5 @@ world optional {
   import mozaic:catalog/queries@0.8.0;
   import mozaic:catalog/requests@0.8.0;
   import mozaic:attention/requests@0.3.0;
+  import mozaic:attention/queries@0.3.0;
 }

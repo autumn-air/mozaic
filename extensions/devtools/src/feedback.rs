@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mozaic_catalog::{Extension, Installed};
+use mozaic_catalog::{Extension, Installed, Source};
 use mozaic_quote::fenced;
 use mozaic_terminal::{CommandOutput, CommandOutputReply};
 use mozaic_ui::{Here, Selection};
@@ -11,6 +11,7 @@ use crate::checkout;
 use crate::customizing::{self, Making, Tools, Watching};
 use crate::mozaic_devtools::{ChangeHere, ChangeWithClaude, FeedbackAbout, Settings};
 use crate::names::{WINDOW, folder_name, subject};
+use crate::watched;
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const TERMINAL: &str = mozaic_terminal::PACKAGE;
@@ -19,7 +20,20 @@ const FROM_A_COMMAND: &str = "From a command in the terminal:";
 const CHANGING: &str = "I'd like a change to Mozaic's {name} extension:\n\n{text}\n\n{check} Make it in this copy of {name}: change what's needed, run `mozaic test`, and commit with a message that says what changed. Mozaic rebuilds and loads the copy each time a file changes, so tell me how to try it. Ask me when you can't tell what I mean.";
 
 fn name_of(extension: &Extension) -> String {
-    folder_name(&extension.folder)
+    if extension.source != Source::Shipped && watched::downloaded(&extension.folder) {
+        extension.pkg.clone()
+    } else {
+        folder_name(&extension.folder)
+    }
+}
+
+fn changeable(name: &str) -> Result<(), String> {
+    if customizing::names_a_download(name) {
+        return Err(format!(
+            "{name} is a download. Change it with your agent… on its page in Extensions makes your own copy to change"
+        ));
+    }
+    customizing::checked(name)
 }
 
 pub fn about_kind(kind: Option<&str>, installed: &[Extension]) -> String {
@@ -194,7 +208,7 @@ async fn changed(
     if title(&text).is_empty() {
         return Err("Say what you'd like first".to_owned());
     }
-    customizing::checked(&name)?;
+    changeable(&name)?;
     let settings: Settings = mozaic_reactor::settings()?;
     let checkout = if name == WINDOW {
         Some(checkout::window_checkout(&settings, tools.sdk(), &home())?)
@@ -361,6 +375,25 @@ mod tests {
         );
         assert_eq!(about_kind(Some("me:gone"), &installed), "window");
         assert_eq!(about_kind(None, &installed), "window");
+    }
+
+    #[test]
+    fn changing_a_download_from_what_it_drew_never_reaches_a_folder_of_yours_and_says_where_to() {
+        let mut download = extension("kim:git", "/data/installed/kim-git");
+        download.source = Source::Yours;
+        let mut yours = extension("me:kim-git", "/me/extensions/kim-git");
+        yours.source = Source::Yours;
+        let installed = [download, yours];
+        let download = about_kind(Some("kim:git/panel"), &installed);
+        assert_eq!(download, "kim:git");
+        assert_eq!(
+            changeable(&download).unwrap_err(),
+            "kim:git is a download. Change it with your agent… on its page in Extensions makes your own copy to change"
+        );
+        let yours = about_kind(Some("me:kim-git"), &installed);
+        assert_eq!(yours, "kim-git");
+        assert_eq!(changeable(&yours), Ok(()));
+        assert!(changeable("kim:git:x").is_err());
     }
 
     #[test]

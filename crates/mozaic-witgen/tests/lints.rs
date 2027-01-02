@@ -2,7 +2,7 @@ use std::path::Path;
 
 use mozaic_witgen::WitPackage;
 use mozaic_witgen::lints::{
-    Repeated, StalePin, changed, repeated_records, stale_pins, undocumented,
+    Repeated, StalePin, breaking, changed, repeated_records, stale_pins, undocumented,
 };
 
 const PORTS: &str = "
@@ -115,6 +115,406 @@ fn a_shape_change_or_removal_is_named_and_a_doc_change_or_addition_is_not() {
         changed(&ports(), &WitPackage::parse(&[&reshaped]).unwrap()).unwrap(),
         Some("t:ports/port-closed".into())
     );
+}
+
+const NOTES: &str = "
+package t:notes@0.1.0;
+
+interface types {
+  record tag {
+    name: string,
+  }
+
+  record pair {
+    left: tag,
+    right: option<tag>,
+  }
+
+  variant place {
+    nowhere,
+    page(tag),
+    line(u32),
+  }
+
+  enum tone {
+    calm,
+    loud,
+  }
+
+  flags marks {
+    bold,
+  }
+
+  type id = string;
+  type spare = tuple<u8, tag>;
+}
+
+interface facts {
+  use types.{id, tag, place, tone, marks};
+
+  record noted {
+    id: id,
+    tags: list<tag>,
+    place: place,
+    tone: tone,
+    marks: marks,
+    by: option<string>,
+  }
+}
+
+interface live {
+  record typing {
+    text: string,
+  }
+}
+
+interface requests {
+  use types.{tag};
+
+  note: func(text: string) -> result<tag, string>;
+  forget: func(text: string) -> result<_, string>;
+}
+
+interface folds {
+  use facts.{noted};
+}
+
+interface queries {
+  use types.{pair};
+
+  notes: func(tag: string) -> list<pair>;
+}
+
+interface settings {
+  enum order {
+    newest,
+    oldest,
+  }
+
+  record settings {
+    order: order,
+  }
+}
+
+world uses {
+}
+";
+
+fn breaks(edits: &[(&str, &str)]) -> Option<String> {
+    let edited = edits.iter().fold(NOTES.to_owned(), |wit, (from, to)| {
+        assert!(wit.contains(from), "{from}");
+        wit.replacen(from, to, 1)
+    });
+    breaking(
+        &WitPackage::parse(&[NOTES]).unwrap(),
+        &WitPackage::parse(&[&edited]).unwrap(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn adding_a_name_or_an_optional_field_anywhere_breaks_nothing() {
+    for (what, edits) in [
+        ("nothing", vec![]),
+        (
+            "a doc comment",
+            vec![("  record noted {", "  /// A note.\n  record noted {")],
+        ),
+        (
+            "a fact",
+            vec![(
+                "  record noted {",
+                "  record gone { id: id }\n  record noted {",
+            )],
+        ),
+        (
+            "a request and a query",
+            vec![
+                (
+                    "  forget: func",
+                    "  clear: func() -> result;\n  forget: func",
+                ),
+                ("  notes: func", "  count: func() -> u32;\n  notes: func"),
+            ],
+        ),
+        (
+            "a named type",
+            vec![("  enum tone {", "  enum size { small }\n  enum tone {")],
+        ),
+        (
+            "an optional field at the top of a fact",
+            vec![(
+                "    by: option<string>,",
+                "    by: option<string>,\n    at: option<u64>,",
+            )],
+        ),
+        (
+            "one through an alias",
+            vec![
+                (
+                    "  type id = string;",
+                    "  type id = string;\n  type maybe = option<u64>;",
+                ),
+                (
+                    "  use types.{id, tag, place",
+                    "  use types.{maybe, id, tag, place",
+                ),
+                (
+                    "    by: option<string>,",
+                    "    by: option<string>,\n    at: maybe,",
+                ),
+            ],
+        ),
+        (
+            "one nested in a list, an option, a tuple, a reply and a case",
+            vec![(
+                "    name: string,",
+                "    name: string,\n    color: option<string>,",
+            )],
+        ),
+        (
+            "one in a live update",
+            vec![(
+                "    text: string,\n",
+                "    text: string,\n    at: option<u64>,\n",
+            )],
+        ),
+        (
+            "an optional argument",
+            vec![
+                (
+                    "note: func(text: string)",
+                    "note: func(text: string, by: option<string>)",
+                ),
+                (
+                    "notes: func(tag: string)",
+                    "notes: func(tag: string, first: option<u32>)",
+                ),
+            ],
+        ),
+        (
+            "the fields and cases in another order",
+            vec![
+                ("    calm,\n    loud,", "    loud,\n    calm,"),
+                (
+                    "    id: id,\n    tags: list<tag>,",
+                    "    tags: list<tag>,\n    id: id,",
+                ),
+            ],
+        ),
+        (
+            "a fact it stopped folding",
+            vec![
+                (
+                    "  record noted {",
+                    "  record gone { id: id }\n  record noted {",
+                ),
+                ("use facts.{noted}", "use facts.{gone}"),
+            ],
+        ),
+    ] {
+        assert_eq!(breaks(&edits), None, "{what}");
+    }
+}
+
+#[test]
+fn whatever_changes_what_was_there_is_named() {
+    for (what, edits, named) in [
+        (
+            "a needed field",
+            vec![(
+                "    by: option<string>,",
+                "    by: option<string>,\n    at: u64,",
+            )],
+            "noted",
+        ),
+        (
+            "a needed field in a record a fact holds",
+            vec![("    name: string,", "    name: string,\n    color: string,")],
+            "note",
+        ),
+        (
+            "a field gone, though it was optional",
+            vec![("    by: option<string>,\n", "")],
+            "noted",
+        ),
+        (
+            "a field with another name",
+            vec![("    by: option<string>,", "    author: option<string>,")],
+            "noted",
+        ),
+        (
+            "a field of another type",
+            vec![("    by: option<string>,", "    by: option<u32>,")],
+            "noted",
+        ),
+        (
+            "a field that became optional",
+            vec![("    id: id,", "    id: option<id>,")],
+            "noted",
+        ),
+        (
+            "a field that stopped being optional",
+            vec![("    by: option<string>,", "    by: string,")],
+            "noted",
+        ),
+        (
+            "a list that may be unset",
+            vec![("    tags: list<tag>,", "    tags: option<list<tag>>,")],
+            "noted",
+        ),
+        (
+            "a list whose items may be unset",
+            vec![("    tags: list<tag>,", "    tags: list<option<tag>>,")],
+            "noted",
+        ),
+        (
+            "a new enum case",
+            vec![("    loud,", "    loud,\n    sharp,")],
+            "noted",
+        ),
+        ("an enum case gone", vec![("    loud,\n", "")], "noted"),
+        (
+            "a new variant case",
+            vec![("    line(u32),", "    line(u32),\n    book,")],
+            "noted",
+        ),
+        (
+            "a variant case gone",
+            vec![("    line(u32),\n", "")],
+            "noted",
+        ),
+        (
+            "a case that holds another type",
+            vec![("    line(u32),", "    line(u64),")],
+            "noted",
+        ),
+        (
+            "a bare case that now holds something optional",
+            vec![("    nowhere,", "    nowhere(option<string>),")],
+            "noted",
+        ),
+        (
+            "a bare case that now holds a record of optional fields",
+            vec![
+                ("    nowhere,", "    nowhere(why),"),
+                (
+                    "  enum tone {",
+                    "  record why { text: option<string> }\n  enum tone {",
+                ),
+            ],
+            "noted",
+        ),
+        (
+            "a new flag",
+            vec![("    bold,", "    bold,\n    faint,")],
+            "noted",
+        ),
+        (
+            "an alias of another type",
+            vec![("  type id = string;", "  type id = u64;")],
+            "noted",
+        ),
+        (
+            "a longer tuple in a type nothing else names",
+            vec![("tuple<u8, tag>", "tuple<u8, tag, option<u8>>")],
+            "spare",
+        ),
+        (
+            "a live update gone",
+            vec![("  record typing {\n    text: string,\n  }\n", "")],
+            "typing",
+        ),
+        (
+            "a needed argument",
+            vec![(
+                "note: func(text: string)",
+                "note: func(text: string, by: string)",
+            )],
+            "note",
+        ),
+        (
+            "a request gone",
+            vec![("  forget: func(text: string) -> result<_, string>;\n", "")],
+            "forget",
+        ),
+        (
+            "a reply where there was none",
+            vec![(
+                "forget: func(text: string) -> result<_, string>",
+                "forget: func(text: string) -> result<option<string>, string>",
+            )],
+            "forget",
+        ),
+        (
+            "a request that became a query",
+            vec![
+                ("  forget: func(text: string) -> result<_, string>;\n", ""),
+                (
+                    "  notes: func",
+                    "  forget: func(text: string) -> result<_, string>;\n  notes: func",
+                ),
+            ],
+            "forget",
+        ),
+        (
+            "a query's argument gone",
+            vec![("notes: func(tag: string)", "notes: func()")],
+            "notes",
+        ),
+        (
+            "a query that answers something else",
+            vec![("-> list<pair>", "-> option<pair>")],
+            "notes",
+        ),
+        (
+            "a fact that became a live update",
+            vec![
+                (
+                    "interface live {",
+                    "interface live {\n  use types.{id};\n  record gone { id: id }",
+                ),
+                ("  record typing {\n    text: string,\n  }\n", ""),
+            ],
+            "typing",
+        ),
+        (
+            "a named type nothing else names, gone",
+            vec![("  type spare = tuple<u8, tag>;\n", "")],
+            "spare",
+        ),
+        (
+            "a named type in another interface",
+            vec![
+                ("  type spare = tuple<u8, tag>;\n", ""),
+                (
+                    "interface facts {",
+                    "interface more {\n  use types.{tag};\n  type spare = tuple<u8, tag>;\n}\n\ninterface facts {",
+                ),
+            ],
+            "spare",
+        ),
+        (
+            "a name others could use from where it was passed on",
+            vec![(
+                "  use types.{tag};\n\n  note: func(text: string) -> result<tag, string>;",
+                "  use types.{tag as label};\n\n  note: func(text: string) -> result<label, string>;",
+            )],
+            "tag",
+        ),
+        (
+            "a settings type that changed",
+            vec![("    oldest,", "    oldest,\n    longest,")],
+            "order",
+        ),
+        (
+            "another package",
+            vec![("package t:notes@", "package t:jottings@")],
+            "forget",
+        ),
+    ] {
+        assert_eq!(breaks(&edits), Some(format!("t:notes/{named}")), "{what}");
+    }
 }
 
 fn write(dir: &Path, name: &str, text: &str) -> std::path::PathBuf {

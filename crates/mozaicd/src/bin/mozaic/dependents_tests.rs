@@ -101,6 +101,34 @@ fn a_dependent_that_names_nothing_that_changed_has_its_pin_updated() {
 }
 
 #[test]
+fn a_patch_sends_nobody_to_check_anything() {
+    let checkout = tempfile::tempdir().unwrap();
+    let root = checkout.path();
+    git_init(root);
+    put(root, "extensions/notes/wit/history/notes@0.3.0.wit", OLD);
+    let grown = OLD.replace("id: u32,", "id: u32,\n    by: option<string>,");
+    let wit = "extensions/notes/wit/notes.wit";
+    put(root, wit, &grown.replace("@0.3.0", "@0.3.1"));
+    put(
+        root,
+        "extensions/reader/wit/reader.wit",
+        &dependent("reader"),
+    );
+    put(
+        root,
+        "extensions/reader/src/lib.rs",
+        "use mozaic_notes::NoteRemoved;\nfn heard(_: NoteRemoved) {}\n",
+    );
+    assert_eq!(followed(root), "");
+    assert_eq!(
+        got(root, "extensions/reader/wit/reader.wit"),
+        dependent("reader")
+    );
+    put(root, wit, &grown.replace("@0.3.0", "@0.4.0"));
+    assert!(followed(root).contains("names NoteRemoved"));
+}
+
+#[test]
 fn a_dependent_whose_wit_uses_a_changed_record_is_only_named() {
     let checkout = tempfile::tempdir().unwrap();
     let root = checkout.path();

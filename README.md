@@ -115,7 +115,7 @@ Every extension follows the same path, and its page in Extensions shows the step
 **A change to a built-in.** When you've changed a built-in extension in your copy, choose **Make a PR…** on its page in Extensions. Your agent reviews the change, then Mozaic forks Mozaic's repository for you if you can't push to it and opens a pull request with the review included. Working in your own checkout instead, tell your agent the branch is ready and it does the same. [CONTRIBUTING](CONTRIBUTING.md) has the details.
 
 **Updates.**
-- An extension you added: `mozaic ext update <name>` shows the commit and the files that changed, and what its newest version adds, before taking it in.
+- An extension you added: `mozaic ext update <name>` shows the commit and the files that changed, and what its newest version adds, before taking it in. One its author built shows what its newest release adds, and `--back` returns to the version before. **Update…** on its page in Extensions shows the same and takes it in. Mozaic looks once a day and says in Extensions and in the Inbox when one has something newer, and nothing updates by itself. **Check for updates** in Extensions looks now, as `mozaic ext outdated` does, and **Look for updates to extensions you added** in Settings turns the daily look off.
 - A built-in you changed: when the built-in version moves on, your copy's page in Extensions says so and offers to have your agent merge the new version into your copy.
 - Mozaic itself: `git pull`, then run the build steps below again from step 2.
 

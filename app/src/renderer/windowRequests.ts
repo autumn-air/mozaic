@@ -1,4 +1,13 @@
-import { SHOW_APP, SHOW_EXTENSION, SHOW_PANEL, SHOW_THREAD, WINDOW_PREFIX } from "./hosts.ts"
+import {
+  CATALOG,
+  CATALOG_SHOW,
+  PREVIEW_EXTENSION_UPDATE,
+  SHOW_APP,
+  SHOW_EXTENSION,
+  SHOW_PANEL,
+  SHOW_THREAD,
+  WINDOW_PREFIX,
+} from "./hosts.ts"
 import { subjectOfStream } from "./threads.ts"
 
 export type WindowRequest =
@@ -18,6 +27,11 @@ const fieldOf = (payload: string, field: string): string | null => {
 }
 
 export const isWindowRequest = (request: string) => request.startsWith(WINDOW_PREFIX)
+
+const SHOWN_IN_EXTENSIONS: readonly string[] = [CATALOG_SHOW, PREVIEW_EXTENSION_UPDATE]
+
+export const bringsExtensionsForward = (pkg: string, request: string) =>
+  pkg !== CATALOG && SHOWN_IN_EXTENSIONS.includes(request)
 
 export const windowRequestOf = (request: string, payload: string): WindowRequest | null => {
   if (request === SHOW_PANEL) {

@@ -15,8 +15,8 @@ use crate::mozaic_devtools::{
     LastBuildReply, Listed, MarksReply, OfferSuggested, Offered, PullRequestSeen, RepairFinished,
     RepairStarted, RepliesReply, Reply, ReplyDrafted, ReplyPosted, ReplySkipped, SendFeedback,
     ShippedSeen, StartFeedback, StoreChecked, StorePullRequestSeen, StoreSuggested, Upcasters,
-    UpdateReply, UpdateStatusReply, YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0,
+    UpdateChecksReply, UpdateMemory, UpdateReply, UpdateStatusReply, UpdatesChecked, UpdatesTold,
+    YourExtension, YoursReply, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
 };
 
 #[derive(Default, Serialize, Deserialize)]
@@ -31,6 +31,10 @@ pub struct Builds {
     asked: Vec<CommentsSeen>,
     #[serde(default)]
     replies: Vec<(String, Reply)>,
+    #[serde(default)]
+    updates_checked: Option<UpdatesChecked>,
+    #[serde(default)]
+    updates_told: Option<Vec<String>>,
 }
 
 impl Builds {
@@ -434,6 +438,26 @@ impl Fold for Builds {
         self.last.clone()
     }
 
+    fn updates_checked(&mut self, event: Event<UpdatesChecked>) -> Result<(), String> {
+        self.updates_checked = Some(event.payload);
+        Ok(())
+    }
+
+    fn updates_told(&mut self, event: Event<UpdatesTold>) -> Result<(), String> {
+        self.updates_told = Some(event.payload.ids);
+        Ok(())
+    }
+
+    fn update_checks(&self) -> UpdateChecksReply {
+        let checked = self.updates_checked.as_ref();
+        UpdateMemory {
+            at: checked.map(|checked| checked.at),
+            reached: checked.is_some_and(|checked| checked.reached),
+            problems: checked.map_or_else(Vec::new, |checked| checked.problems.clone()),
+            told: self.updates_told.clone(),
+        }
+    }
+
     fn yours(&self) -> YoursReply {
         self.yours.clone()
     }
@@ -607,6 +631,40 @@ mod tests {
             json!({"folder": folder, "unpushed": null}),
         );
         assert_eq!(folded.ask("yours", json!({}))[0]["unpushed"], Value::Null);
+    }
+
+    #[test]
+    fn the_last_check_for_updates_reads_back_after_a_restart() {
+        let mut folded = folded();
+        assert_eq!(
+            folded.ask("update-checks", json!({})),
+            json!({"reached": false, "problems": []})
+        );
+        folded.fold(
+            "updates-checked",
+            json!({"at": "5", "reached": false, "problems": []}),
+        );
+        let last = json!({"at": "9", "reached": true, "problems": ["your extension in /x didn't load: y"]});
+        folded.fold("updates-checked", last.clone());
+        assert_eq!(folded.ask("update-checks", json!({})), last);
+    }
+
+    #[test]
+    fn the_updates_the_inbox_told_you_about_read_back_and_each_list_replaces_the_last() {
+        let mut folded = folded();
+        for ids in [
+            json!(["kim:git aa", "jar bb"]),
+            json!(["jar bb"]),
+            json!([]),
+        ] {
+            folded.fold("updates-told", json!({ "ids": ids }));
+            assert_eq!(folded.ask("update-checks", json!({}))["told"], ids);
+        }
+        folded.fold(
+            "updates-checked",
+            json!({"at": "9", "reached": true, "problems": []}),
+        );
+        assert_eq!(folded.ask("update-checks", json!({}))["told"], json!([]));
     }
 
     #[test]
