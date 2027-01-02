@@ -1690,6 +1690,10 @@ impl Bare {
     }
 
     fn ext(&self, args: &[&str]) -> Output {
+        self.mozaic(&[&["ext"], args].concat()).output().unwrap()
+    }
+
+    fn mozaic(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
         for (name, _) in std::env::vars_os() {
             let name = name.to_string_lossy().into_owned();
@@ -1698,7 +1702,6 @@ impl Bare {
             }
         }
         command
-            .arg("ext")
             .args(args)
             .env("HOME", self.root().join("home"))
             .env("MOZAIC_CONFIG_DIR", self.root().join("config"))
@@ -1708,9 +1711,8 @@ impl Bare {
             .env("MOZAIC_SDK", repo())
             .env("MOZAIC_WIT", repo().join("wit"))
             .env("PATH", self.root().join("bin"))
-            .stdin(std::process::Stdio::null())
-            .output()
-            .unwrap()
+            .stdin(std::process::Stdio::null());
+        command
     }
 
     fn refused(&self, args: &[&str], needs: &str) {
@@ -1841,6 +1843,71 @@ fn a_build_runs_the_rust_in_your_home_that_mozaics_path_lacks() {
         "--version\nmetadata\n",
         "{said}"
     );
+}
+
+const SLOW_CARGO: &str = r#"PATH=/usr/bin:/bin
+verb=$1
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target) triple=$2 ;;
+    --target-dir) target=$2 ;;
+    --profile) profile=$2 ;;
+    --manifest-path) from=${2%/Cargo.toml} ;;
+  esac
+  shift
+done
+if [ "$verb" = metadata ]; then
+  echo "{\"target_directory\":\"$HOME/target\",\"workspace_root\":\"$from\"}"
+  exit
+fi
+sleep 0.2
+name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$from/Cargo.toml" | head -n 1 | tr - _)
+mkdir -p "$target/$triple/$profile"
+cp "$from/src/lib.rs" "$target/$triple/$profile/$name.wasm""#;
+const SLOW_WASM_TOOLS: &str = r#"[ "$2" = new ] || exit 0
+/bin/sleep 0.2
+/bin/cp "$3" "$5""#;
+
+#[test]
+fn two_builds_of_one_name_at_once_each_keep_what_they_made() {
+    let bare = Bare::new();
+    bare.stand_in("bin/cargo", SLOW_CARGO);
+    bare.stand_in("bin/wasm-tools", SLOW_WASM_TOOLS);
+    let wit = std::fs::read_to_string(repo().join("templates/panel/panel.wit")).unwrap();
+    let folder = |side: &str, kind: &str| bare.root().join(side).join(kind);
+    for side in ["one", "two"] {
+        let krate = folder(side, "crate");
+        written(&krate.join("mozaic.toml"), "");
+        written(
+            &krate.join("Cargo.toml"),
+            "[package]\nname = \"jar-extension\"\n",
+        );
+        written(
+            &krate.join("src/lib.rs"),
+            &format!("// {}", krate.display()),
+        );
+        let panel = folder(side, "panel");
+        written(&panel.join("mozaic.toml"), "");
+        written(&panel.join("panel.wit"), &wit);
+        written(&panel.join("src/panel.rs"), "");
+    }
+    for kind in ["crate", "panel"] {
+        let builds = ["one", "two"].map(|side| {
+            let folder = folder(side, kind);
+            let build = bare
+                .mozaic(&["build", &folder.display().to_string()])
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            (folder, build)
+        });
+        for (folder, build) in builds {
+            let output = build.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let made = std::fs::read_to_string(folder.join("folds.wasm")).unwrap();
+            assert!(made.contains(&folder.display().to_string()), "{made}");
+        }
+    }
 }
 
 #[test]

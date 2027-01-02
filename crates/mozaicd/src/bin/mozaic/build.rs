@@ -420,6 +420,8 @@ fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
         let krate = read_crate(&folder)?;
         let (target, root) = metadata(&folder)?;
         let (folds_dir, reactor_dir) = target_folders(&target);
+        let _folds = alone(&folds_dir.join(ALONE))?;
+        let _reactor = alone(&reactor_dir.join(ALONE))?;
         let cargo = |dir: PathBuf| Cargo {
             folder: &folder,
             root: &root,

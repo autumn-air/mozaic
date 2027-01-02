@@ -10,6 +10,7 @@ type Done = (Result<ExitCode, String>, String);
 
 const REACTOR: &str = include_str!("../../../../../fixtures/components/reactor.wat");
 const READS: &str = "[[tool]]\nfunction = \"section\"\nreads = true\n";
+const ENGINE: &str = "[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One call a line.\"\n";
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|arg| (*arg).to_owned()).collect()
@@ -254,6 +255,43 @@ fn at_a_terminal_each_question_is_asked_in_turn() {
             "Update pr-watch?",
         ]
     );
+}
+
+#[test]
+fn yes_at_a_terminal_lets_no_read_tool_or_script_engine_through() {
+    let home = nothing_added();
+    let offers = |engine: &str| {
+        put(&home.theirs, "mozaic.toml", &format!("{READS}{ENGINE}"));
+        put(&home.theirs, "lines.wasm", engine);
+        commit(&home.theirs, engine);
+    };
+    let yes = |wanted: Wanted| Wanted {
+        yes: true,
+        ..wanted
+    };
+    let mut only_the_diff = |question: &str| {
+        assert_eq!(question, "Read the whole code diff?");
+        false
+    };
+    offers("one");
+    let (done, said) = added(
+        &home,
+        &yes(add_of(&home)),
+        &built_new,
+        Some(&mut only_the_diff),
+    );
+    assert_eq!(done, Ok(ExitCode::SUCCESS));
+    assert!(reads::held_back(&home.folder));
+    assert!(said.contains(&waiting(NAME, "lines")), "{said}");
+    offers("two");
+    let (done, said) = updated(
+        &home,
+        &yes(update_of()),
+        &built_new,
+        Some(&mut only_the_diff),
+    );
+    assert_eq!(done, Ok(ExitCode::SUCCESS));
+    assert!(said.contains(&waiting(NAME, "lines")), "{said}");
 }
 
 #[test]
