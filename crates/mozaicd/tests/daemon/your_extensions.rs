@@ -436,6 +436,120 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     assert!(again["value"].as_str().unwrap().contains("yours already"));
 }
 
+fn titled(content: &serde_json::Value, title: &str) -> Option<serde_json::Value> {
+    content
+        .as_array()?
+        .iter()
+        .find(|block| block["_tag"] == "banner" && block["title"] == title)
+        .cloned()
+}
+
+#[tokio::test]
+#[ignore = "loads the built extensions, which the real tier builds"]
+async fn changing_a_builtin_without_rust_shows_what_it_needs_until_nothing_is_missing() {
+    let bare = Bare::with_git();
+    for program in ["env", "xcode-select"] {
+        bare.stand_in(
+            &format!("bin/{program}"),
+            &format!("exec /usr/bin/{program} \"$@\""),
+        );
+    }
+    let bin = bare.root().join("bin");
+    let builtins = bare.root().join("builtins");
+    for name in [
+        "devtools",
+        "catalog",
+        "workspace",
+        "canvas",
+        "terminal",
+        "file",
+        "git",
+    ] {
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
+    }
+    let daemon = Daemon::start_with(tempfile::tempdir().unwrap(), |paths| {
+        paths.builtins = builtins;
+        written(
+            &paths.home.join(".profile"),
+            &format!("export PATH='{}'\n", bin.display()),
+        );
+    });
+    let mut window = Client::connect(&daemon.paths.socket()).await.unwrap();
+    window.patience = BUILDING;
+    watch(
+        &mut window,
+        1,
+        "mozaic:catalog",
+        "mozaic:catalog/section",
+        json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}}),
+    )
+    .await;
+
+    let mut page = Client::connect(&daemon.paths.socket()).await.unwrap();
+    page.patience = BUILDING;
+    let opened = ask(
+        &mut page,
+        2,
+        "mozaic:catalog",
+        "mozaic:catalog/show",
+        json!({"pkg": ":new"}),
+    )
+    .await;
+    assert_eq!(opened["_tag"], "ok", "{opened}");
+    answer_where(&mut window, 1, |content| {
+        titled(content, "Making extensions needs Rust").is_some()
+    })
+    .await;
+    let refused = ask(
+        &mut page,
+        3,
+        "mozaic:catalog",
+        "mozaic:devtools/customize",
+        json!({"name": "git"}),
+    )
+    .await;
+    assert_eq!(refused["_tag"], "err", "{refused}");
+    assert_eq!(
+        refused["value"],
+        "Changing extensions needs Rust; Extensions shows how to set it up"
+    );
+    assert!(!daemon.paths.config.join("extensions/git").exists());
+    let needs = "Changing extensions needs Rust";
+    let content = answer_where(&mut window, 1, |content| titled(content, needs).is_some()).await;
+    let offer = titled(&content, needs).unwrap();
+    assert_eq!(
+        offer["detail"],
+        "Mozaic builds it on this Mac. Still missing: Rust, wasm-tools."
+    );
+    assert_eq!(
+        offer["primary"]["request"],
+        "mozaic:devtools/install-building-tools"
+    );
+
+    for (tool, version) in [
+        ("cargo", "cargo 1.99.1"),
+        ("rustc", "rustc 1.99.1"),
+        ("wasm-tools", "wasm-tools 1.240.0"),
+    ] {
+        bare.stand_in(&format!("bin/{tool}"), &format!("echo '{version}'"));
+    }
+    let looked = ask(
+        &mut page,
+        4,
+        "mozaic:catalog",
+        "mozaic:devtools/check-building-tools",
+        json!({}),
+    )
+    .await;
+    assert_eq!(looked["_tag"], "ok", "{looked}");
+    let content = answer_where(&mut window, 1, |content| {
+        titled(content, "Ready to build").is_some()
+    })
+    .await;
+    let ready = titled(&content, "Ready to build").unwrap();
+    assert_eq!(ready["primary"]["request"], "mozaic:devtools/customize");
+}
+
 fn committed(folder: &Path, message: &str) {
     for args in [
         vec!["add", "--all"],
@@ -1059,9 +1173,14 @@ fn notes(root: &Path, name: &str) -> PathBuf {
 }
 
 fn bumped(root: &Path, folder: &Path) -> String {
+    bumped_to(root, folder, &[])
+}
+
+fn bumped_to(root: &Path, folder: &Path, to: &[&str]) -> String {
     let output = mozaic_command(root)
         .args(["ext", "bump"])
         .arg(folder)
+        .args(to)
         .env("HOME", root.join("home"))
         .output()
         .unwrap();
@@ -1172,6 +1291,118 @@ fn bump_keeps_the_old_shape_in_history_and_stubs_its_upcasters_before_or_after_t
     assert!(said.contains("Added note_taken_0_1_0"), "{said}");
     assert!(read(&before.join("wit/notes.wit")).contains("@0.2.0;"));
     assert!(read(&before.join("src/folds.rs")).contains(stub));
+}
+
+#[test]
+fn bump_makes_a_patch_when_you_only_add_and_raises_it_when_that_stops_being_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+    let with = |version: &str, field: &str| {
+        NOTES_0_1_0
+            .replace("@0.1.0;", &format!("@{version};"))
+            .replace(
+                "    text: string,\n",
+                &format!("    text: string,\n    {field},\n"),
+            )
+    };
+    let stub = "    fn note_taken_0_1_0(old: v0_1_0::NoteTaken) -> NoteTaken {\n        NoteTaken {\n            text: old.text,\n            pinned: None,\n        }\n    }\n";
+    for (name, patch, raise, raised) in [
+        ("chosen", vec![], vec![], "0.2.0"),
+        (
+            "named",
+            vec!["--to", "0.1.4"],
+            vec!["--to", "0.5.0"],
+            "0.5.0",
+        ),
+    ] {
+        let folder = notes(root, name);
+        let wit = folder.join("wit/notes.wit");
+        let version = patch.get(1).copied().unwrap_or("0.1.1");
+        written(&wit, &with("0.1.0", "pinned: option<bool>"));
+        let said = bumped_to(root, &folder, &patch);
+        assert!(
+            said.starts_with(&format!(
+                "Bumped me:notes to {version}; wit/history/notes@0.1.0.wit keeps 0.1.0.\nIt's a patch: nothing that was there changed, so extensions that use it keep loading.\nAdded note_taken_0_1_0 to src/folds.rs"
+            )),
+            "{said}"
+        );
+        assert_eq!(read(&wit), with(version, "pinned: option<bool>"));
+        assert_eq!(
+            read(&folder.join("wit/history/notes@0.1.0.wit")),
+            NOTES_0_1_0
+        );
+        assert!(read(&folder.join("src/folds.rs")).contains(stub));
+        assert!(bumped(root, &folder).contains(&format!("is already at {version}")));
+
+        written(&wit, &with(version, "pinned: bool"));
+        let said = bumped_to(root, &folder, &raise);
+        assert!(
+            said.starts_with(&format!(
+                "Raised me:notes from {version} to {raised}: me:notes/note-taken changed since your last commit."
+            )),
+            "{said}"
+        );
+        assert_eq!(read(&wit), with(raised, "pinned: bool"));
+        let kept: Vec<_> = std::fs::read_dir(folder.join("wit/history"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(kept, ["notes@0.1.0.wit"]);
+        assert!(bumped(root, &folder).contains(&format!("is already at {raised}")));
+    }
+}
+
+#[test]
+fn a_patch_written_by_hand_is_raised_with_its_history_and_stubs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let folder = notes(root, "by-hand");
+    let wit = folder.join("wit/notes.wit");
+    let broken = NOTES_0_1_0.replace(
+        "    text: string,\n",
+        "    text: string,\n    pinned: bool,\n",
+    );
+    written(&wit, &broken.replace("@0.1.0;", "@0.1.1;"));
+    let said = bumped(root, &folder);
+    assert!(
+        said.starts_with("Raised me:notes from 0.1.1 to 0.2.0"),
+        "{said}"
+    );
+    assert!(said.contains("Added note_taken_0_1_0"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("wit/history/notes@0.1.0.wit")).unwrap(),
+        NOTES_0_1_0
+    );
+
+    let folder = notes(root, "by-hand-too-low");
+    written(
+        &folder.join("wit/notes.wit"),
+        &broken.replace("@0.1.0;", "@0.1.1;"),
+    );
+    let said = bumped_to(root, &folder, &["--to", "0.1.5"]);
+    assert!(
+        said.starts_with(
+            "Raised me:notes from 0.1.1 to 0.1.5: me:notes/note-taken changed since your last commit.\nme:notes/note-taken changed, so this needs 0.2.0, not 0.1.5"
+        ),
+        "{said}"
+    );
+
+    let gone = "package me:notes@0.1.1;\n\ninterface facts {\n}\n";
+    let folder = notes(root, "gone");
+    written(&folder.join("wit/notes.wit"), gone);
+    let output = mozaic_command(root)
+        .args(["ext", "bump"])
+        .arg(&folder)
+        .env("HOME", root.join("home"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("wit/notes.wit")).unwrap(),
+        gone
+    );
+    assert!(!folder.join("wit/history").exists());
 }
 
 fn new_extension(config: &Path, args: &[&str]) -> Output {

@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.10.0;
+package mozaic:devtools@0.10.1;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -438,6 +438,10 @@ interface requests {
   build-extension: func(url: string) -> result<_, string>;
   /// Adds the extension at the git URL `url`, as `mozaic ext add` does, the way `preview-extension` or `build-extension` last found it: the release whose files it checked, refused when they have changed since, or its source. Fails until one of them has looked at it since the extension builder started. Answers with what it said.
   add-extension: func(url: string) -> result<string, string>;
+  /// Looks for the tools extensions are built with, as `mozaic doctor --building` does, and notes what is missing for the pages of Extensions that offer to install them.
+  check-building-tools: func() -> result<_, string>;
+  /// Opens the Set up Rust workspace, whose terminal runs `mozaic doctor --building`, which asks before each command that installs something, and looks again until nothing is missing.
+  install-building-tools: func() -> result<_, string>;
   /// Builds your extension `name` and runs its tests with mozaic test. Answers with cargo's summary.
   run-tests: func(name: string) -> result<string, string>;
   /// Asks your agent to review your changes to your copy of Mozaic's extension `name` and offer them back as a pull request that carries the review, in a terminal in the copy's folder, opening its workspace when none has one. Answers with where it went; the pull request is recorded when your agent has opened it.

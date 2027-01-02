@@ -9,7 +9,9 @@ use mozaic_witgen::{Catalog, Entry, WitPackage};
 use mozaicd::Paths;
 
 use crate::build::{Location, Problem};
-use crate::bump::{committed, package_of, package_wit, read, wit_dirs};
+use crate::bump::{
+    committed, next_version, package_of, package_wit, read, still_accepted, wit_dirs,
+};
 use crate::engines;
 
 pub const DOCS: &str = "docs";
@@ -350,15 +352,34 @@ fn unbumped(
     let Some(package) = package_of(source.text) else {
         return Ok(None);
     };
-    let published = package_of(&head).is_some_and(|head| head.version == package.version);
-    if !published || head == source.text || only_commit(folder) {
-        return Ok(None);
-    }
-    let old = WitPackage::load_text_beside(source.path, &head, beside).map_err(wit_error)?;
-    let Some(type_name) = lints::changed(&old, current).map_err(wit_error)? else {
+    let Some(published) = package_of(&head) else {
         return Ok(None);
     };
-    let message = unbumped_message(&type_name, &package.name, &package.version);
+    let same = published.version == package.version;
+    if same && (head == source.text || only_commit(folder))
+        || !same && !still_accepted(&published.version, &package.version)
+    {
+        return Ok(None);
+    }
+    let old = match WitPackage::load_text_beside(source.path, &head, beside) {
+        Ok(old) => old,
+        Err(_) if !same => return Ok(None),
+        Err(error) => return Err(wit_error(error)),
+    };
+    let changed = if same {
+        lints::changed
+    } else {
+        lints::breaking
+    };
+    let Some(type_name) = changed(&old, current).map_err(wit_error)? else {
+        return Ok(None);
+    };
+    let message = if same {
+        unbumped_message(&type_name, &package.name, &package.version)
+    } else {
+        let needed = next_version(&published.version)?;
+        too_low_message(&type_name, &needed, &package.version)
+    };
     let mut needles = source.declared(&type_name);
     needles.push(format!("package {}@", package.name));
     Ok(Some(source.finding(BUMP, message, &needles)))
@@ -371,6 +392,12 @@ fn only_commit(folder: &Path) -> bool {
 fn unbumped_message(type_name: &str, package: &str, version: &str) -> String {
     format!(
         "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
+    )
+}
+
+fn too_low_message(type_name: &str, needed: &str, version: &str) -> String {
+    format!(
+        "`{type_name}` changed since the last commit, so this needs {needed}, not {version}; run mozaic ext bump"
     )
 }
 
@@ -798,43 +825,82 @@ mod tests {
         );
     }
 
+    const NOTES_WIT: &str = "package me:notes@0.1.0;\n\ninterface facts {\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{note-taken};\n}\n";
+
+    fn holding(field: &str) -> String {
+        NOTES_WIT.replace("text: string,", &format!("text: string,\n    {field},"))
+    }
+
+    fn git(folder: &Path, args: &[&str]) {
+        let mut git = std::process::Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                git.env_remove(name);
+            }
+        }
+        git.args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .unwrap();
+    }
+
+    fn unbumped_after(commits: &[&str], edited: &str) -> Option<String> {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("wit")).unwrap();
+        let path = dir.path().join("wit/notes.wit");
+        git(dir.path(), &["init", "-q"]);
+        for committed in commits {
+            std::fs::write(&path, committed).unwrap();
+            git(dir.path(), &["add", "."]);
+            git(dir.path(), &["commit", "-q", "-m", "commit"]);
+        }
+        let current = WitPackage::load_text_beside(&path, edited, &[]).unwrap();
+        let source = Source {
+            path: &path,
+            text: edited,
+        };
+        unbumped(dir.path(), &source, &current, &[])
+            .unwrap()
+            .map(|finding| finding.message)
+    }
+
     #[test]
     fn an_extension_with_only_its_first_commit_is_not_told_to_bump() {
-        let wit = "package me:notes@0.1.0;\n\ninterface facts {\n  record note-taken {\n    text: string,\n  }\n}\n\ninterface folds {\n  use facts.{note-taken};\n}\n";
-        let changed = wit.replace("text: string,", "text: string,\n    tags: list<string>,");
-        let finding = |commits: usize| {
-            let dir = tempfile::tempdir().unwrap();
-            std::fs::create_dir(dir.path().join("wit")).unwrap();
-            let path = dir.path().join("wit/notes.wit");
-            let git = |args: &[&str]| {
-                std::process::Command::new("git")
-                    .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-                    .args(args)
-                    .current_dir(dir.path())
-                    .output()
-                    .unwrap()
-            };
-            git(&["init", "-q"]);
-            for number in 0..commits {
-                std::fs::write(&path, if number == 0 { wit } else { &changed }).unwrap();
-                git(&["add", "."]);
-                git(&["commit", "-q", "-m", "commit"]);
-            }
-            std::fs::write(
-                &path,
-                changed.replace("text: string,", "text: string,\n    when: u64,"),
-            )
-            .unwrap();
-            let text = std::fs::read_to_string(&path).unwrap();
-            let current = WitPackage::load_text_beside(&path, &text, &[]).unwrap();
-            let source = Source {
-                path: &path,
-                text: &text,
-            };
-            unbumped(dir.path(), &source, &current, &[]).unwrap()
+        let (tagged, timed) = (holding("tags: list<string>"), holding("when: u64"));
+        assert_eq!(unbumped_after(&[NOTES_WIT], &timed), None);
+        assert!(unbumped_after(&[NOTES_WIT, &tagged], &timed).is_some());
+    }
+
+    #[test]
+    fn a_patch_that_changed_what_was_there_needs_the_next_version() {
+        let at = |version: &str, field: &str| holding(field).replace("@0.1.0", version);
+        let needs = |next: &str, now: &str| {
+            Some(format!(
+                "`me:notes/note-taken` changed since the last commit, so this needs {next}, not {now}; run mozaic ext bump"
+            ))
         };
-        assert!(finding(1).is_none());
-        assert!(finding(2).is_some());
+        let first = [NOTES_WIT];
+        assert_eq!(
+            unbumped_after(&first, &at("@0.1.1", "when: u64")),
+            needs("0.2.0", "0.1.1")
+        );
+        assert_eq!(
+            unbumped_after(&first, &at("@0.1.1", "when: option<u64>")),
+            None
+        );
+        assert_eq!(unbumped_after(&first, &at("@0.2.0", "when: u64")), None);
+        let unreadable = NOTES_WIT.replace("  record", "  use me:gone/types@0.1.0.{id};\n  record");
+        assert_eq!(
+            unbumped_after(&[&unreadable], &at("@0.1.1", "when: u64")),
+            None
+        );
+        let stable = NOTES_WIT.replace("@0.1.0", "@1.4.2");
+        assert_eq!(
+            unbumped_after(&[&stable], &at("@1.5.0", "when: u64")),
+            needs("2.0.0", "1.5.0")
+        );
+        assert_eq!(unbumped_after(&[&stable], &at("@2.0.0", "when: u64")), None);
     }
 
     #[test]

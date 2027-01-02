@@ -301,7 +301,7 @@ impl Needs {
     pub fn to_build(source: &Path) -> Needs {
         Needs {
             git: false,
-            tools: source.join("Cargo.toml").is_file() || crate::panel::is_panel(source),
+            tools: crate::source::compiles(source),
         }
     }
 
@@ -550,7 +550,7 @@ fn wanted_rust(sdk: &Path) -> String {
         .unwrap_or_else(|| RUST.to_owned())
 }
 
-fn json_of(check: &Check) -> serde_json::Value {
+fn json_of(check: &Check, optional: bool) -> serde_json::Value {
     let fix = match &check.fix {
         Some(Fix::Run(line)) => serde_json::json!({ "run": line }),
         Some(Fix::Visit(url)) => serde_json::json!({ "visit": url }),
@@ -560,7 +560,7 @@ fn json_of(check: &Check) -> serde_json::Value {
         "name": check.name,
         "problem": check.problem,
         "fix": fix,
-        "optional": check.group == SHARING,
+        "optional": optional,
     })
 }
 
@@ -568,7 +568,7 @@ pub fn setup_json(found: &Found) -> String {
     let setup: Vec<serde_json::Value> = checks(found, RUST)
         .iter()
         .filter(|check| check.group == YOUR_AGENT || check.group == SHARING)
-        .map(json_of)
+        .map(|check| json_of(check, check.group == SHARING))
         .collect();
     serde_json::Value::Array(setup).to_string()
 }
@@ -580,8 +580,16 @@ fn building(found: &Found, wanted: &str) -> Vec<Check> {
         .collect()
 }
 
+fn is_unmet_by_rustup(check: &Check) -> bool {
+    check.problem.is_some() && (check.name.starts_with("Rust") || check.name.ends_with(" target"))
+}
+
 fn building_json(found: &Found, wanted: &str) -> String {
-    let building = building(found, wanted).iter().map(json_of).collect();
+    let builds_as_it_is = missing_rust(found, wanted).is_empty();
+    let building = building(found, wanted)
+        .iter()
+        .map(|check| json_of(check, builds_as_it_is && is_unmet_by_rustup(check)))
+        .collect();
     serde_json::Value::Array(building).to_string()
 }
 
@@ -933,6 +941,39 @@ mod tests {
                 "fix": { "run": "brew install wasm-tools" },
                 "optional": false
             })
+        );
+    }
+
+    #[test]
+    fn rust_that_builds_without_rustup_is_optional_in_the_building_list() {
+        let needed = |found: &Found| -> Vec<String> {
+            let listed: Vec<serde_json::Value> =
+                serde_json::from_str(&building_json(found, "1.99")).unwrap();
+            listed
+                .iter()
+                .filter(|check| !check["problem"].is_null() && check["optional"] == false)
+                .map(|check| check["name"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let homebrews = Found {
+            rustup: false,
+            targets: Vec::new(),
+            wasm_tools: None,
+            ..ready()
+        };
+        assert_eq!(needed(&homebrews), ["wasm-tools"]);
+        let none = Found {
+            rustc: None,
+            ..homebrews
+        };
+        assert_eq!(
+            needed(&none),
+            [
+                "Rust",
+                "wasm32-unknown-unknown target",
+                "wasm32-wasip2 target",
+                "wasm-tools"
+            ]
         );
     }
 

@@ -1,5 +1,5 @@
 /// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
-package mozaic:catalog@0.8.0;
+package mozaic:catalog@0.8.1;
 
 interface types {
   use mozaic:ui/scratch@0.1.0.{scratch-kind};
@@ -135,6 +135,8 @@ interface types {
     added: bool,
     /// What it would add and ask for, or why it couldn't.
     said: string,
+    /// Whether the next step needs the tools extensions are built with.
+    needs-tools: option<bool>,
   }
 
   /// The Mozaic checkout whose own extensions are rebuilt from source, and how its last build went.
@@ -263,7 +265,7 @@ interface facts {
     pkg: string,
   }
 
-  /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together.
+  /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before a shipped extension's package shows what changing it still needs.
   record shown {
     pkg: option<string>,
   }
@@ -291,6 +293,12 @@ interface facts {
   /// Where your agent changes one of Mozaic's extensions, as devtools' Core changes setting says: the Mozaic checkout's folder (empty when none is set) when it changes them there, on a branch, or none when it makes your own copy.
   record core-changes-noted {
     checkout: option<string>,
+  }
+
+  /// What building an extension on this Mac still needs, as devtools last looked: each missing tool in a few words, such as Rust, and whether you are installing them in the Set up Rust workspace now.
+  record building-tools-noted {
+    missing: list<string>,
+    setting-up: bool,
   }
 
   /// The templates a new extension can start from, found when the catalog starts.
@@ -407,7 +415,7 @@ interface facts {
 interface folds {
   use facts.{
     extensions-loaded, extension-stopped, extension-restarted, shown, progress-noted, progress-dropped, preview-noted, checkout-noted,
-    core-changes-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
+    core-changes-noted, building-tools-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
     store-about-read, shown-me, show-me-asked, show-me-failed, show-me-interrupted, comments-noted,
     reads-noted, panel-found, panel-kept, panel-let-go, saved-scripts-noted,
   };
@@ -422,7 +430,7 @@ interface requests {
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/shell-command@0.1.0.{printed};
 
-  /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together.
+  /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before a shipped extension's package shows what changing it still needs.
   show: func(pkg: option<string>) -> result<_, string>;
   /// Notes how one of your extensions is doing, for its row and its page, from the extension that builds it.
   note-progress: func(progress: progress) -> result<_, string>;
@@ -442,6 +450,8 @@ interface requests {
   note-checkout: func(checkout: option<checkout>) -> result<_, string>;
   /// Notes where your agent changes one of Mozaic's extensions, as devtools' Core changes setting says: the Mozaic checkout's folder (empty when none is set) or none for your own copy, for a shipped extension's page.
   note-core-changes: func(checkout: option<string>) -> result<_, string>;
+  /// Notes which tools building an extension still needs, and whether you are installing them now, from the extension that builds them.
+  note-building-tools: func(missing: list<string>, setting-up: bool) -> result<_, string>;
   /// Switches the Extensions app between `installed` and `store`, reading the store pages when it shows the store.
   pick-view: func(chosen: string) -> result<_, string>;
   /// Opens your change to the copy `name` beside your agent, in the Your change panel.
