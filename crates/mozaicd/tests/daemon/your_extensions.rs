@@ -763,6 +763,60 @@ fn a_command_run_from_a_mozaic_terminal_keeps_to_the_tests_own_folders() {
     assert_eq!(std::fs::read_dir(&other).unwrap().count(), 1);
 }
 
+#[test]
+fn a_download_is_listed_and_removed_by_name_and_never_changed_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("builtins")).unwrap();
+    std::fs::create_dir_all(root.join("installed/.records")).unwrap();
+    let folder = root.join("installed/kim-queue");
+    written(&folder.join("mozaic.toml"), "");
+    written(
+        &folder.join("wit/queue.wit"),
+        "/// Keeps a queue.\npackage kim:queue@0.3.0;\n",
+    );
+    let run = |args: &[&str]| {
+        mozaic_command(root)
+            .args(args)
+            .env("HOME", root.join("home"))
+            .env("MOZAIC_BUILTINS", root.join("builtins"))
+            .env("MOZAIC_SDK", repo())
+            .env("MOZAIC_WIT", repo().join("wit"))
+            .output()
+            .unwrap()
+    };
+    let list = || String::from_utf8(run(&["ext", "list"]).stdout).unwrap();
+    let listed = "kim:queue (downloaded, 0.3.0): Keeps a queue.\n";
+    assert!(list().starts_with(listed), "{}", list());
+    let given = folder.display().to_string();
+    for args in [
+        &["ext", "diff", "queue"][..],
+        &["ext", "bump", &given],
+        &["ext", "link", &given],
+        &["build", &given],
+        &["test", &given],
+    ] {
+        let refused = run(args);
+        assert_eq!(refused.status.code(), Some(2), "{args:?}");
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert_eq!(
+            said,
+            format!(
+                "mozaic {}: kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change\n",
+                args[0]
+            )
+        );
+    }
+    let removed = run(&["ext", "remove", "queue"]);
+    assert_eq!(
+        String::from_utf8_lossy(&removed.stdout),
+        "removed kim:queue: it's in the Trash as kim-queue, and Mozaic stops running it when it next starts\n"
+    );
+    assert!(root.join("home/.Trash/kim-queue/mozaic.toml").is_file());
+    assert!(!root.join("config").exists());
+    assert_eq!(list(), "");
+}
+
 fn shipped_copy(root: &Path, name: &str) -> PathBuf {
     let copy = root.join("config/extensions").join(name);
     written(&copy.join("src/lib.rs"), "fn shipped() {}\n");

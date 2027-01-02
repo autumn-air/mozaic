@@ -2,8 +2,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use mozaicd::installed::{self, Download};
 use mozaicd::{BUILDING, Paths};
 
+use crate::bump::package_in;
 use crate::git;
 
 pub const GUIDE: &str = "AGENTS.md";
@@ -118,14 +120,14 @@ fn human(name: &str) -> String {
 
 struct Installed {
     folder: PathBuf,
-    yours: bool,
+    whose: String,
 }
 
-fn installed_extensions(paths: &Paths) -> BTreeMap<String, Installed> {
+fn installed_extensions(paths: &Paths) -> Vec<(String, Installed)> {
     let mut found = BTreeMap::new();
-    for (dir, yours) in [
-        (paths.builtins.clone(), false),
-        (paths.your_extensions(), true),
+    for (dir, whose) in [
+        (paths.builtins.clone(), ""),
+        (paths.your_extensions(), " (yours)"),
     ] {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let folder = entry.path();
@@ -136,23 +138,55 @@ fn installed_extensions(paths: &Paths) -> BTreeMap<String, Installed> {
                 continue;
             };
             if folder.join("mozaic.toml").is_file() {
-                found.insert(name, Installed { folder, yours });
+                let whose = whose.to_owned();
+                found.insert(name, Installed { folder, whose });
             }
         }
     }
-    found
+    let downloads = installed::downloads(paths).unwrap_or_default();
+    let mut all: Vec<(String, Installed)> = found
+        .into_iter()
+        .chain(
+            downloads
+                .into_iter()
+                .filter(|download| download.folder.join("mozaic.toml").is_file())
+                .map(|download| {
+                    let whose = downloaded(paths, &download);
+                    let Download { folder, name } = download;
+                    (name, Installed { folder, whose })
+                }),
+        )
+        .collect();
+    all.sort_by(|(one, _), (other, _)| one.cmp(other));
+    all
+}
+
+fn downloaded(paths: &Paths, Download { folder, name }: &Download) -> String {
+    let version = package_in(folder).map_or_else(String::new, |own| format!(", {}", own.version));
+    let under = match installed::holding(&paths.your_extensions(), name) {
+        Some(_) => "; your fork runs in its place",
+        None => "",
+    };
+    format!(" (downloaded{version}{under})")
 }
 
 pub fn list() -> Result<ExitCode, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
-    for (name, Installed { folder, yours }) in installed_extensions(&paths) {
-        let mine = if yours { " (yours)" } else { "" };
-        println!("{name}{mine}: {}", package_doc(&folder));
-        if let Some(wit) = wit_file(&folder) {
-            println!("  {}", wit.display());
-        }
+    for line in listed(&paths) {
+        println!("{line}");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn listed(paths: &Paths) -> Vec<String> {
+    installed_extensions(paths)
+        .into_iter()
+        .flat_map(|(name, Installed { folder, whose })| {
+            let said = format!("{name}{whose}: {}", package_doc(&folder));
+            let wit = wit_file(&folder).map(|wit| format!("  {}", wit.display()));
+            std::iter::once(said).chain(wit)
+        })
+        .collect()
 }
 
 fn new_guide(template: &str, more: &str) -> String {
@@ -278,6 +312,7 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
 
     #[test]
     fn every_rust_templates_guide_names_its_files_the_loop_and_the_agents_tools() {
@@ -329,6 +364,52 @@ mod tests {
             real.canonicalize().unwrap().join("extensions/notes")
         );
         assert!(folder.join(BUILDING).is_file());
+    }
+
+    #[test]
+    fn a_download_is_listed_by_its_whole_name_beside_yours_and_the_shipped_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        let headed = || -> Vec<String> {
+            listed(&paths)
+                .into_iter()
+                .filter(|line| !line.starts_with(' '))
+                .collect()
+        };
+        downloads::holding(&paths.builtins.join("git"), "mozaic:git", "0.1.0");
+        downloads::holding(&paths.builtins.join("web"), "mozaic:web", "0.1.0");
+        downloads::installed(&paths.data, "kim:git", "0.3.0");
+        assert_eq!(
+            headed(),
+            [
+                "git: Keeps a queue.",
+                "kim:git (downloaded, 0.3.0): Keeps a queue.",
+                "web: Keeps a queue.",
+            ]
+        );
+        downloads::holding(
+            &paths.your_extensions().join("kim-git"),
+            "me:kim-git",
+            "0.1.0",
+        );
+        downloads::holding(&paths.your_extensions().join("git"), "kim:git", "0.4.0");
+        std::fs::create_dir_all(paths.installed().join("kim-half")).unwrap();
+        assert_eq!(
+            headed(),
+            [
+                "git (yours): Keeps a queue.",
+                "kim-git (yours): Keeps a queue.",
+                "kim:git (downloaded, 0.3.0; your fork runs in its place): Keeps a queue.",
+                "web: Keeps a queue.",
+            ]
+        );
+        assert!(listed(&paths).contains(&format!(
+            "  {}",
+            paths
+                .installed()
+                .join("kim-git/wit/extension.wit")
+                .display()
+        )));
     }
 
     #[test]

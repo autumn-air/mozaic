@@ -7,6 +7,41 @@ pub fn folder_of(data: &Path, package: &str) -> PathBuf {
     data.join("installed").join(package.replace(':', "-"))
 }
 
+pub fn holding(folder: &Path, package: &str, version: &str) -> PathBuf {
+    std::fs::create_dir_all(folder.join("wit")).unwrap();
+    std::fs::write(folder.join("mozaic.toml"), "").unwrap();
+    std::fs::write(
+        folder.join("wit/extension.wit"),
+        format!("/// Keeps a queue.\npackage {package}@{version};\n"),
+    )
+    .unwrap();
+    folder.to_owned()
+}
+
+pub fn installed(data: &Path, package: &str, version: &str) -> PathBuf {
+    let folder = holding(&folder_of(data, package), package, version);
+    recorded(&folder, package);
+    folder
+}
+
+pub fn snapshot(folder: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+    let mut found: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .flat_map(|path| {
+            if path.is_dir() {
+                let inside = snapshot(&path);
+                std::iter::once((path, None)).chain(inside).collect()
+            } else {
+                let held = std::fs::read(&path).ok();
+                vec![(path, held)]
+            }
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 pub fn recorded(folder: &Path, package: &str) {
     let record = json!({
         "format": 1,

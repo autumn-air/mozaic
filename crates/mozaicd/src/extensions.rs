@@ -1068,7 +1068,7 @@ fn didnt_load(root: &Path, whose: Whose, reason: &str) -> String {
     )
 }
 
-fn package_in(root: &Path) -> Option<String> {
+pub(crate) fn package_in(root: &Path) -> Option<String> {
     let file = package_file(&root.join("wit")).ok()?;
     package_line(&std::fs::read_to_string(file).ok()?)
 }

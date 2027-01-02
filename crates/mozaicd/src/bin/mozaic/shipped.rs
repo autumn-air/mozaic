@@ -1,5 +1,5 @@
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use mozaicd::Paths;
@@ -8,6 +8,14 @@ use crate::{git, scaffold};
 
 pub const BRANCH: &str = "shipped";
 const HEAD: &str = "refs/heads/shipped";
+
+pub fn source(paths: &Paths, name: &str) -> PathBuf {
+    paths.sdk.join("extensions").join(name)
+}
+
+pub fn ships(paths: &Paths, name: &str) -> bool {
+    source(paths, name).join("mozaic.toml").is_file()
+}
 
 pub fn newer(name: &str) -> Result<ExitCode, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
@@ -65,8 +73,8 @@ fn tree_of(paths: &Paths, copy: &Path, source: &Path, name: &str) -> Result<Stri
 }
 
 pub fn take_in(paths: &Paths, copy: &Path, name: &str) -> Result<(), String> {
-    let source = paths.sdk.join("extensions").join(name);
-    if !source.join("mozaic.toml").is_file() {
+    let source = source(paths, name);
+    if !ships(paths, name) {
         return Err(format!(
             "Mozaic no longer ships an extension named {name} (looked in {})",
             source.display()

@@ -185,6 +185,7 @@ fn extension(args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
             folder.display()
         ));
     }
+    ext::refuse_download(&folder)?;
     let repo = checkout(&folder);
     Ok((folder, repo))
 }
@@ -250,6 +251,18 @@ mod tests {
         let folder = repo().join("extensions/agent");
         let (found, checkout) = extension(&[folder.display().to_string()]).unwrap();
         assert_eq!((found, checkout), (folder, Some(repo())));
+    }
+
+    #[test]
+    fn a_download_isnt_tested_and_keeps_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = downloads::installed(dir.path(), "kim:queue", "0.3.0");
+        let before = downloads::snapshot(dir.path());
+        assert_eq!(
+            test(&[folder.display().to_string()]).unwrap_err(),
+            "kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change"
+        );
+        assert_eq!(downloads::snapshot(dir.path()), before);
     }
 
     #[test]

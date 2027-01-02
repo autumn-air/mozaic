@@ -26,6 +26,7 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         Some(folder) => PathBuf::from(folder),
         None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
     };
+    crate::ext::refuse_download(&folder)?;
     let code = bump_in(&folder, to)?;
     let yours = crate::folders::paths()
         .ok()
@@ -142,11 +143,15 @@ pub(crate) fn package_wit(folder: &Path) -> Result<PathBuf, String> {
     }
 }
 
+pub(crate) fn package_in(folder: &Path) -> Option<Package> {
+    package_of(&read(&package_wit(folder).ok()?).ok()?)
+}
+
 pub(crate) fn wit_dirs(paths: &Paths) -> Result<Vec<PathBuf>, String> {
     let mut dirs =
         mozaic_witgen::repo_wit_dirs(&paths.sdk).map_err(|error| format!("{error:#}"))?;
     dirs.extend(
-        mozaic_witgen::extension_wit_dirs(&paths.your_extensions())
+        mozaic_witgen::extension_wit_dirs_beside(&paths.your_extensions(), &paths.installed())
             .map_err(|error| format!("{error:#}"))?,
     );
     Ok(dirs)
@@ -339,7 +344,42 @@ fn stubbed(folder: &Path, wit: &Path, beside: &[&Path]) -> Result<Vec<String>, S
 
 #[cfg(test)]
 mod tests {
-    use super::{next_version, with_stubs};
+    use std::path::PathBuf;
+
+    use mozaicd::Paths;
+
+    use super::{bump, next_version, wit_dirs, with_stubs};
+    use crate::downloads;
+
+    #[test]
+    fn a_download_isnt_bumped_and_keeps_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = downloads::installed(dir.path(), "kim:queue", "0.3.0");
+        let before = downloads::snapshot(dir.path());
+        for args in [vec![], vec!["--to".to_owned(), "1.0.0".to_owned()]] {
+            let given = std::iter::once(folder.display().to_string()).chain(args);
+            assert_eq!(
+                bump(&given.collect::<Vec<_>>()).unwrap_err(),
+                "kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change"
+            );
+        }
+        assert_eq!(downloads::snapshot(dir.path()), before);
+    }
+
+    #[test]
+    fn a_build_sees_a_downloads_types_until_a_folder_of_yours_holds_its_package() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        let beside = || -> Vec<PathBuf> {
+            let dirs = wit_dirs(&paths).unwrap();
+            dirs.into_iter().skip(1).collect()
+        };
+        let theirs = downloads::installed(&paths.data, "kim:queue", "0.3.0");
+        assert_eq!(beside(), [theirs.join("wit")]);
+        let yours = paths.your_extensions().join("queue");
+        downloads::holding(&yours, "kim:queue", "0.4.0");
+        assert_eq!(beside(), [yours.join("wit")]);
+    }
 
     #[test]
     fn a_version_bumps_its_minor_before_1_and_its_major_after() {

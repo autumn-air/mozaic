@@ -8,7 +8,7 @@ use mozaicd::{Limits, Paths, Settings, trashed};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
-use crate::bump::{package_of, package_wit};
+use crate::bump::package_in;
 use crate::share::agreed;
 
 const USAGE: &str =
@@ -244,6 +244,7 @@ fn swept_kinds(paths: &Paths) -> BTreeMap<String, Limits> {
         .map(|kind| (kind.to_owned(), Limits::default()))
         .into();
     let folders = [
+        paths.installed(),
         paths.builtins.clone(),
         paths.sdk.join("extensions"),
         paths.your_extensions(),
@@ -271,11 +272,7 @@ fn declared_kinds(folder: &Path) -> Vec<(String, Limits)> {
     else {
         return Vec::new();
     };
-    let Some(package) = package_wit(folder)
-        .ok()
-        .and_then(|wit| std::fs::read_to_string(wit).ok())
-        .and_then(|wit| package_of(&wit))
-    else {
+    let Some(package) = package_in(folder) else {
         return Vec::new();
     };
     declared
@@ -879,6 +876,7 @@ fn span_until(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
 
     const NOW: u64 = 100 * DAY_MS;
 
@@ -1017,6 +1015,25 @@ mod tests {
             retention.next_age_out_ms,
             Some(NOW - 8 * DAY_MS + 10 * DAY_MS)
         );
+    }
+
+    #[test]
+    fn a_downloads_kinds_are_swept_and_your_copys_limits_win() {
+        let (_dir, paths) = fixture();
+        let theirs = downloads::installed(&paths.data, "kim:queue", "0.3.0");
+        let declares = |folder: &Path, age: &str| {
+            std::fs::write(
+                folder.join("mozaic.toml"),
+                format!("[[swept-content]]\nkind = \"note\"\nmax-age = \"{age}\"\n"),
+            )
+            .unwrap();
+        };
+        declares(&theirs, "7d");
+        let limits = || age_ms(swept_kinds(&paths)["kim:queue/note"].max_age.unwrap().0);
+        assert_eq!(limits(), 7 * DAY_MS);
+        let yours = paths.your_extensions().join("queue");
+        declares(&downloads::holding(&yours, "kim:queue", "0.4.0"), "3d");
+        assert_eq!(limits(), 3 * DAY_MS);
     }
 
     fn extension_declaring(paths: &Paths, name: &str, swept: &str) {

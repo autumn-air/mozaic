@@ -155,10 +155,12 @@ fn arguments(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
             folder.display()
         ));
     }
+    crate::ext::refuse_download(&folder)?;
     let Some(into) = into else {
         return Ok((folder.clone(), folder));
     };
     let into = PathBuf::from(into);
+    crate::ext::refuse_download(&into)?;
     refuse_overlap(&folder, &into)?;
     Ok((folder, into))
 }
@@ -743,6 +745,7 @@ fn run_tool(command: &mut Command, what: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -856,6 +859,36 @@ mod tests {
         assert!(refused(&folder, &folder.join("wit/../")).contains("own folder"));
         assert!(refused(&folder, &folder.join("out/new")).contains("inside"));
         assert!(refused(&folder, folder.parent().unwrap()).contains("contains"));
+    }
+
+    #[test]
+    fn a_download_is_neither_built_nor_built_into_and_keeps_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let folder = downloads::installed(&root, "kim:queue", "0.3.0");
+        let mine = downloads::holding(&root.join("mine"), "me:queue", "0.1.0");
+        let before = downloads::snapshot(&root);
+        let (folder, mine) = (folder.display().to_string(), mine.display().to_string());
+        for given in [
+            vec![folder.clone()],
+            vec![folder.clone(), "--into".into(), mine.clone()],
+            vec![mine, "--into".into(), folder],
+        ] {
+            assert_eq!(
+                arguments(&given).unwrap_err(),
+                "kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change"
+            );
+        }
+        assert_eq!(downloads::snapshot(&root), before);
+    }
+
+    #[test]
+    fn a_folder_of_yours_whose_parent_is_named_installed_still_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let folder = downloads::holding(&root.join("installed/queue"), "me:queue", "0.1.0");
+        let found = arguments(&[folder.display().to_string()]).unwrap();
+        assert_eq!(found, (folder.clone(), folder));
     }
 
     #[test]

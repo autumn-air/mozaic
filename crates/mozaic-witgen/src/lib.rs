@@ -424,13 +424,22 @@ pub fn repo_build_script(repo: &str, wit: &str) -> anyhow::Result<()> {
     let (repo, wit) = (dir.join(repo), dir.join(wit));
     println!("cargo::rerun-if-env-changed=MOZAIC_SDK");
     println!("cargo::rerun-if-env-changed=MOZAIC_EXTENSIONS");
-    let mut dirs = match std::env::var_os("MOZAIC_EXTENSIONS") {
-        Some(yours) => extension_wit_dirs(Path::new(&yours))?,
-        None => Vec::new(),
-    };
-    let sdk = std::env::var_os("MOZAIC_SDK").map(PathBuf::from);
-    dirs.extend(repo_wit_dirs(sdk.as_deref().unwrap_or(&repo))?);
+    println!("cargo::rerun-if-env-changed=MOZAIC_INSTALLED");
+    let dirs = wit_dirs_named_by(|name| std::env::var_os(name).map(PathBuf::from), &repo)?;
     build_script_beside(&wit, &dirs.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+fn wit_dirs_named_by(
+    variable: impl Fn(&str) -> Option<PathBuf>,
+    repo: &Path,
+) -> anyhow::Result<Vec<PathBuf>> {
+    let folder = |name| variable(name).unwrap_or_default();
+    let mut dirs =
+        extension_wit_dirs_beside(&folder("MOZAIC_EXTENSIONS"), &folder("MOZAIC_INSTALLED"))?;
+    dirs.extend(repo_wit_dirs(
+        variable("MOZAIC_SDK").as_deref().unwrap_or(repo),
+    )?);
+    Ok(dirs)
 }
 
 pub fn build_script(wit: &Path) -> anyhow::Result<()> {
@@ -1576,5 +1585,42 @@ fn kind_name(kind: &TypeDefKind) -> &'static str {
         TypeDefKind::Map(..) => "map",
         TypeDefKind::FixedLengthList(..) => "fixed-length list",
         _ => "this type",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_reads_the_wit_of_yours_and_of_downloads_from_the_folders_it_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let wit = |folder: &str, package: &str| {
+            let wit = dir.path().join(folder).join("wit");
+            std::fs::create_dir_all(&wit).unwrap();
+            std::fs::write(wit.join("own.wit"), format!("package {package}@0.1.0;")).unwrap();
+            wit
+        };
+        let mine = wit("extensions/mine", "me:mine");
+        let theirs = wit("installed/kim-queue", "kim:queue");
+        let shared = |repo: &str| dir.path().join(repo).join("wit");
+        let named = |told: &[(&str, &str)]| {
+            let variable = |name: &str| {
+                told.iter()
+                    .find(|(each, _)| *each == name)
+                    .map(|(_, folder)| dir.path().join(folder))
+            };
+            wit_dirs_named_by(variable, &dir.path().join("repo")).unwrap()
+        };
+        let extensions = ("MOZAIC_EXTENSIONS", "extensions");
+        let installed = ("MOZAIC_INSTALLED", "installed");
+        assert_eq!(named(&[]), [shared("repo")]);
+        assert_eq!(named(&[extensions]), [mine.clone(), shared("repo")]);
+        assert_eq!(
+            named(&[extensions, installed, ("MOZAIC_SDK", "sdk")]),
+            [mine, theirs.clone(), shared("sdk")]
+        );
+        wit("extensions/queue", "kim:queue");
+        assert!(!named(&[extensions, installed]).contains(&theirs));
     }
 }
