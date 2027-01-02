@@ -178,8 +178,12 @@ fn kept_engines(
 }
 
 fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
+    if let Some(why) = pins::repeated(staged) {
+        return Ok(format!("Your agent won't see its tools: {why}\n"));
+    }
     let before = match pins::pinned(folder)? {
         Some(pinned) => pinned,
+        None if pins::repeated(folder).is_some() => pins::Definitions::new(),
         None => defined(paths, folder)?,
     };
     Ok(pins::shown(&pins::changes(
@@ -703,6 +707,34 @@ mod tests {
                 .unwrap()
                 .contains("a | 2 +-")
         );
+    }
+
+    fn offering(folder: &Path, tools: &str) {
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        let wit = "package acme:queue@0.1.0;\n\ninterface requests {\n  /// Clears it.\n  clear: func() -> result<_, string>;\n}\n";
+        std::fs::write(folder.join("wit/queue.wit"), wit).unwrap();
+        std::fs::write(folder.join("mozaic.toml"), tools).unwrap();
+    }
+
+    #[test]
+    fn an_update_that_lists_a_tool_twice_says_so_and_one_that_mends_it_goes_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        std::fs::create_dir_all(paths.sdk.join("wit")).unwrap();
+        let (mine, staged) = (dir.path().join("mine"), dir.path().join("staged"));
+        let once = "[[tool]]\nfunction = \"clear\"\n";
+        let twice = format!("{once}reads = true\n\n{once}");
+        offering(&mine, once);
+        offering(&staged, &twice);
+        let said = tool_changes(&paths, &mine, &staged).unwrap();
+        assert!(
+            said.starts_with("Your agent won't see its tools: mozaic.toml has more than one"),
+            "{said}"
+        );
+        offering(&mine, &twice);
+        offering(&staged, once);
+        let said = tool_changes(&paths, &mine, &staged).unwrap();
+        assert!(said.starts_with("The tool clear is new\n"), "{said}");
     }
 
     struct Home {

@@ -58,6 +58,12 @@ fn said(name: &str, held: &Unconfirmed) -> (String, String) {
             format!("Run mozaic ext tools {name} to see it and confirm it"),
         );
     }
+    if let Unconfirmed::Repeated(why) = held {
+        return (
+            format!("{name} describes a tool twice, so your agent doesn't see its tools"),
+            why.clone(),
+        );
+    }
     (
         format!("{name}'s tools changed, so your agent doesn't see them"),
         format!("Run mozaic ext tools {name} to see the change and confirm it"),
