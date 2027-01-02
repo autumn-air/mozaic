@@ -225,6 +225,19 @@ mod tests {
     }
 
     #[test]
+    fn your_settings_are_in_use_once_there_is_a_settings_file_or_an_extension() {
+        for name in ["settings.toml", "extensions"] {
+            let home = tempfile::tempdir().unwrap();
+            let config = home.path().join(".config/mozaic");
+            std::fs::create_dir_all(&config).unwrap();
+            std::fs::write(config.join("checkout-folders"), "shared\n").unwrap();
+            assert!(!Found::around(home.path()).config, "{name}");
+            std::fs::create_dir(config.join(name)).unwrap();
+            assert!(Found::around(home.path()).config, "{name}");
+        }
+    }
+
+    #[test]
     fn a_command_is_installed_only_when_it_runs_from_inside_an_app() {
         for folder in [
             "/Applications/Mozaic.app/Contents/Resources/sdk/target/release",
