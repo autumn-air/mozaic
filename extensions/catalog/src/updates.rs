@@ -1,26 +1,43 @@
 use crate::folder;
-use crate::mozaic_catalog::{Extension, ExtensionUpdate, NotedUpdates, Source, UpdateState};
-use crate::page::{chip, fact};
+use crate::mozaic_catalog::{
+    Extension, ExtensionUpdate, NotedUpdates, Source, UpdateReview, UpdateStage, UpdateState,
+};
+use crate::page::{chip, fact, sending};
 use crate::problems::Unloaded;
 use crate::store_page;
-use mozaic_ui::{Badge, Banner, Block, Fact, FilterChip, Tone};
+use crate::yours::SHOW_WEB;
+use mozaic_ui::{Action, Badge, Banner, Block, Fact, FilterChip, Tone};
+use serde_json::json;
 
 const CHECK: &str = "mozaic:devtools/check-updates";
 const CHECK_LABEL: &str = "Check for updates";
+const PREVIEW: &str = "mozaic:devtools/preview-extension-update";
+const BUILD: &str = "mozaic:devtools/build-extension-update";
+const UPDATE: &str = "mozaic:devtools/update-extension";
 pub const TAG: &str = "updates";
+pub const PAGE: &str = ":update:";
 
 #[derive(Clone, Copy, Default)]
 pub struct Noted<'a> {
     pub checked: &'a str,
     pub updates: &'a [ExtensionUpdate],
+    pub review: Option<&'a UpdateReview>,
 }
 
 impl<'a> Noted<'a> {
-    pub fn of(noted: &'a NotedUpdates) -> Self {
+    pub fn of(noted: Option<&'a NotedUpdates>, review: Option<&'a UpdateReview>) -> Self {
         Noted {
-            checked: &noted.checked,
-            updates: &noted.updates,
+            checked: noted.map_or("", |noted| &noted.checked),
+            updates: noted.map_or(&[], |noted| &noted.updates),
+            review,
         }
+    }
+
+    pub fn named(&self, name: &str) -> &'a [ExtensionUpdate] {
+        self.updates
+            .iter()
+            .position(|update| update.name == name)
+            .map_or(&[], |at| &self.updates[at..=at])
     }
 }
 
@@ -153,20 +170,97 @@ fn newest(update: &ExtensionUpdate) -> &str {
     update.latest.as_deref().unwrap_or("A newer version")
 }
 
-pub fn banner(title: &str, update: Option<&ExtensionUpdate>) -> Option<Banner> {
+pub fn banner(title: &str, update: Option<&ExtensionUpdate>, customizable: bool) -> Option<Banner> {
     let update = update.filter(|update| is_ready(Some(update)))?;
     let ExtensionUpdate { name, have, .. } = update;
     Some(Banner {
         tone: Tone::Info,
         title: format!("{title} {} is out", newest(update)),
-        detail: Some(format!(
-            "You have {have}. Run mozaic ext update {name} in a terminal to take it."
-        )),
+        detail: Some(if customizable {
+            format!("You have {have}. You'll see what changed before anything runs.")
+        } else {
+            format!("You have {have}.")
+        }),
+        output: None,
+        primary: customizable.then(|| previewing("Update…", name)),
+        actions: Vec::new(),
+        details: None,
+    })
+}
+
+fn previewing(label: &str, name: &str) -> Action {
+    sending(label, PREVIEW, json!({ "name": name }))
+}
+
+pub fn versions(review: &UpdateReview) -> Option<String> {
+    let said: Vec<&str> = [Some(review.have.as_str()), review.latest.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|version| !version.is_empty())
+        .collect();
+    (!said.is_empty()).then(|| said.join(" → "))
+}
+
+pub fn review_banner(title: &str, review: &UpdateReview, open: Action) -> Banner {
+    let latest = review.latest.as_deref().unwrap_or("the newest version");
+    let reviewed = |label: &str, request: &str| {
+        let asked = json!({ "name": review.name, "id": review.id });
+        Some(sending(label, request, asked))
+    };
+    let said = || Some(review.said.clone());
+    let plain = |tone: Tone, title: String| Banner {
+        tone,
+        title,
+        detail: None,
         output: None,
         primary: None,
         actions: Vec::new(),
         details: None,
-    })
+    };
+    match review.stage {
+        UpdateStage::Looking => Banner {
+            detail: Some("Nothing runs until you choose Update.".to_owned()),
+            ..plain(Tone::Info, format!("Downloading {latest}…"))
+        },
+        UpdateStage::AsksToBuild => Banner {
+            output: said(),
+            primary: reviewed("Build and review", BUILD),
+            ..plain(Tone::Info, format!("Ready to build {latest}"))
+        },
+        UpdateStage::Building => Banner {
+            detail: Some("The first build takes a few minutes.".to_owned()),
+            ..plain(Tone::Info, format!("Building {latest}…"))
+        },
+        UpdateStage::AsksToUpdate => Banner {
+            output: said(),
+            primary: reviewed("Update", UPDATE),
+            ..plain(Tone::Info, format!("Ready to update to {latest}"))
+        },
+        UpdateStage::Updating => plain(Tone::Info, format!("Updating to {latest}…")),
+        UpdateStage::Updated => Banner {
+            detail: Some("Mozaic loads it within a few seconds.".to_owned()),
+            primary: Some(open),
+            ..plain(Tone::Ok, format!("Updated to {latest}"))
+        },
+        UpdateStage::Current => Banner {
+            primary: Some(open),
+            ..plain(Tone::Ok, format!("{title} is up to date"))
+        },
+        UpdateStage::Failed => Banner {
+            detail: said(),
+            primary: Some(previewing("Try again", &review.name)),
+            ..plain(Tone::Bad, format!("Couldn't update {title}"))
+        },
+    }
+}
+
+pub fn comparing(review: &UpdateReview) -> Option<Block> {
+    let link = review.link.as_ref()?;
+    Some(Block::Action(sending(
+        "See what changed on GitHub",
+        SHOW_WEB,
+        json!({ "url": link }),
+    )))
 }
 
 fn capitalized(said: &str) -> String {
@@ -228,6 +322,19 @@ pub(crate) mod tests {
             state,
             said: None,
             problem: None,
+        }
+    }
+
+    pub fn review(name: &str, stage: UpdateStage) -> UpdateReview {
+        UpdateReview {
+            name: name.to_owned(),
+            have: "0.3.0".to_owned(),
+            latest: Some("0.4.0".to_owned()),
+            id: Some("bb".to_owned()),
+            link: None,
+            stage,
+            said: "It can\n  new: notify".to_owned(),
+            needs_tools: false,
         }
     }
 
@@ -335,13 +442,23 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_banner_says_what_is_out_and_the_command_that_takes_it_only_when_one_is_ready() {
-        let shown = banner("github-prs", Some(&prs(UpdateState::Ready))).unwrap();
-        assert_eq!(shown.title, "github-prs 0.4.0 is out");
-        assert_eq!(
-            shown.detail.as_deref(),
-            Some("You have 0.3.0. Run mozaic ext update kim:github-prs in a terminal to take it.")
-        );
+    fn a_banner_says_what_is_out_and_opens_its_update_only_when_one_is_ready() {
+        for name in ["kim:github-prs", "github-prs"] {
+            let ready = update(name, "/data/installed/kim-github-prs", UpdateState::Ready);
+            let shown = banner("github-prs", Some(&ready), true).unwrap();
+            assert_eq!(shown.title, "github-prs 0.4.0 is out");
+            assert_eq!(
+                shown.detail.as_deref(),
+                Some("You have 0.3.0. You'll see what changed before anything runs.")
+            );
+            let button = shown.primary.unwrap();
+            assert_eq!(button.label, "Update…");
+            assert_eq!(button.request, "mozaic:devtools/preview-extension-update");
+            assert_eq!(button.payload, format!(r#"{{"name":"{name}"}}"#));
+        }
+        let without = banner("github-prs", Some(&prs(UpdateState::Ready)), false).unwrap();
+        assert!(without.primary.is_none());
+        assert_eq!(without.detail.as_deref(), Some("You have 0.3.0."));
         for state in [
             UpdateState::Unchecked,
             UpdateState::Current,
@@ -349,8 +466,8 @@ pub(crate) mod tests {
             UpdateState::Held,
             UpdateState::Failed,
         ] {
-            assert!(banner("github-prs", Some(&prs(state))).is_none());
+            assert!(banner("github-prs", Some(&prs(state)), true).is_none());
         }
-        assert!(banner("github-prs", None).is_none());
+        assert!(banner("github-prs", None, true).is_none());
     }
 }

@@ -56,6 +56,8 @@ mod suggesting;
 #[cfg(feature = "reactor")]
 mod tooling;
 #[cfg(feature = "reactor")]
+mod update_page;
+#[cfg(feature = "reactor")]
 mod updating;
 #[cfg(feature = "reactor")]
 mod watched;

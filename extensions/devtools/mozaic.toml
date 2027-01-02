@@ -11,6 +11,7 @@ not-tools = [
   "catch-up-land",
   "catch-up-show",
   "build-extension",
+  "build-extension-update",
   "change-copy",
   "change-core",
   "change-here",
@@ -36,6 +37,7 @@ not-tools = [
   "post-reply",
   "open-feedback",
   "preview-extension",
+  "preview-extension-update",
   "preview-feedback",
   "push-to-github",
   "replies",
@@ -45,6 +47,7 @@ not-tools = [
   "start-feedback",
   "update",
   "update-checks",
+  "update-extension",
   "update-status",
 ]
 
@@ -361,6 +364,21 @@ reason = "Adds someone's extension"
 request = "check-updates"
 level = "sends-out"
 reason = "Asks where your extensions came from about updates"
+
+[[risk]]
+request = "preview-extension-update"
+level = "sends-out"
+reason = "Downloads an extension"
+
+[[risk]]
+request = "build-extension-update"
+level = "sends-out"
+reason = "Builds someone's code"
+
+[[risk]]
+request = "update-extension"
+level = "sends-out"
+reason = "Updates someone's extension"
 
 [[risk]]
 request = "install-building-tools"

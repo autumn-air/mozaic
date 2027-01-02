@@ -79,19 +79,23 @@ impl Looked {
     }
 }
 
-fn read(output: &Output) -> Result<Vec<Looked>, String> {
+pub fn why(output: &Output) -> String {
     let last = output.tail(1);
+    let said = last.trim();
+    let said = said.strip_prefix(SPEAKER).unwrap_or(said);
+    if said.is_empty() { NO_REASON } else { said }.to_owned()
+}
+
+fn read(output: &Output) -> Result<Vec<Looked>, String> {
     if !output.succeeded() {
-        let said = last.trim();
-        let said = said.strip_prefix(SPEAKER).unwrap_or(said);
-        return Err(if said.is_empty() { NO_REASON } else { said }.to_owned());
+        return Err(why(output));
     }
-    serde_json::from_str(&last)
+    serde_json::from_str(&output.tail(1))
         .map(|Listed { extensions }| extensions)
         .map_err(|error| format!("what it found can't be read: {error}"))
 }
 
-fn known<'a>(updates: &'a [ExtensionUpdate], name: &str) -> Option<&'a ExtensionUpdate> {
+pub fn known<'a>(updates: &'a [ExtensionUpdate], name: &str) -> Option<&'a ExtensionUpdate> {
     updates.iter().find(|update| update.name == name)
 }
 

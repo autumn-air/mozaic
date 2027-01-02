@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.10.1;
+package mozaic:devtools@0.10.2;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -472,6 +472,12 @@ interface requests {
   push-to-github: func(name: string) -> result<string, string>;
   /// Looks for newer versions of the extensions you added, as `mozaic ext outdated` does, and notes what it found in Extensions. Changes none of them. Answers with how many are out.
   check-updates: func() -> result<string, string>;
+  /// Downloads the newest version of an extension you added and shows what it would bring on its update page in Extensions. `name` is the package of a download, such as `kim:git`, or the folder's name of one added from source. Answers once it has started; what it finds goes to the page. Nothing of it runs. Only one extension is updated at a time.
+  preview-extension-update: func(name: string) -> result<_, string>;
+  /// Builds the newer version of an extension added from source, when its commit is still `id`, and shows what it can do on its update page. Answers once it has started.
+  build-extension-update: func(name: string, id: string) -> result<_, string>;
+  /// Updates an extension you added to the version you reviewed, and to no other: `id` is the one its update page showed. Answers once it has started; how it went goes to the page.
+  update-extension: func(name: string, id: string) -> result<_, string>;
   /// Lets your agent call the read tools of the extension `name`, which you added from a git URL or, by its whole package such as `kim:git`, downloaded, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
   allow-reads: func(name: string, on: bool) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.

@@ -2,13 +2,13 @@ use crate::mozaic_catalog::{
     AboutRead, AboutReply, BuildingToolsNoted, ChangeKeyReply, ChangeOpened, ChangePanelReply,
     ChangedFile, Checkout, CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension,
     ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply,
-    KeptPanelsReply, LoadProblemsReply, NotePreview, NoteProgress, NotedUpdates, Offered, Outcome,
-    PanelFound, PanelKept, PanelLetGo, Preview, PreviewNoted, Progress, ProgressDropped,
-    ProgressNoted, ReadsNoted, SavedScript, SavedScriptsNoted, SectionReply, ShowMeAsked,
-    ShowMeFailed, ShowMeInterrupted, Shown, ShownMe, ShowsRead, Source, Stop,
-    StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched, Template, TemplatesFound,
-    Upcasters, UpdateNotesReply, UpdatesNoted, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0,
-    v0_5_0, v0_6_0, v0_7_0, v0_8_0,
+    KeptPanelsReply, LastUpdateReviewReply, LoadProblemsReply, NotePreview, NoteProgress,
+    NotedUpdates, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview, PreviewNoted,
+    Progress, ProgressDropped, ProgressNoted, ReadsNoted, SavedScript, SavedScriptsNoted,
+    SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe, ShowsRead, Source,
+    Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched, Template, TemplatesFound,
+    Upcasters, UpdateNotesReply, UpdateReview, UpdateReviewNoted, UpdatesNoted, Upstream, Used,
+    v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0, v0_8_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
@@ -72,6 +72,8 @@ pub struct Catalog {
     kept_panels: Vec<String>,
     #[serde(default)]
     updates: Option<NotedUpdates>,
+    #[serde(default)]
+    update_review: Option<UpdateReview>,
 }
 
 impl Fold for Catalog {
@@ -251,6 +253,11 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn update_review_noted(&mut self, event: Event<UpdateReviewNoted>) -> Result<(), String> {
+        self.update_review = Some(event.payload.review);
+        Ok(())
+    }
+
     fn panel_let_go(&mut self, event: Event<PanelLetGo>) -> Result<(), String> {
         let PanelLetGo { pkg } = event.payload;
         self.panels.retain(|each| each.pkg != pkg);
@@ -267,6 +274,10 @@ impl Fold for Catalog {
             checked: String::new(),
             updates: Vec::new(),
         })
+    }
+
+    fn last_update_review(&self) -> LastUpdateReviewReply {
+        self.update_review.clone()
     }
 
     fn installed(&self) -> InstalledReply {
@@ -327,7 +338,7 @@ impl Fold for Catalog {
             panels: &self.panels,
             kept_panels: &self.kept_panels,
             scripts: &self.scripts,
-            updates: self.updates.as_ref().map_or_else(Noted::default, Noted::of),
+            updates: Noted::of(self.updates.as_ref(), self.update_review.as_ref()),
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -819,12 +830,55 @@ mod tests {
         assert!(drawn.contains("1 update · checked Jan 1, 09:12"), "{drawn}");
     }
 
+    fn review(name: &str, stage: &str) -> Value {
+        json!({"name": name, "have": "0.3.0", "latest": "0.4.0", "id": "bb", "link": "https://github.com/kim/git/compare/aa...bb", "stage": stage, "said": "It can", "needsTools": false})
+    }
+
+    #[test]
+    fn there_is_one_update_review_and_each_note_replaces_it_whole() {
+        let mut folded = folded();
+        assert_eq!(folded.ask("last-update-review", json!({})), Value::Null);
+        for (name, stage) in [("kim:git", "looking"), ("jar", "asksToUpdate")] {
+            let noted = review(name, stage);
+            folded.fold("update-review-noted", json!({ "review": noted }));
+            assert_eq!(folded.ask("last-update-review", json!({})), noted);
+        }
+    }
+
+    #[test]
+    fn the_update_page_is_drawn_from_the_review_that_was_noted() {
+        let mut folded = folded();
+        let mut git = loaded("kim:git");
+        git["source"] = json!("yours");
+        git["folder"] = json!("/data/installed/kim-git");
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [git, loaded("mozaic:devtools")]}),
+        );
+        folded.fold(
+            "updates-noted",
+            json!({"notedUpdates": {"checked": "Jan 1, 09:12", "updates": [update("kim:git", "ready")]}}),
+        );
+        folded.fold(
+            "update-review-noted",
+            json!({"review": review("kim:git", "asksToUpdate")}),
+        );
+        folded.fold("shown", json!({"pkg": ":update:kim:git"}));
+        let here =
+            json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/me"}});
+        let drawn = folded.ask("section", here).to_string();
+        assert!(drawn.contains("Ready to update to 0.4.0"), "{drawn}");
+    }
+
     #[test]
     fn a_state_from_before_updates_were_noted_still_reads() {
         let mut state = serde_json::to_value(Catalog::default()).unwrap();
-        state.as_object_mut().unwrap().remove("updates").unwrap();
+        for noted in ["updates", "update_review"] {
+            state.as_object_mut().unwrap().remove(noted).unwrap();
+        }
         let read: Catalog = serde_json::from_value(state).unwrap();
         assert!(read.update_notes().updates.is_empty());
+        assert!(read.last_update_review().is_none());
     }
 
     #[test]

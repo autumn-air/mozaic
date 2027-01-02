@@ -44,9 +44,12 @@ enum Checked {
 }
 
 #[derive(Deserialize)]
-struct Told {
-    result: String,
-    id: String,
+pub struct Told {
+    pub result: String,
+    pub from: Option<String>,
+    pub to: String,
+    pub id: String,
+    pub link: Option<String>,
 }
 
 impl Routes {
@@ -75,7 +78,7 @@ fn previewed(url: &str, ok: bool, said: &[String]) -> Preview {
     }
 }
 
-fn ended(output: &Output) -> Option<(Told, &[String])> {
+pub fn ended(output: &Output) -> Option<(Told, &[String])> {
     let (last, said) = output.lines.split_last()?;
     Some((serde_json::from_str(last).ok()?, said))
 }
@@ -85,7 +88,7 @@ fn waiting<'a>(output: &'a Output, results: &[&str]) -> Option<(Told, &'a [Strin
         .filter(|(told, _)| output.code == Some(WAITS) && results.contains(&told.result.as_str()))
 }
 
-fn compiles(review: &[String]) -> bool {
+pub fn compiles(review: &[String]) -> bool {
     !review.iter().any(|line| line.starts_with(COMPILES_NOTHING))
 }
 

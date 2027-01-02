@@ -10,25 +10,28 @@ use crate::feedback;
 use crate::origin;
 use crate::reports::{Report, parse};
 use crate::sharing::{self, Routes};
+use crate::update_page::{self, Running, Step};
 use crate::updating::{self, Updates};
 use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
     AddExtension, AddExtensionReply, AllowReads, AllowReadsReply, AnswerComments,
-    AnswerCommentsReply, Build, BuildExtension, BuildExtensionReply, BuildFinished, BuildReply,
-    BuildStarted, Building, CatchUpKeep, CatchUpKeepReply, CatchUpLand, CatchUpLandReply,
-    CatchUpShow, CatchUpShowReply, ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply,
-    ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, CheckBuildingTools,
-    CheckBuildingToolsReply, CheckUpdates, CheckUpdatesReply, Customize, CustomizeReply, Deploy,
-    DeployAsked, DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply,
-    DraftReply, DraftReplyReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
-    FixReply, FixStopped, FixStoppedReply, InstallBuildingTools, InstallBuildingToolsReply,
-    KeepCopy, KeepCopyReply, ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply,
-    Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply,
-    OpenFeedback, OpenFeedbackReply, PostReply, PostReplyReply, PreviewExtension,
-    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply,
-    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
-    SkipReply, SkipReplyReply, StartFeedback, StartFeedbackReply, Yours,
+    AnswerCommentsReply, Build, BuildExtension, BuildExtensionReply, BuildExtensionUpdate,
+    BuildExtensionUpdateReply, BuildFinished, BuildReply, BuildStarted, Building, CatchUpKeep,
+    CatchUpKeepReply, CatchUpLand, CatchUpLandReply, CatchUpShow, CatchUpShowReply, ChangeCopy,
+    ChangeCopyReply, ChangeCore, ChangeCoreReply, ChangeHere, ChangeHereReply, ChangeWithClaude,
+    ChangeWithClaudeReply, CheckBuildingTools, CheckBuildingToolsReply, CheckUpdates,
+    CheckUpdatesReply, Customize, CustomizeReply, Deploy, DeployAsked, DeployForcing,
+    DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, DraftReply, DraftReplyReply,
+    FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, FixStopped,
+    FixStoppedReply, InstallBuildingTools, InstallBuildingToolsReply, KeepCopy, KeepCopyReply,
+    ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply, Merge, MergeReply,
+    NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply, OpenFeedback,
+    OpenFeedbackReply, PostReply, PostReplyReply, PreviewExtension, PreviewExtensionReply,
+    PreviewExtensionUpdate, PreviewExtensionUpdateReply, PreviewFeedback, PreviewFeedbackReply,
+    PushToGithub, PushToGithubReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply,
+    SendFeedback, SendFeedbackReply, Settings, SkipReply, SkipReplyReply, StartFeedback,
+    StartFeedbackReply, UpdateExtension, UpdateExtensionReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -48,6 +51,7 @@ pub struct Builder {
     watching: Watching,
     routes: Routes,
     updates: Updates,
+    updating: Running,
 }
 
 fn quoted(path: &str) -> String {
@@ -137,6 +141,13 @@ fn record_report(report: Report, caused_by: &str) -> Result<Printed, String> {
         Report::CaughtUp => mozaic_reactor::spawn(origin::caught_up()),
     }
     Ok(answered(0))
+}
+
+impl Builder {
+    fn update_step(&self, name: &str, step: Step) -> Result<(), String> {
+        let tools = Tools::from_env().ok_or_else(|| NO_TOOLS.to_owned())?;
+        update_page::start(tools, self.updates.clone(), &self.updating, name, step)
+    }
 }
 
 impl Reactor for Builder {
@@ -295,6 +306,43 @@ impl Reactor for Builder {
         };
         mozaic_reactor::spawn(updating::check(tools, self.updates.clone(), event.id));
         Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn preview_extension_update(
+        &mut self,
+        event: Event<PreviewExtensionUpdate>,
+    ) -> Result<Answer<PreviewExtensionUpdateReply>, String> {
+        let PreviewExtensionUpdate { name } = event.payload;
+        Ok(Answer::Now(match self.update_step(&name, Step::Look) {
+            Ok(()) => PreviewExtensionUpdateReply::Ok { value: () },
+            Err(value) => PreviewExtensionUpdateReply::Err { value },
+        }))
+    }
+
+    fn build_extension_update(
+        &mut self,
+        event: Event<BuildExtensionUpdate>,
+    ) -> Result<Answer<BuildExtensionUpdateReply>, String> {
+        let BuildExtensionUpdate { name, id } = event.payload;
+        Ok(Answer::Now(
+            match self.update_step(&name, Step::Build(id)) {
+                Ok(()) => BuildExtensionUpdateReply::Ok { value: () },
+                Err(value) => BuildExtensionUpdateReply::Err { value },
+            },
+        ))
+    }
+
+    fn update_extension(
+        &mut self,
+        event: Event<UpdateExtension>,
+    ) -> Result<Answer<UpdateExtensionReply>, String> {
+        let UpdateExtension { name, id } = event.payload;
+        Ok(Answer::Now(
+            match self.update_step(&name, Step::Update(id)) {
+                Ok(()) => UpdateExtensionReply::Ok { value: () },
+                Err(value) => UpdateExtensionReply::Err { value },
+            },
+        ))
     }
 
     fn check_building_tools(
@@ -638,6 +686,7 @@ impl Restarted for Builder {
                 Process::start(&warm);
             }
             mozaic_reactor::spawn(crate::tooling::first_look(tools.clone()));
+            mozaic_reactor::spawn(update_page::after_restart());
             mozaic_reactor::spawn(crate::progress::follow_core_changes(tools.sdk().to_owned()));
             mozaic_reactor::spawn(customizing::follow_folders(
                 tools.clone(),

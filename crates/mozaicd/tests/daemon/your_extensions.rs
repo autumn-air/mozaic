@@ -2199,6 +2199,139 @@ async fn checking_for_updates_notes_what_is_out_for_a_download_in_its_own_mozaic
     assert_eq!(ready["updates"][0]["state"], "ready", "{ready}");
     assert_eq!(ready["updates"][0]["latest"], "0.2.0");
     assert_ne!(ready["checked"], "");
+
+    let id = ready["updates"][0]["id"].as_str().unwrap();
+    updated_from_its_page(&mut client, id, &installed).await;
+    let taken = answer_where(&mut client, 3, |notes| {
+        notes["updates"][0]["state"] == "current" && notes["updates"][0]["have"] == "0.2.0"
+    })
+    .await;
+    assert_eq!(taken["updates"][0]["name"], "me:ocean");
+    let forked = json!({ "name": "me:ocean" });
+    let forked = ask(
+        &mut client,
+        20,
+        "mozaic:devtools",
+        "mozaic:devtools/customize",
+        forked,
+    )
+    .await;
+    assert_eq!(
+        forked,
+        json!({ "_tag": "err", "value": "Changing extensions needs Rust; Extensions shows how to set it up" })
+    );
+}
+
+async fn updated_from_its_page(client: &mut Client, id: &str, folder: &Path) {
+    watch(
+        client,
+        10,
+        "mozaic:catalog",
+        "mozaic:catalog/last-update-review",
+        json!({}),
+    )
+    .await;
+    let name = "me:ocean";
+    let steps = [
+        (
+            "preview-extension-update",
+            json!({ "name": name }),
+            "asksToUpdate",
+        ),
+        (
+            "update-extension",
+            json!({ "name": name, "id": "00ff".repeat(16) }),
+            "failed",
+        ),
+        (
+            "preview-extension-update",
+            json!({ "name": name }),
+            "asksToUpdate",
+        ),
+        (
+            "update-extension",
+            json!({ "name": name, "id": id }),
+            "updated",
+        ),
+    ];
+    for (at, (request, args, stage)) in (11..).zip(steps) {
+        let request = format!("mozaic:devtools/{request}");
+        let answered = ask(client, at, "mozaic:devtools", &request, args).await;
+        assert_eq!(answered, json!({ "_tag": "ok", "value": null }));
+        let review = answer_where(client, 10, |review| review["stage"] == stage).await;
+        assert_eq!(review["name"], name);
+        assert_eq!(review["needsTools"], false);
+        assert_eq!(review["have"], "0.1.0");
+        let have = installed::record(folder).unwrap().version;
+        let had = if stage == "updated" { "0.2.0" } else { "0.1.0" };
+        assert_eq!(have, had, "{stage}");
+        if stage == "failed" {
+            let said = review["said"].as_str().unwrap();
+            assert!(
+                said.starts_with("0.1.0 is still the one you have. ")
+                    && said.contains("ocean changed after you looked at it"),
+                "{said}"
+            );
+        } else {
+            assert_eq!(review["latest"], "0.2.0");
+            assert_eq!(review["id"], id);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn an_update_a_restart_cut_short_says_so_on_its_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let bin = dir.path().join("bin");
+    let working = dir.path().join("working");
+    written(&working, "");
+    let mozaic = bin.join("mozaic");
+    written(
+        &mozaic,
+        &format!(
+            "#!/bin/sh\nwhile [ -e '{}' ]; do /bin/sleep 0.1; done\nexit 2\n",
+            working.display()
+        ),
+    );
+    std::fs::set_permissions(&mozaic, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut daemon = Daemon::start_with(dir, |paths| {
+        paths.builtins = builtins;
+        paths.bin = bin;
+    });
+    let reviews = async |paths: &mozaicd::Paths| {
+        let mut client = Client::connect(&paths.socket()).await.unwrap();
+        watch(
+            &mut client,
+            1,
+            "mozaic:catalog",
+            "mozaic:catalog/last-update-review",
+            json!({}),
+        )
+        .await;
+        client
+    };
+    let mut client = reviews(&daemon.paths).await;
+    let update = json!({ "name": "me:ocean", "id": "aa11" });
+    let building = "mozaic:devtools/build-extension-update";
+    let started = ask(&mut client, 2, "mozaic:devtools", building, update.clone()).await;
+    assert_eq!(started, json!({ "_tag": "ok", "value": null }));
+    answer_where(&mut client, 1, |review| review["stage"] == "building").await;
+    let second = ask(&mut client, 3, "mozaic:devtools", building, update).await;
+    assert_eq!(
+        second,
+        json!({ "_tag": "err", "value": "Mozaic is still updating ocean; try again when it's done" })
+    );
+
+    daemon.restart();
+    let mut client = reviews(&daemon.paths).await;
+    let review = answer_where(&mut client, 1, |review| review["stage"] == "failed").await;
+    assert_eq!(
+        review["said"],
+        "Mozaic restarted while it was working. Try again to see where it is."
+    );
+    assert_eq!(review["name"], "me:ocean");
 }
 
 async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {

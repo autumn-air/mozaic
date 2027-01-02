@@ -69,7 +69,7 @@ pub enum Doing {
 }
 
 impl Doing {
-    fn page(self, package: &str) -> Option<String> {
+    pub fn page(self, package: &str) -> Option<String> {
         matches!(self, Doing::Changing).then(|| format!(":tools:{package}"))
     }
 
@@ -247,6 +247,16 @@ pub async fn install(tools: Tools, id: String) {
     replied::<InstallBuildingTools>(&id, &reply);
 }
 
+pub async fn lacks_any(tools: &Tools) -> bool {
+    match looked_again(tools).await {
+        Ok(missing) => !missing.is_empty(),
+        Err(reason) => {
+            eprintln!("looking for the tools extensions are built with: {reason}");
+            false
+        }
+    }
+}
+
 pub async fn stopped(tools: &Tools, doing: Doing, name: &str, said: String) -> String {
     let missing = match looked_again(tools).await {
         Ok(missing) if !missing.is_empty() => missing,
@@ -262,12 +272,18 @@ pub async fn stopped(tools: &Tools, doing: Doing, name: &str, said: String) -> S
     doing.answer(&missing)
 }
 
+fn package_named(sdk: &str, name: &str) -> Result<String, String> {
+    if customizing::names_a_download(name) {
+        return Ok(name.to_owned());
+    }
+    customizing::package_of(&format!("{sdk}/extensions/{name}"))
+}
+
 async fn offered(tools: &Tools, doing: Doing, name: &str) -> Result<(), String> {
     if !matches!(doing, Doing::Changing) {
         return Ok(());
     }
-    let shipped = format!("{}/extensions/{name}", tools.sdk());
-    customizing::show(doing.page(&customizing::package_of(&shipped)?)).await
+    customizing::show(doing.page(&package_named(tools.sdk(), name)?)).await
 }
 
 fn replied<R: Request>(id: &str, reply: &R::Reply) {
@@ -367,6 +383,18 @@ mod tests {
         );
         assert_eq!(Doing::Making.page("me:queue"), None);
         assert_eq!(Doing::Adding.page("kim:jar"), None);
+    }
+
+    #[test]
+    fn a_download_is_its_own_page_and_a_shipped_ones_package_is_read_from_its_wit() {
+        let sdk = tempfile::tempdir().unwrap();
+        let wit = sdk.path().join("extensions/git/wit");
+        std::fs::create_dir_all(&wit).unwrap();
+        std::fs::write(wit.join("git.wit"), "package mozaic:git@0.1.0;\n").unwrap();
+        let sdk = sdk.path().display().to_string();
+        assert_eq!(package_named(&sdk, "git").unwrap(), "mozaic:git");
+        assert_eq!(package_named(&sdk, "kim:jar").unwrap(), "kim:jar");
+        assert!(package_named(&sdk, "jar").is_err());
     }
 
     #[test]

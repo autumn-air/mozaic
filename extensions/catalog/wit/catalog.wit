@@ -1,5 +1,5 @@
 /// Knows which extensions are installed and what each one offers, from what the daemon notes each time it loads them.
-package mozaic:catalog@0.8.1;
+package mozaic:catalog@0.8.2;
 
 interface types {
   use mozaic:ui/scratch@0.1.0.{scratch-kind};
@@ -184,6 +184,39 @@ interface types {
     updates: list<extension-update>,
   }
 
+  /// How far updating one extension from its page has come.
+  enum update-stage {
+    /// Its newest version is being downloaded.
+    looking,
+    /// Its source was downloaded, and waits for you to let it build.
+    asks-to-build,
+    building,
+    /// It was reviewed, and waits for you to choose Update.
+    asks-to-update,
+    updating,
+    updated,
+    /// Nothing newer was there after all.
+    current,
+    failed,
+  }
+
+  /// The update you last opened from an extension's page: what it would bring, and how far it is.
+  record update-review {
+    /// The `name` of the `extension-update` it is about.
+    name: string,
+    have: string,
+    latest: option<string>,
+    /// What tells the version you reviewed from any other: its archive's SHA-256 or its commit.
+    id: option<string>,
+    /// GitHub's page comparing the two versions, when it came from GitHub.
+    link: option<string>,
+    stage: update-stage,
+    /// What `mozaic ext update` said: what it would bring, or why it stopped.
+    said: string,
+    /// Whether the next step needs the tools extensions are built with.
+    needs-tools: bool,
+  }
+
   /// The Mozaic checkout whose own extensions are rebuilt from source, and how its last build went.
   record checkout {
     folder: string,
@@ -291,7 +324,7 @@ interface types {
 }
 
 interface facts {
-  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop, review-comment, saved-script, noted-updates};
+  use types.{extension, progress, template, preview, checkout, picture, store, feature-line, stop, review-comment, saved-script, noted-updates, update-review};
 
   /// The extensions the daemon loaded, noted at start and after each reload.
   record extensions-loaded {
@@ -310,7 +343,7 @@ interface facts {
     pkg: string,
   }
 
-  /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before a shipped extension's package shows what changing it still needs.
+  /// Which extension the Extensions app shows, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before the package of a shipped extension or a download shows what changing it still needs, and `:update:` before the `name` of an `extension-update` shows its update.
   record shown {
     pkg: option<string>,
   }
@@ -333,6 +366,11 @@ interface facts {
   /// What was found out about newer versions of the extensions you added, in place of everything noted before.
   record updates-noted {
     noted-updates: noted-updates,
+  }
+
+  /// How far the update you opened from an extension's page is, in place of the one noted before.
+  record update-review-noted {
+    review: update-review,
   }
 
   /// The Mozaic checkout whose own extensions are rebuilt from source, or none when Mozaic doesn't run from one.
@@ -468,6 +506,7 @@ interface folds {
     core-changes-noted, building-tools-noted, templates-found, about-read, shows-read, features-read, change-opened, stores-fetched,
     store-about-read, shown-me, show-me-asked, show-me-failed, show-me-interrupted, comments-noted,
     reads-noted, panel-found, panel-kept, panel-let-go, saved-scripts-noted, updates-noted,
+    update-review-noted,
   };
 }
 
@@ -476,11 +515,11 @@ interface reacts {
 }
 
 interface requests {
-  use types.{wit-text, guide-text, content-ref, progress, preview, checkout, review-comment, saved-script, extension-update};
+  use types.{wit-text, guide-text, content-ref, progress, preview, checkout, review-comment, saved-script, extension-update, update-review};
   use mozaic:ui/section@0.1.0.{block};
   use mozaic:ui/shell-command@0.1.0.{printed};
 
-  /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before a shipped extension's package shows what changing it still needs.
+  /// Shows an extension's page in the Extensions app, `:add` or `:new` for adding or making one, or none for how they all fit together. `:tools:` before the package of a shipped extension or a download shows what changing it still needs, and `:update:` before the `name` of an `extension-update` shows its update.
   show: func(pkg: option<string>) -> result<_, string>;
   /// Notes how one of your extensions is doing, for its row and its page, from the extension that builds it.
   note-progress: func(progress: progress) -> result<_, string>;
@@ -498,6 +537,8 @@ interface requests {
   note-preview: func(preview: preview) -> result<_, string>;
   /// Notes what was found out about newer versions of the extensions you added, all of them each time, from the extension that looks. `checked` is when all of them were last looked at, in the words it is shown in, and empty before the first look.
   note-updates: func(checked: string, updates: list<extension-update>) -> result<_, string>;
+  /// Notes how far updating one extension from its page is, for that page, from the extension that updates it.
+  note-update-review: func(review: update-review) -> result<_, string>;
   /// Notes the Mozaic checkout whose own extensions are rebuilt from source, and how its last build went, or none.
   note-checkout: func(checkout: option<checkout>) -> result<_, string>;
   /// Notes where your agent changes one of Mozaic's extensions, as devtools' Core changes setting says: the Mozaic checkout's folder (empty when none is set) or none for your own copy, for a shipped extension's page.
@@ -531,7 +572,7 @@ interface requests {
 }
 
 interface queries {
-  use types.{extension, stop, noted-updates};
+  use types.{extension, stop, noted-updates, update-review};
   use mozaic:ui/section@0.1.0.{block, here};
 
   /// Every installed Mozaic extension and what it offers: what it does, the facts, requests, and queries it offers with their docs, the other extensions' facts it hears, the extensions it uses, its apps and tools, and the folder its source is in.
@@ -552,6 +593,8 @@ interface queries {
   kept-panels: func() -> list<string>;
   /// What was last found out about newer versions of the extensions you added.
   update-notes: func() -> noted-updates;
+  /// The update you last opened from an extension's page and how far it is, if there was one.
+  last-update-review: func() -> option<update-review>;
 }
 
 interface settings {

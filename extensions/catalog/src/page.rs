@@ -6,7 +6,7 @@ use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, BuildingToolsNoted, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead,
     Offered, PanelFound, Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript,
-    ShowsRead, Source, Stop, Template,
+    ShowsRead, Source, Stop, Template, UpdateReview,
 };
 use crate::offer::{self, Doing};
 use crate::problems::{self, Kind, Unloaded};
@@ -592,7 +592,7 @@ fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
         Block::Banner(unloaded_banner(problem, known.customizable)),
     ];
     let update = updates::of_unloaded(problem, known.updates.updates);
-    blocks.extend(updates::banner(&problem.name, update).map(Block::Banner));
+    blocks.extend(updates::banner(&problem.name, update, known.customizable).map(Block::Banner));
     if running {
         blocks.push(text(
             "The version that loaded before is still running until this one loads.",
@@ -740,6 +740,8 @@ pub enum Shown<'a> {
     Changes(&'a Extension),
     Undo(&'a Extension),
     Tools(&'a Extension),
+    ToolsAlone(String),
+    Update(String),
     New,
     Add,
     AddFrom(String),
@@ -772,6 +774,9 @@ pub fn shown<'a>(
         Some(pkg) if pkg.starts_with(scripts::PREFIX) => {
             Shown::Script(pkg[scripts::PREFIX.len()..].to_owned())
         }
+        Some(pkg) if pkg.starts_with(updates::PAGE) => {
+            Shown::Update(pkg[updates::PAGE.len()..].to_owned())
+        }
         Some(pkg) if problems::broken_name(pkg).is_some() => unloaded
             .iter()
             .find(|each| each.pkg == pkg)
@@ -785,11 +790,13 @@ pub fn shown<'a>(
                 }
                 (Some(found), Some(Part::Undo)) if found.replaces_shipped => Shown::Undo(found),
                 (Some(found), Some(Part::Tools))
-                    if customizable && found.source == Source::Shipped =>
+                    if customizable
+                        && (found.source == Source::Shipped || folder::is_download(found)) =>
                 {
                     Shown::Tools(found)
                 }
                 (Some(found), _) => Shown::Extension(found),
+                (None, Some(Part::Tools)) if customizable => Shown::ToolsAlone(pkg.to_owned()),
                 (None, _) => Shown::Overview,
             }
         }
@@ -797,7 +804,34 @@ pub fn shown<'a>(
     }
 }
 
-impl Known<'_> {
+impl<'a> Known<'a> {
+    fn page_of(&self, update: &str) -> Shown<'a> {
+        let named = self.updates.named(update);
+        let whole = self
+            .extensions
+            .iter()
+            .find(|extension| updates::own(extension, named).is_some());
+        let off = self
+            .unloaded
+            .iter()
+            .find(|problem| updates::of_unloaded(problem, named).is_some());
+        let over = self
+            .extensions
+            .iter()
+            .find(|extension| updates::of(extension, named).is_some());
+        whole
+            .map(Shown::Extension)
+            .or_else(|| off.map(Shown::Unloaded))
+            .or_else(|| over.map(Shown::Extension))
+            .unwrap_or(Shown::Overview)
+    }
+
+    fn review_of(&self, update: &str) -> Option<&'a UpdateReview> {
+        self.updates
+            .review
+            .filter(|review| self.customizable && review.name == update)
+    }
+
     fn progress_of(&self, extension: &Extension) -> Option<&Progress> {
         yours::of(extension, self.progress)
     }
@@ -1159,6 +1193,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     if known.extensions.is_empty() {
         return vec![text("Mozaic is still loading its extensions.")];
     }
+    let (shown, review) = match shown {
+        Shown::Update(name) => (known.page_of(&name), known.review_of(&name)),
+        shown => (shown, None),
+    };
     let mut sorted: Vec<&Extension> = known.extensions.iter().collect();
     sorted.sort_by_key(|extension| (known.rank_of(extension), name(&extension.pkg)));
     let script_pkg = match &shown {
@@ -1173,6 +1211,8 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         | Shown::Tools(extension) => Some(extension.pkg.as_str()),
         Shown::Unloaded(problem) => Some(problem.pkg.as_str()),
         Shown::Overview
+        | Shown::ToolsAlone(_)
+        | Shown::Update(_)
         | Shown::New
         | Shown::Add
         | Shown::AddFrom(_)
@@ -1190,8 +1230,12 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         blocks.push(making());
     }
     blocks.push(Block::Split(Split {
-        chosen: !matches!(shown, Shown::Overview),
+        chosen: review.is_some() || !matches!(shown, Shown::Overview),
     }));
+    if let Some(review) = review {
+        blocks.extend(update_page(review, &shown, known.tools));
+        return blocks;
+    }
     match shown {
         Shown::Extension(shown) => {
             let mut page = extension(
@@ -1209,7 +1253,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
                 page.insert(STOPPED_AT, Block::Banner(reads));
             }
             let update = updates::own(shown, known.updates.updates);
-            if let Some(update) = updates::banner(name(&shown.pkg), update) {
+            if let Some(update) = updates::banner(name(&shown.pkg), update, known.customizable) {
                 page.insert(STOPPED_AT, Block::Banner(update));
             }
             if let Some(stop) = known.stop_of(shown) {
@@ -1233,10 +1277,11 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::Tools(shown) => blocks.extend(tools_page(shown, known)),
+        Shown::ToolsAlone(pkg) => blocks.extend(tools_page_alone(&pkg, known.tools)),
         Shown::New => blocks.extend(new_page(known.templates, known.tools)),
         Shown::Add => blocks.extend(add_page(known.preview, None, known.tools)),
         Shown::AddFrom(link) => blocks.extend(add_page(known.preview, Some(&link), known.tools)),
-        Shown::Store | Shown::StoreEntry(_) => {}
+        Shown::Store | Shown::StoreEntry(_) | Shown::Update(_) => {}
         Shown::Script(name) => match known.scripts.iter().find(|one| one.name == name) {
             Some(script) => blocks.extend(scripts::page(script)),
             None => blocks.extend(scripts::gone()),
@@ -1569,6 +1614,70 @@ fn tools_page(shown: &Extension, known: &Known) -> Vec<Block> {
     ]
 }
 
+fn tools_page_alone(pkg: &str, tools: Option<&BuildingToolsNoted>) -> Vec<Block> {
+    let back = showing("All extensions".to_owned(), None);
+    let banner = offer::banner(Doing::Changing, tools, &back).unwrap_or_else(|| offer::ready(None));
+    vec![
+        Block::Back(back),
+        Block::Header(small_header(name(pkg).to_owned(), name(pkg), None)),
+        Block::Banner(banner),
+    ]
+}
+
+fn small_header(title: String, name: &str, extension: Option<&Extension>) -> Header {
+    Header {
+        rename: None,
+        title,
+        subtitle: None,
+        description: None,
+        glyph: Some(initials(name)),
+        color: Some(extension.map_or_else(|| color_of(name).to_owned(), tint)),
+        icon: extension.and_then(|extension| extension.icon.clone()),
+        badges: Vec::new(),
+        primary: None,
+        actions: Vec::new(),
+        menu: Vec::new(),
+    }
+}
+
+fn update_page(
+    review: &UpdateReview,
+    page: &Shown,
+    tools: Option<&BuildingToolsNoted>,
+) -> Vec<Block> {
+    let title = name(&review.name);
+    let (extension, label, pkg) = match page {
+        Shown::Extension(extension) => (
+            Some(*extension),
+            name(&extension.pkg),
+            Some(extension.pkg.as_str()),
+        ),
+        Shown::Unloaded(problem) => (None, problem.name.as_str(), Some(problem.pkg.as_str())),
+        _ => (None, "All extensions", None),
+    };
+    let back = showing(label.to_owned(), pkg);
+    let banner = review
+        .needs_tools
+        .then(|| offer::banner(Doing::Adding, tools, &back))
+        .flatten()
+        .unwrap_or_else(|| {
+            let open = showing("Open its page".to_owned(), pkg);
+            updates::review_banner(title, review, open)
+        });
+    let header = Header {
+        subtitle: updates::versions(review),
+        ..small_header(format!("Update {title}"), title, extension)
+    };
+    vec![
+        Block::Back(back),
+        Block::Header(header),
+        Block::Banner(banner),
+    ]
+    .into_iter()
+    .chain(updates::comparing(review))
+    .collect()
+}
+
 fn undo_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
     let title = name(&extension.pkg);
     std::iter::once(back_to(extension))
@@ -1833,8 +1942,8 @@ fn offers(extension: &Extension, extensions: &[Extension], updates: Vec<Fact>) -
 
 #[cfg(test)]
 mod tests {
-    use crate::mozaic_catalog::{ExtensionUpdate, UpdateState, Used};
-    use crate::updates::tests::update;
+    use crate::mozaic_catalog::{ExtensionUpdate, UpdateStage, UpdateState, Used};
+    use crate::updates::tests::{review, update};
 
     use super::*;
 
@@ -4830,6 +4939,7 @@ mod tests {
         updates::Noted {
             checked: "Jan 1, 09:12",
             updates,
+            review: None,
         }
     }
 
@@ -5145,5 +5255,340 @@ mod tests {
             updates_heading(&blocks).unwrap().count.as_deref(),
             Some("up to date · checked Jan 1, 09:12")
         );
+    }
+
+    fn updating<'a>(
+        all: &'a [Extension],
+        updates: &'a [ExtensionUpdate],
+        review: &'a UpdateReview,
+    ) -> Known<'a> {
+        Known {
+            updates: updates::Noted {
+                review: Some(review),
+                ..noted(updates)
+            },
+            customizable: true,
+            ..known(all)
+        }
+    }
+
+    fn beside(known: &Known, asked: &str) -> Vec<Block> {
+        let shown = shown(
+            Some(asked),
+            known.extensions,
+            known.unloaded,
+            known.customizable,
+        );
+        let blocks = section(known, shown, None);
+        let at = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Split(split) if split.chosen))
+            .expect("a page beside the list");
+        blocks[at + 1..].to_vec()
+    }
+
+    fn pressed(banner: &Banner) -> Option<(&str, &str, &str)> {
+        banner.primary.as_ref().map(|action| {
+            (
+                action.label.as_str(),
+                action.request.as_str(),
+                action.payload.as_str(),
+            )
+        })
+    }
+
+    #[test]
+    fn an_update_page_says_each_stage_and_offers_only_the_next_step() {
+        let all = [kim_git()];
+        let updates = [kim_gits_update()];
+        let reviewed = Some("It can\n  new: notify");
+        let named = r#"{"name":"kim:git"}"#;
+        let by_id = r#"{"id":"bb","name":"kim:git"}"#;
+        let open = Some((
+            "Open its page",
+            "mozaic:catalog/show",
+            r#"{"pkg":"kim:git"}"#,
+        ));
+        for (stage, tone, title, detail, output, button) in [
+            (
+                UpdateStage::Looking,
+                Tone::Info,
+                "Downloading 0.4.0…",
+                Some("Nothing runs until you choose Update."),
+                None,
+                None,
+            ),
+            (
+                UpdateStage::AsksToBuild,
+                Tone::Info,
+                "Ready to build 0.4.0",
+                None,
+                reviewed,
+                Some((
+                    "Build and review",
+                    "mozaic:devtools/build-extension-update",
+                    by_id,
+                )),
+            ),
+            (
+                UpdateStage::Building,
+                Tone::Info,
+                "Building 0.4.0…",
+                Some("The first build takes a few minutes."),
+                None,
+                None,
+            ),
+            (
+                UpdateStage::AsksToUpdate,
+                Tone::Info,
+                "Ready to update to 0.4.0",
+                None,
+                reviewed,
+                Some(("Update", "mozaic:devtools/update-extension", by_id)),
+            ),
+            (
+                UpdateStage::Updating,
+                Tone::Info,
+                "Updating to 0.4.0…",
+                None,
+                None,
+                None,
+            ),
+            (
+                UpdateStage::Updated,
+                Tone::Ok,
+                "Updated to 0.4.0",
+                Some("Mozaic loads it within a few seconds."),
+                None,
+                open,
+            ),
+            (
+                UpdateStage::Current,
+                Tone::Ok,
+                "git is up to date",
+                None,
+                None,
+                open,
+            ),
+            (
+                UpdateStage::Failed,
+                Tone::Bad,
+                "Couldn't update git",
+                reviewed,
+                None,
+                Some((
+                    "Try again",
+                    "mozaic:devtools/preview-extension-update",
+                    named,
+                )),
+            ),
+        ] {
+            let review = review("kim:git", stage);
+            let page = beside(&updating(&all, &updates, &review), ":update:kim:git");
+            assert!(
+                matches!(&page[0], Block::Back(back) if back.payload == r#"{"pkg":"kim:git"}"#)
+            );
+            let header = header_of(&page);
+            assert_eq!(header.title, "Update git");
+            assert_eq!(header.subtitle.as_deref(), Some("0.3.0 → 0.4.0"));
+            assert!(header.primary.is_none());
+            let banner = banner_of(&page);
+            assert_eq!((banner.tone, banner.title.as_str()), (tone, title));
+            assert_eq!(banner.detail.as_deref(), detail, "{title}");
+            assert_eq!(banner.output.as_deref(), output, "{title}");
+            assert_eq!(pressed(banner), button, "{title}");
+            assert_eq!(page.len(), 3, "{title}");
+        }
+    }
+
+    #[test]
+    fn an_update_page_without_a_version_or_with_a_link_says_what_it_knows() {
+        let all = [kim_git()];
+        let updates = [kim_gits_update()];
+        let looking = UpdateReview {
+            latest: None,
+            ..review("kim:git", UpdateStage::Looking)
+        };
+        let page = beside(&updating(&all, &updates, &looking), ":update:kim:git");
+        assert_eq!(header_of(&page).subtitle.as_deref(), Some("0.3.0"));
+        assert_eq!(banner_of(&page).title, "Downloading the newest version…");
+        let link = "https://github.com/kim/git/compare/aa...bb";
+        let linked = UpdateReview {
+            link: Some(link.to_owned()),
+            ..review("kim:git", UpdateStage::AsksToUpdate)
+        };
+        let page = beside(&updating(&all, &updates, &linked), ":update:kim:git");
+        let Some(Block::Action(action)) = page.last() else {
+            panic!("a link")
+        };
+        assert_eq!(action.label, "See what changed on GitHub");
+        assert_eq!(action.request, "mozaic:web/show");
+        assert_eq!(action.payload, format!(r#"{{"url":"{link}"}}"#));
+    }
+
+    #[test]
+    fn what_building_an_update_misses_takes_the_banners_place_until_it_is_there() {
+        let all = [kim_git()];
+        let updates = [kim_gits_update()];
+        let title = |stage: UpdateStage, needs_tools: bool, missing: &[&str]| {
+            let review = UpdateReview {
+                needs_tools,
+                ..review("kim:git", stage)
+            };
+            let tools = lacking(missing);
+            let known = Known {
+                tools: Some(&tools),
+                ..updating(&all, &updates, &review)
+            };
+            let page = beside(&known, ":update:kim:git");
+            let banner = banner_of(&page).clone();
+            assert_eq!(banners(&page).len(), 1);
+            banner
+        };
+        let offer = title(UpdateStage::AsksToBuild, true, &["Rust"]);
+        assert_eq!(offer.title, "Building this extension needs Rust");
+        let not_now = offer.actions.last().unwrap();
+        assert_eq!(not_now.label, "Not now");
+        assert_eq!(not_now.payload, r#"{"pkg":"kim:git"}"#);
+        for (stage, needs_tools, missing, says) in [
+            (
+                UpdateStage::AsksToBuild,
+                true,
+                &[][..],
+                "Ready to build 0.4.0",
+            ),
+            (
+                UpdateStage::AsksToBuild,
+                false,
+                &["Rust"],
+                "Ready to build 0.4.0",
+            ),
+            (
+                UpdateStage::Failed,
+                true,
+                &["git"],
+                "Building this extension needs more tools",
+            ),
+            (UpdateStage::Failed, true, &[], "Couldn't update git"),
+        ] {
+            assert_eq!(title(stage, needs_tools, missing).title, says);
+        }
+    }
+
+    #[test]
+    fn an_update_page_is_the_ordinary_page_unless_the_review_is_about_that_extension() {
+        let all = [kim_git(), yours_named_kim_git()];
+        let updates = [
+            kim_gits_update(),
+            update("kim-git", "/me/extensions/kim-git", UpdateState::Ready),
+        ];
+        let title = |known: &Known, asked: &str| header_of(&beside(known, asked)).title.clone();
+        let review = review("kim-git", UpdateStage::AsksToUpdate);
+        let reviewing = updating(&all, &updates, &review);
+        assert_eq!(title(&reviewing, ":update:kim-git"), "Update kim-git");
+        let ordinary = beside(&reviewing, ":update:kim:git");
+        assert_eq!(header_of(&ordinary).title, "git");
+        assert_eq!(banner_of(&ordinary).title, "git 0.4.0 is out");
+        let unreviewed = Known {
+            updates: noted(&updates),
+            customizable: true,
+            ..known(&all)
+        };
+        assert_eq!(title(&unreviewed, ":update:kim-git"), "kim-git");
+        let without_devtools = Known {
+            customizable: false,
+            ..reviewing
+        };
+        assert_eq!(title(&without_devtools, ":update:kim-git"), "kim-git");
+        let marked = the_listing(&section(
+            &unreviewed,
+            shown(Some(":update:kim:git"), &all, &[], true),
+            None,
+        ))
+        .entries
+        .iter()
+        .filter(|entry| entry.current)
+        .map(|entry| entry.key.clone().unwrap())
+        .collect::<Vec<_>>();
+        assert_eq!(marked, ["kim:git"]);
+        let nowhere = section(
+            &unreviewed,
+            shown(Some(":update:kim:jar"), &all, &[], true),
+            None,
+        );
+        assert!(
+            !nowhere
+                .iter()
+                .any(|block| matches!(block, Block::Header(_)))
+        );
+    }
+
+    #[test]
+    fn a_fork_has_the_ordinary_page_for_the_download_under_it_and_one_that_is_off_has_its_own() {
+        let fork = [kim_gits_fork()];
+        let updates = [kim_gits_update()];
+        let review = review("kim:git", UpdateStage::Updated);
+        let under = Known {
+            updates: noted(&updates),
+            customizable: true,
+            ..known(&fork)
+        };
+        assert_eq!(header_of(&beside(&under, ":update:kim:git")).title, "git");
+
+        let all = [git()];
+        let off = problems::read(&[kim_git_line(
+            "it works with mozaic:agent <0.15, and 0.15.0 is running",
+        )]);
+        let broken = Known {
+            unloaded: &off,
+            ..updating(&all, &updates, &review)
+        };
+        let page = beside(&broken, ":update:kim:git");
+        assert_eq!(header_of(&page).title, "Update git");
+        let pkg = serde_json::json!({ "pkg": off[0].pkg }).to_string();
+        assert_eq!(pressed(banner_of(&page)).unwrap().2, pkg);
+        let ordinary = Known {
+            updates: noted(&updates),
+            ..broken
+        };
+        let page = beside(&ordinary, ":update:kim:git");
+        assert_eq!(banners(&page)[0].1, off[0].title());
+        let Block::Banner(out) = &page[banners(&page)[1].0] else {
+            panic!("a banner")
+        };
+        assert_eq!(pressed(out).unwrap().0, "Update…");
+    }
+
+    #[test]
+    fn changing_a_download_without_rust_has_a_page_too_loaded_or_not() {
+        let missing = lacking(&["Rust"]);
+        let there = lacking(&[]);
+        let page = |all: &[Extension], tools: &BuildingToolsNoted| {
+            let known = Known {
+                customizable: true,
+                tools: Some(tools),
+                ..known(all)
+            };
+            beside(&known, ":tools:kim:git")
+        };
+        let loaded = [kim_git()];
+        let blocks = page(&loaded, &missing);
+        assert_eq!(header_of(&blocks).title, "git");
+        assert_eq!(banner_of(&blocks).title, "Changing extensions needs Rust");
+        let blocks = page(&loaded, &there);
+        let again = banner_of(&blocks).primary.as_ref().unwrap();
+        assert_eq!(again.request, CUSTOMIZE);
+        assert_eq!(again.payload, r#"{"name":"kim:git"}"#);
+        assert_eq!(again.confirm.as_deref(), Some(ASKS_TO_FORK));
+
+        let none = [git()];
+        let blocks = page(&none, &missing);
+        assert_eq!(header_of(&blocks).title, "git");
+        assert_eq!(banner_of(&blocks).title, "Changing extensions needs Rust");
+        assert_eq!(pressed(banner_of(&page(&none, &there))), None);
+        assert!(matches!(
+            shown(Some(":tools:kim:git"), &none, &[], false),
+            Shown::Overview
+        ));
     }
 }

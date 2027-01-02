@@ -6,13 +6,13 @@ use crate::mozaic_catalog::{
     NoteBuildingToolsReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
     NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
     NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
-    NoteUpdates, NoteUpdatesReply, NotedUpdates, OpenChange, OpenChangeReply, OpenStoreEntry,
-    OpenStoreEntryReply, PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted,
-    PrintGuide, PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide,
-    ReadGuideReply, ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply,
-    SavedScriptsNoted, Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown,
-    Source, StoppedExtensions, Store, Template, TemplatesFound, UpdatesNoted, WitDocs,
-    WitDocsReply, WitText,
+    NoteUpdateReview, NoteUpdateReviewReply, NoteUpdates, NoteUpdatesReply, NotedUpdates,
+    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
+    PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress,
+    ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
+    ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
+    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, StoppedExtensions, Store, Template,
+    TemplatesFound, UpdateReviewNoted, UpdatesNoted, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, folder, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -634,6 +634,22 @@ impl Reactor for Pages {
         } = event;
         let noted = CheckoutNoted {
             checkout: payload.checkout,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_update_review(
+        &mut self,
+        event: Event<NoteUpdateReview>,
+    ) -> Result<Answer<NoteUpdateReviewReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = UpdateReviewNoted {
+            review: payload.review,
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }

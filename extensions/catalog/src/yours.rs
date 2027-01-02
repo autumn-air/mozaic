@@ -13,7 +13,7 @@ use crate::page::{Part, part_pkg};
 
 const TEST: &str = "mozaic:devtools/run-tests";
 const OFFER: &str = "mozaic:devtools/offer-upstream";
-const SHOW_WEB: &str = "mozaic:web/show";
+pub const SHOW_WEB: &str = "mozaic:web/show";
 const FIX: &str = "mozaic:devtools/fix";
 const MERGE: &str = "mozaic:devtools/merge";
 const RESET: &str = "mozaic:devtools/reset";

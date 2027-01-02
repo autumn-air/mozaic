@@ -62,6 +62,7 @@ const DIDNT_LOAD: (&str, &str) = ("your extension in ", " didn't load: ");
 const FIXING_FORK: &str = "Mozaic said that about {download}, which I downloaded. This folder is my own copy of it, built here just now: check whether it still happens before you change anything, and change only this copy.";
 const ADDED_OR_FORKED: &str = "git -C \"$0\" config --get-regexp '^mozaic\\.(added|forked)$'";
 const SOCKET: &str = "MOZAIC_SOCKET";
+const REVIEWING: &str = "exec 3>&1; warned=$(\"$0\" \"$@\" 2>&1 >&3); code=$?; [ $code -le 1 ] || printf '%s\\n' \"$warned\"; exit $code";
 
 #[derive(Clone)]
 pub struct Tools {
@@ -105,6 +106,13 @@ impl Tools {
     pub fn cli(&self, args: &[&str]) -> Command {
         let script = ["-c", "\"$0\" \"$@\" 2>&1", &self.mozaic];
         self.command("/bin/sh", &[&script[..], args].concat())
+    }
+
+    pub fn reviewing(&self, args: &[&str]) -> Command {
+        self.command(
+            "/bin/sh",
+            &[&["-c", REVIEWING, &self.mozaic], args].concat(),
+        )
     }
 
     pub fn warm(&self, on: bool) -> Option<Command> {
@@ -169,6 +177,7 @@ pub fn checked_either(name: &str) -> Result<(), String> {
 
 pub fn named(name: &str) -> bool {
     !name.is_empty()
+        && !name.starts_with('-')
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
@@ -570,6 +579,15 @@ pub enum Making {
     New { template: Option<String> },
 }
 
+impl Making {
+    fn doing(&self) -> Doing {
+        match self {
+            Making::Copy | Making::Fork => Doing::Changing,
+            Making::New { .. } => Doing::Making,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Deserialize)]
 struct Forked {
     name: String,
@@ -614,13 +632,8 @@ pub async fn made(
         Making::New { template: None } => tools.ext("new", name),
     };
     let output = Process::run(&command).await;
-    let doing = match making {
-        Making::Copy => Some(Doing::Changing),
-        Making::New { .. } => Some(Doing::Making),
-        Making::Fork => None,
-    };
-    if let Some(doing) = doing.filter(|_| output.code == Some(tooling::LACKING)) {
-        return Err(tooling::stopped(tools, doing, name, output.tail(1)).await);
+    if output.code == Some(tooling::LACKING) {
+        return Err(tooling::stopped(tools, making.doing(), name, output.tail(1)).await);
     }
     let Forked { name, folder } = match making {
         Making::Fork => forked(&output.tail(1))?,
@@ -1384,6 +1397,33 @@ mod tests {
     }
 
     #[test]
+    fn a_review_leaves_out_what_the_build_warned_of_unless_the_command_failed() {
+        let said = |code: i32| {
+            let tools = Tools {
+                mozaic: "/bin/sh".to_owned(),
+                ..tools()
+            };
+            let script = format!("echo 'It can'; echo 'unused import' >&2; exit {code}");
+            let command = tools.reviewing(&["-c", &script]);
+            let output = std::process::Command::new(&command.program)
+                .args(&command.args)
+                .output()
+                .unwrap();
+            (
+                output.status.code(),
+                String::from_utf8(output.stdout).unwrap(),
+            )
+        };
+        for code in [0, 1] {
+            assert_eq!(said(code), (Some(code), "It can\n".to_owned()));
+        }
+        for code in [2, 4] {
+            let all = "It can\nunused import\n".to_owned();
+            assert_eq!(said(code), (Some(code), all));
+        }
+    }
+
+    #[test]
     fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
         let env = tools().command("git", &["status"]).env;
         for (name, value) in [
@@ -1408,6 +1448,17 @@ mod tests {
             names,
             ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
         );
+    }
+
+    #[test]
+    fn a_fork_that_lacked_the_tools_offers_them_as_a_copy_does() {
+        for (making, page) in [
+            (Making::Copy, Some(":tools:kim:jar")),
+            (Making::Fork, Some(":tools:kim:jar")),
+            (Making::New { template: None }, None),
+        ] {
+            assert_eq!(making.doing().page("kim:jar").as_deref(), page);
+        }
     }
 
     #[test]
