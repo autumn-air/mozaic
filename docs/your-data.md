@@ -12,6 +12,7 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../logs/` | One log file per extension, for what it writes to its error output. |
 | `.../extensions/` | Each extension's own data, in a folder named for it. |
 | `.../pty/` | What keeps your shells running when the window is closed. |
+| `.../daemon.lock` | Nothing. The daemon holds it while it runs, so a second one can't start on the same folder. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
 | `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`), the copy `mozaic ext add` builds before it asks (`adding/`), and each extension's cache (`extensions/`). |
 | `~/.config/mozaic/` | What you've chosen and made: `settings.toml`, your extensions (`extensions/`), your presets, and the sketches you keep. |

@@ -1,5 +1,8 @@
+import { chmodSync, writeFileSync } from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { parseSetup, setupCommand } from "../src/main/setup.ts"
+import { lookAtSetup, parseSetup, setupCommand } from "../src/main/setup.ts"
+import { scratch } from "./fakeDaemon.ts"
 
 const listed = [
   { name: "node 22.1.0", problem: null, fix: null, optional: false },
@@ -27,5 +30,16 @@ describe("what mozaic doctor says about your setup", () => {
 
   it("asks a login shell, so it sees the PATH a terminal does, quoting the program's place", () => {
     expect(setupCommand("/a b/it's/mozaic")).toBe("'/a b/it'\\''s/mozaic' doctor --setup --json")
+  })
+
+  it("asks with the environment it is given", async () => {
+    const { dir } = scratch()
+    const mozaic = path.join(dir, "mozaic")
+    const said = `[{"name":"$MOZAIC_CONFIG_DIR","problem":null,"fix":null,"optional":false}]`
+    writeFileSync(mozaic, `#!/bin/sh\necho "${said.replaceAll('"', '\\"')}"\n`)
+    chmodSync(mozaic, 0o755)
+    expect(await lookAtSetup(mozaic, { HOME: dir, MOZAIC_CONFIG_DIR: "/dev/config" })).toEqual({
+      checks: [{ name: "/dev/config", problem: null, fix: null, optional: false }],
+    })
   })
 })

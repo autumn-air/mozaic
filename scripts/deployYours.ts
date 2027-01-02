@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { needsBuilding, niced } from "./deployPlan.ts"
 
@@ -14,8 +13,7 @@ export type YoursBuilt = {
   readonly said: string
 }
 
-export const yoursDirectory = (env: NodeJS.ProcessEnv = process.env) =>
-  path.join(env.MOZAIC_CONFIG_DIR ?? path.join(os.homedir(), ".config/mozaic"), "extensions")
+export const yoursDirectory = (config: string) => path.join(config, "extensions")
 
 export const listYours = (directory: string): Yours[] => {
   if (!existsSync(directory)) return []
@@ -25,11 +23,11 @@ export const listYours = (directory: string): Yours[] => {
     .map((name) => ({ name, folder: realpathSync(path.join(directory, name)) }))
 }
 
-export const buildYours = (mozaic: string, sdk: string, folder: string): YoursBuilt => {
+export const buildYours = (mozaic: string, sdk: string, folder: string, env: NodeJS.ProcessEnv): YoursBuilt => {
   const ran = spawnSync(...niced(mozaic, ["build", folder]), {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, MOZAIC_SDK: sdk },
+    env: { ...env, MOZAIC_SDK: sdk },
   })
   const output = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim().split("\n")
   return { succeeded: ran.status === 0, said: output.slice(-3).join(" | ") }

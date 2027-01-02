@@ -8,6 +8,7 @@ mod dependents;
 mod doctor;
 mod engines;
 mod ext;
+mod folders;
 mod forget;
 mod git;
 mod lint;

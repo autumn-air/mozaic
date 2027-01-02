@@ -64,7 +64,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [folder] => PathBuf::from(folder),
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let found = lint(&folder, &paths)?;
     for finding in &found {
         println!("{finding}");

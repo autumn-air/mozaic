@@ -27,7 +27,9 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
         None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
     };
     let code = bump_in(&folder, to)?;
-    let yours = Paths::from_env().ok().map(|paths| paths.your_extensions());
+    let yours = crate::folders::paths()
+        .ok()
+        .map(|paths| paths.your_extensions());
     let followed = crate::dependents::follow(&folder, &package_wit(&folder)?, yours.as_deref())
         .unwrap_or_else(|error| vec![format!("Couldn't check what depends on it: {error}")]);
     for line in followed {
@@ -37,7 +39,7 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
 }
 
 fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let wit = package_wit(folder)?;
     let beside = wit_dirs(&paths)?;
     let beside: Vec<&Path> = beside.iter().map(PathBuf::as_path).collect();

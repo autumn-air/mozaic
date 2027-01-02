@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ownEnv, resolveFolders } from "../src/main/identity.ts"
 import {
+  daemonStopAttempts,
   daemonWaitAttempts,
   isTestWindow,
   leftBehind,
@@ -18,6 +20,18 @@ describe("a test window", () => {
     expect(isTestWindow({ [TEST_WINDOW]: "1" })).toBe(false)
   })
 
+  it("isn't one when its data folder was handed down by the Mozaic it was started from", () => {
+    const env = {
+      [TEST_WINDOW]: "1",
+      MOZAIC_BIN: "/Applications/Mozaic.app/Contents/Resources/sdk/target/release",
+      MOZAIC_DATA_DIR: "/Users/me/Library/Application Support/Mozaic",
+    }
+    for (const choice of ["shared", "separate"] as const) {
+      const folders = resolveFolders({ env, home: "/Users/me", packaged: false, choice })
+      expect(isTestWindow(ownEnv(env, folders))).toBe(false)
+    }
+  })
+
   it("isn't one without the test flag", () => {
     expect(isTestWindow({ MOZAIC_DATA_DIR: "/tmp/mz-see/data" })).toBe(false)
     expect(isTestWindow({ [TEST_WINDOW]: "0", MOZAIC_DATA_DIR: "/tmp/mz-see/data" })).toBe(false)
@@ -29,8 +43,15 @@ describe("how long a window waits for its daemon to answer", () => {
     expect(daemonWaitAttempts(true) * 50).toBe(120_000)
   })
 
-  it("stays ten seconds for a window you use", () => {
-    expect(daemonWaitAttempts(false) * 50).toBe(10_000)
+  it("is three minutes for a window you use, since the first start after an update is slow", () => {
+    expect(daemonWaitAttempts(false) * 50).toBe(180_000)
+  })
+})
+
+describe("how long a window waits for an old daemon to stop", () => {
+  it("is two minutes for a test window and ten seconds for one you use", () => {
+    expect(daemonStopAttempts(true) * 50).toBe(120_000)
+    expect(daemonStopAttempts(false) * 50).toBe(10_000)
   })
 })
 

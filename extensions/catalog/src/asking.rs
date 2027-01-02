@@ -171,7 +171,7 @@ async fn agent_wrote(
     std::fs::write(&prompt_file, showagent::prompt(title, line, file))
         .map_err(|error| format!("couldn't write the prompt: {error}"))?;
     let before = modified(file);
-    let mcp = showagent::mcp_config(&places.bin, &places.socket);
+    let mcp = showagent::mcp_config(&places.bin, &places.socket, &places.config, &places.cache);
     let arguments = showagent::arguments(&prompt_file, model, &mcp, file);
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let command = Command::new("/bin/sh", &arguments, FROM);

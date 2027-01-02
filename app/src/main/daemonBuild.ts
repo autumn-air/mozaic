@@ -1,5 +1,4 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
 export type DaemonBuild = "debug" | "release" | "debug-then-release"
@@ -8,8 +7,7 @@ const BUILDS: readonly DaemonBuild[] = ["debug", "release", "debug-then-release"
 
 const TABLE = '[extensions."mozaic:devtools"]'
 
-export const settingsFile = (env: NodeJS.ProcessEnv = process.env) =>
-  path.join(env.MOZAIC_CONFIG_DIR ?? path.join(os.homedir(), ".config/mozaic"), "settings.toml")
+export const settingsFile = (config: string) => path.join(config, "settings.toml")
 
 export const parseDaemonBuild = (settings: string): DaemonBuild => {
   const lines = settings.split("\n").map((line) => line.trim())
