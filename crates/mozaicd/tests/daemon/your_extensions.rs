@@ -1727,13 +1727,19 @@ async fn the_add_page_adds_the_release_it_checked_into_its_own_mozaics_data_fold
     assert_eq!(forgotten, check_again());
     assert!(!installed.exists());
 
-    sharing(&mut client, 6, "preview-extension", &offered).await;
-    let added = sharing(&mut client, 7, "add-extension", &offered).await;
+    sharing(&mut client, 6, "preview-extension", &folder).await;
+    sharing(&mut client, 7, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 8, "add-extension", &offered).await;
     assert_eq!(
         added,
         json!({ "_tag": "ok", "value": "added me:ocean 0.1.0; Mozaic loads it within a few seconds" })
     );
     assert!(installed.join("mozaic.toml").is_file());
+    let from_source = sharing(&mut client, 9, "add-extension", &folder).await;
+    assert_eq!(
+        from_source,
+        json!({ "_tag": "err", "value": "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes" })
+    );
     assert!(!daemon.paths.your_extensions().join("ocean").exists());
 }
 
