@@ -2360,6 +2360,63 @@ fn a_source_install_says_each_result_as_json_and_takes_in_only_the_commit_expect
 
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn the_add_page_builds_and_adds_only_the_commit_it_showed() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = theirs(dir.path(), false);
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| {
+        paths.builtins = builtins;
+        written(
+            &paths.home.join(".profile"),
+            "for name in $(env | sed -n 's/^\\(GIT_[A-Za-z0-9_]*\\)=.*/\\1/p'); do unset \"$name\"; done\n",
+        );
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let folder = daemon.paths.your_extensions().join("jar");
+    let commit = |about: &str| {
+        written(&source.join("ABOUT.md"), about);
+        saved(&source, about)
+    };
+    let ok = json!({ "_tag": "ok", "value": null });
+
+    let unchecked = sharing(&mut client, 1, "build-extension", &source).await;
+    assert_eq!(unchecked, check_again());
+
+    let checked = sharing(&mut client, 2, "preview-extension", &source).await;
+    assert_eq!(checked, ok);
+    commit("Keeps snippets.");
+    let stale = sharing(&mut client, 3, "build-extension", &source).await;
+    assert_eq!(stale, ok);
+    let forgotten = sharing(&mut client, 4, "add-extension", &source).await;
+    assert_eq!(forgotten, check_again());
+
+    sharing(&mut client, 5, "preview-extension", &source).await;
+    sharing(&mut client, 6, "build-extension", &source).await;
+    let shown = commit("Keeps your snippets.");
+    let changed = sharing(&mut client, 7, "add-extension", &source).await;
+    assert_eq!(changed["_tag"], "err", "{changed}");
+    let changed = changed["value"].as_str().unwrap();
+    assert!(
+        changed.contains("jar changed after you looked at it"),
+        "{changed}"
+    );
+    assert!(!folder.exists());
+
+    sharing(&mut client, 8, "preview-extension", &source).await;
+    sharing(&mut client, 9, "build-extension", &source).await;
+    let added = sharing(&mut client, 10, "add-extension", &source).await;
+    let said = format!(
+        "added jar at {}; Mozaic loads it within a few seconds",
+        &shown[..12]
+    );
+    assert_eq!(added, json!({ "_tag": "ok", "value": said }));
+    assert_eq!(clean_git(&folder, &["rev-parse", "HEAD"]), shown);
+    let config = clean_git(&folder, &["config", "--list", "--local"]);
+    assert!(!config.contains("mozaic.rev"), "{config}");
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
 async fn a_data_only_extension_of_yours_loads_its_theme_without_a_fold() {
     let dir = tempfile::tempdir().unwrap();
     let builtins = builtins(dir.path());

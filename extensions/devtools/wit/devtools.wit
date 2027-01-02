@@ -434,9 +434,9 @@ interface requests {
   make-extension: func(name: string, template: string) -> result<string, string>;
   /// Checks the extension at the git URL `url` and notes what it found on Extensions' Add page. When its author attached a release Mozaic can install, it downloads and checks those files and notes what they would add and ask for. When there is none, it clones the source into the cache without building it, and notes where it is from, its commit, whether it has a build.rs or proc-macro crates, and how many dependencies it has. A release that can't be installed is noted with the reason, and isn't built from source instead.
   preview-extension: func(url: string) -> result<_, string>;
-  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build.
+  /// Builds the extension at the git URL `url` in the cache, without adding it, and notes what it would add and ask for on Extensions' Add page, after the person has agreed to the build. It builds only the commit `preview-extension` showed: when the repository has a newer one, it notes that it changed instead. Fails until `preview-extension` has looked at it since the extension builder started.
   build-extension: func(url: string) -> result<_, string>;
-  /// Adds the extension at the git URL `url`, as `mozaic ext add` does, the way `preview-extension` or `build-extension` last found it: the release whose files it checked, refused when they have changed since, or its source. Fails until one of them has looked at it since the extension builder started. Answers with what it said.
+  /// Adds the extension at the git URL `url`, as `mozaic ext add` does, the way `preview-extension` or `build-extension` last found it: the release whose files it checked, or the commit it showed, refused when either has changed since. Fails until one of them has looked at it since the extension builder started. Answers with what it said.
   add-extension: func(url: string) -> result<string, string>;
   /// Looks for the tools extensions are built with, as `mozaic doctor --building` does, and notes what is missing for the pages of Extensions that offer to install them.
   check-building-tools: func() -> result<_, string>;

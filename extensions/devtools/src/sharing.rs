@@ -13,17 +13,17 @@ use crate::mozaic_devtools::{
 use crate::tooling::{self, Doing};
 
 const CATALOG: &str = mozaic_catalog::PACKAGE;
-const ASKS_TO_BUILD: &str = "--yes to build and add it.";
-const ASKS_TO_ADD: &str = "--yes to add it.";
 const COMPILES_NOTHING: &str = "It has nothing to compile";
 const WAITS: i32 = 1;
 const NO_RELEASE: i32 = 3;
+const TO_BUILD: &str = "build";
 const TO_ADD: &str = "add";
+const ADDED: &str = "added";
 const CHECK_AGAIN: &str = "Check it again first";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Route {
-    Source,
+    Source { id: String },
     Prebuilt { id: String },
 }
 
@@ -74,40 +74,60 @@ fn previewed(url: &str, ok: bool, said: &[String]) -> Preview {
     }
 }
 
-fn reviewed(url: &str, output: &Output) -> Preview {
-    let (last, review) = match output.lines.split_last() {
-        Some((last, review)) => (last.as_str(), review),
-        None => ("", &[][..]),
-    };
-    let compiles = || !review.iter().any(|line| line.starts_with(COMPILES_NOTHING));
-    let lacked = output.code == Some(tooling::LACKING);
-    let asks_to_build = last.ends_with(ASKS_TO_BUILD);
-    let ok = asks_to_build || last.ends_with(ASKS_TO_ADD) || (lacked && !review.is_empty());
-    let said = if ok { review } else { &output.lines };
-    Preview {
-        needs_tools: (lacked || (asks_to_build && compiles())).then_some(true),
-        ..previewed(url, ok, said)
+fn ended(output: &Output) -> Option<(Told, &[String])> {
+    let (last, said) = output.lines.split_last()?;
+    Some((serde_json::from_str(last).ok()?, said))
+}
+
+fn waiting<'a>(output: &'a Output, results: &[&str]) -> Option<(Told, &'a [String])> {
+    ended(output)
+        .filter(|(told, _)| output.code == Some(WAITS) && results.contains(&told.result.as_str()))
+}
+
+fn compiles(review: &[String]) -> bool {
+    !review.iter().any(|line| line.starts_with(COMPILES_NOTHING))
+}
+
+fn checked_source(url: &str, output: &Output, before: Option<&Route>) -> Shown {
+    if let Some((told, review)) = waiting(output, &[TO_BUILD, TO_ADD]) {
+        let needs_tools = (told.result == TO_BUILD && compiles(review)).then_some(true);
+        return Shown {
+            preview: Preview {
+                needs_tools,
+                ..previewed(url, true, review)
+            },
+            route: Some(Route::Source { id: told.id }),
+        };
+    }
+    if output.code == Some(tooling::LACKING) {
+        return stopped_for_tools(url, output, before);
+    }
+    Shown {
+        preview: previewed(url, false, &output.lines),
+        route: None,
     }
 }
 
-fn checked_source(url: &str, output: &Output) -> Shown {
-    let preview = reviewed(url, output);
-    let route = preview.ok.then_some(Route::Source);
-    Shown { preview, route }
-}
-
-fn waiting(output: &Output) -> Option<(String, &[String])> {
-    let (last, review) = output.lines.split_last()?;
-    let told: Told = serde_json::from_str(last).ok()?;
-    (output.code == Some(WAITS) && told.result == TO_ADD).then_some((told.id, review))
+fn stopped_for_tools(url: &str, output: &Output, before: Option<&Route>) -> Shown {
+    let (said, route) = match (output.lines.split_last(), before) {
+        (Some((_, review)), Some(route)) if !review.is_empty() => (review, Some(route.clone())),
+        _ => (&output.lines[..], None),
+    };
+    Shown {
+        preview: Preview {
+            needs_tools: Some(true),
+            ..previewed(url, route.is_some(), said)
+        },
+        route,
+    }
 }
 
 fn checked_prebuilt(url: &str, output: &Output) -> Checked {
     if output.code == Some(NO_RELEASE) {
         return Checked::NoRelease;
     }
-    Checked::Shown(match waiting(output) {
-        Some((id, review)) => Shown {
+    Checked::Shown(match waiting(output, &[TO_ADD]) {
+        Some((Told { id, .. }, review)) => Shown {
             preview: previewed(url, true, review),
             route: Some(Route::Prebuilt { id }),
         },
@@ -118,13 +138,32 @@ fn checked_prebuilt(url: &str, output: &Output) -> Checked {
     })
 }
 
+fn building<'a>(url: &'a str, route: Option<&'a Route>) -> Result<Vec<&'a str>, String> {
+    match route {
+        Some(Route::Source { id }) => {
+            Ok(vec!["ext", "add", url, "--build", "--json", "--expect", id])
+        }
+        _ => Err(CHECK_AGAIN.to_owned()),
+    }
+}
+
 fn adding<'a>(url: &'a str, route: Option<&'a Route>) -> Result<Vec<&'a str>, String> {
-    let how = match route {
-        Some(Route::Source) => vec!["--yes"],
-        Some(Route::Prebuilt { id }) => vec!["--prebuilt", "--expect", id, "--yes"],
+    let (from, id) = match route {
+        Some(Route::Source { id }) => (vec![], id),
+        Some(Route::Prebuilt { id }) => (vec!["--prebuilt"], id),
         None => return Err(CHECK_AGAIN.to_owned()),
     };
-    Ok([vec!["ext", "add", url], how].concat())
+    let agreed = vec!["--yes", "--json", "--expect", id];
+    Ok([vec!["ext", "add", url], from, agreed].concat())
+}
+
+fn put_in(output: &Output) -> Result<String, String> {
+    match ended(output) {
+        Some((told, [.., words])) if output.succeeded() && told.result == ADDED => {
+            Ok(words.clone())
+        }
+        _ => Err(output.tail(1)),
+    }
 }
 
 async fn noted(preview: Preview) -> Result<(), String> {
@@ -141,17 +180,17 @@ async fn lacked(tools: &Tools, url: &str, output: &Output) -> Option<String> {
     Some(tooling::stopped(tools, Doing::Adding, url, output.tail(1)).await)
 }
 
-async fn looked_over(tools: &Tools, url: &str, args: &[&str]) -> Shown {
+async fn looked_over(tools: &Tools, url: &str, args: &[&str], before: Option<&Route>) -> Shown {
     let output = Process::run(&tools.cli(args)).await;
     lacked(tools, url, &output).await;
-    checked_source(url, &output)
+    checked_source(url, &output, before)
 }
 
 async fn checked(tools: &Tools, url: &str) -> Shown {
     let prebuilt = tools.cli(&["ext", "add", url, "--prebuilt", "--json"]);
     match checked_prebuilt(url, &Process::run(&prebuilt).await) {
         Checked::Shown(shown) => shown,
-        Checked::NoRelease => looked_over(tools, url, &["ext", "add", url]).await,
+        Checked::NoRelease => looked_over(tools, url, &["ext", "add", url, "--json"], None).await,
     }
 }
 
@@ -165,9 +204,15 @@ pub async fn preview(tools: Tools, routes: Routes, url: String, id: String) {
     }
 }
 
+async fn built(tools: &Tools, routes: &Routes, url: &str) -> Result<(), String> {
+    let route = routes.of(url);
+    let args = building(url, route.as_ref())?;
+    let shown = looked_over(tools, url, &args, route.as_ref()).await;
+    routes.show(shown).await
+}
+
 pub async fn build(tools: Tools, routes: Routes, url: String, id: String) {
-    let built = looked_over(&tools, &url, &["ext", "add", &url, "--build"]).await;
-    let reply = match routes.show(built).await {
+    let reply = match built(&tools, &routes, &url).await {
         Ok(()) => BuildExtensionReply::Ok { value: () },
         Err(value) => BuildExtensionReply::Err { value },
     };
@@ -184,15 +229,18 @@ pub async fn add(tools: Tools, routes: Routes, url: String, id: String) {
     };
     let output = Process::run(&tools.cli(&args)).await;
     if let Some(missing) = lacked(&tools, &url, &output).await {
-        if let Err(reason) = routes.show(checked_source(&url, &output)).await {
+        if let Err(reason) = routes
+            .show(checked_source(&url, &output, route.as_ref()))
+            .await
+        {
             eprintln!("couldn't tell the catalog what {url} needs: {reason}");
         }
         return answer::<AddExtension>(&id, Err(missing));
     }
-    let said = output.tail(1);
-    if !output.succeeded() {
-        return answer::<AddExtension>(&id, Err(said));
-    }
+    let said = match put_in(&output) {
+        Ok(said) => said,
+        Err(reason) => return answer::<AddExtension>(&id, Err(reason)),
+    };
     let added = Preview {
         url,
         ok: true,
@@ -214,6 +262,7 @@ mod tests {
     const REVIEW: &str = "kim:github-prs 0.3.0, from release v0.3.0 of https://github.com/kim/github-prs\n  Its author built these files. They say they used commit 1a2b3c4d5e6f.\nkim:github-prs 0.3.0\nIt can\n  notify";
     const WAITING: &str =
         r#"{"result":"add","from":null,"to":"0.3.0","id":"5e55e55e","link":null}"#;
+    const COMMIT: &str = "1a2b3c4d5e6f";
 
     fn said(code: i32, text: &str) -> Output {
         Output {
@@ -222,8 +271,33 @@ mod tests {
         }
     }
 
-    fn after(code: i32, text: &str) -> Preview {
-        reviewed(URL, &said(code, text))
+    fn told(result: &str) -> String {
+        format!(r#"{{"result":"{result}","from":null,"to":"0.3.0","id":"{COMMIT}","link":null}}"#)
+    }
+
+    fn source() -> Route {
+        Route::Source { id: COMMIT.into() }
+    }
+
+    fn after(code: i32, text: &str) -> Shown {
+        checked_source(URL, &said(code, text), None)
+    }
+
+    fn after_a_look(code: i32, text: &str) -> Shown {
+        checked_source(URL, &said(code, text), Some(&source()))
+    }
+
+    fn refused(text: &str) -> Shown {
+        Shown {
+            preview: Preview {
+                url: URL.into(),
+                ok: false,
+                added: false,
+                said: text.into(),
+                needs_tools: None,
+            },
+            route: None,
+        }
     }
 
     fn prebuilt(code: i32, text: &str) -> Checked {
@@ -288,35 +362,71 @@ mod tests {
     }
 
     #[test]
-    fn a_source_is_remembered_only_when_it_can_be_built_or_added() {
-        let asked = checked_source(
-            URL,
-            &said(
-                1,
-                "from there\nRun mozaic ext add it --yes to build and add it.",
+    fn a_source_that_waits_for_a_yes_is_remembered_by_the_commit_that_was_shown() {
+        for (result, review) in [
+            ("build", "It has nothing to compile\n  repo     there"),
+            (
+                "add",
+                "Building it runs code\nkim:github-prs 0.3.0\nIt can\n  notify",
             ),
-        );
-        assert!(asked.preview.ok);
-        assert_eq!(asked.route, Some(Route::Source));
-        let stopped = checked_source(
-            URL,
-            &said(
-                4,
-                "from there\nmozaic ext: this needs Rust, which isn't installed",
-            ),
-        );
-        assert_eq!(stopped.preview.needs_tools, Some(true));
-        assert_eq!(stopped.route, Some(Route::Source));
-        let failed = checked_source(URL, &said(2, "mozaic ext: couldn't clone it"));
-        assert!(!failed.preview.ok);
-        assert_eq!(failed.route, None);
+        ] {
+            assert_eq!(
+                after(1, &format!("{review}\n{}", told(result))),
+                Shown {
+                    preview: Preview {
+                        url: URL.into(),
+                        ok: true,
+                        added: false,
+                        said: review.into(),
+                        needs_tools: None,
+                    },
+                    route: Some(source()),
+                },
+                "{result}"
+            );
+        }
     }
 
     #[test]
-    fn adding_takes_the_route_that_was_reviewed_and_none_asks_for_a_new_check() {
+    fn a_source_that_stops_without_a_result_to_wait_on_says_why_and_is_forgotten() {
+        let changed = "mozaic ext: github-prs changed after you looked at it: it's at 2b now, not 1a; look at it again";
+        let asks = "from there\nRun mozaic ext add it --expect 1a --yes to add it.";
+        for (code, text) in [
+            (2, "mozaic ext: couldn't clone it: repository not found"),
+            (2, changed),
+            (1, asks),
+            (1, &told("update")),
+            (1, &told("added")),
+            (0, &told("added")),
+            (2, &told("build")),
+        ] {
+            assert_eq!(after_a_look(code, text), refused(text), "{code}: {text}");
+        }
+    }
+
+    #[test]
+    fn building_takes_only_the_commit_that_was_shown_and_none_asks_for_a_new_check() {
         assert_eq!(
-            adding(URL, Some(&Route::Source)),
-            Ok(vec!["ext", "add", URL, "--yes"])
+            building(URL, Some(&source())),
+            Ok(vec![
+                "ext", "add", URL, "--build", "--json", "--expect", COMMIT
+            ])
+        );
+        let prebuilt = Route::Prebuilt {
+            id: "5e55e55e".into(),
+        };
+        for route in [None, Some(&prebuilt)] {
+            assert_eq!(building(URL, route), Err("Check it again first".to_owned()));
+        }
+    }
+
+    #[test]
+    fn adding_takes_only_what_was_reviewed_and_none_asks_for_a_new_check() {
+        assert_eq!(
+            adding(URL, Some(&source())),
+            Ok(vec![
+                "ext", "add", URL, "--yes", "--json", "--expect", COMMIT
+            ])
         );
         let reviewed = Route::Prebuilt {
             id: "5e55e55e".into(),
@@ -328,86 +438,73 @@ mod tests {
                 "add",
                 URL,
                 "--prebuilt",
+                "--yes",
+                "--json",
                 "--expect",
-                "5e55e55e",
-                "--yes"
+                "5e55e55e"
             ])
         );
         assert_eq!(adding(URL, None), Err("Check it again first".to_owned()));
     }
 
     #[test]
-    fn a_review_that_stops_to_ask_can_be_added_and_anything_else_says_why_not() {
-        let asked = after(
-            1,
-            &format!(
-                "github-prs 0.3.0\n  Adds a prompt-line item\nfrom {URL}\nRun mozaic ext add {URL} --yes to build and add it."
-            ),
-        );
-        assert!(asked.ok);
+    fn what_was_added_is_said_in_words_and_anything_else_is_why_it_wasnt() {
+        let words = "added github-prs at 1a2b3c4d5e6f; Mozaic loads it within a few seconds";
         assert_eq!(
-            asked.said,
-            format!("github-prs 0.3.0\n  Adds a prompt-line item\nfrom {URL}")
+            put_in(&said(
+                0,
+                &format!("It can\n  notify\n{words}\n{}", told("added"))
+            )),
+            Ok(words.to_owned())
         );
-        let built = after(
-            1,
-            &format!(
-                "Building it runs code\nme:x 0.1.0\nIt can\n  notify\nRun mozaic ext add {URL} --yes to add it."
-            ),
-        );
-        assert!(built.ok);
+        let failed = "mozaic ext: github-prs is yours already";
         assert_eq!(
-            built.said,
-            "Building it runs code\nme:x 0.1.0\nIt can\n  notify"
+            put_in(&said(2, &format!("It can\n{failed}"))),
+            Err(failed.to_owned())
         );
-        let failed = after(2, "mozaic: couldn't clone it: repository not found");
-        assert!(!failed.ok);
-        assert_eq!(
-            failed.said,
-            "mozaic: couldn't clone it: repository not found"
-        );
-        assert_eq!(failed.needs_tools, None);
+        assert!(put_in(&said(1, &told("added"))).is_err());
+        assert!(put_in(&said(0, &told("add"))).is_err());
     }
 
     #[test]
     fn a_review_needs_the_tools_when_the_next_step_compiles_something() {
-        let asks = format!("Run mozaic ext add {URL} --yes to build and add it.");
-        let crates = after(1, &format!("Building it runs code\n{asks}"));
-        assert_eq!(crates.needs_tools, Some(true));
-        let boasting = after(
-            1,
-            &format!("Building it runs code\n  message  It has nothing to compile\n{asks}"),
-        );
-        assert_eq!(boasting.needs_tools, Some(true));
-        let theme = after(
-            1,
-            &format!("It has nothing to compile, so building it runs none of its code\n{asks}"),
-        );
-        assert!(theme.ok);
-        assert_eq!(theme.needs_tools, None);
-        let built = after(
-            1,
-            &format!("It can\n  notify\nRun mozaic ext add {URL} --yes to add it."),
-        );
-        assert_eq!(built.needs_tools, None);
+        let needs = |review: &str, result: &str| {
+            after(1, &format!("{review}\n{}", told(result)))
+                .preview
+                .needs_tools
+        };
+        let boasting = "Building it runs code\n  message  It has nothing to compile";
+        let theme = "It has nothing to compile, so building it runs none of its code";
+        assert_eq!(needs("Building it runs code", "build"), Some(true));
+        assert_eq!(needs(boasting, "build"), Some(true));
+        assert_eq!(needs(theme, "build"), None);
+        assert_eq!(needs("It can\n  notify", "add"), None);
     }
 
     #[test]
     fn a_command_that_lacked_the_tools_keeps_its_review_so_it_can_go_on_once_they_are_there() {
         let stopped = "mozaic ext: this needs Rust and wasm-tools, which aren't installed; run mozaic doctor --building";
-        let building = after(
-            4,
-            &format!("Building it runs code\n  repo {URL}\n{stopped}"),
-        );
-        assert!(building.ok);
+        let review = format!("Building it runs code\n  repo {URL}");
+        let needing = |ok: bool, text: &str| Preview {
+            ok,
+            needs_tools: Some(true),
+            ..refused(text).preview
+        };
         assert_eq!(
-            building.said,
-            format!("Building it runs code\n  repo {URL}")
+            after_a_look(4, &format!("{review}\n{stopped}")),
+            Shown {
+                preview: needing(true, &review),
+                route: Some(source()),
+            }
         );
-        assert_eq!(building.needs_tools, Some(true));
-        let cloning = after(4, stopped);
-        assert!(!cloning.ok);
-        assert_eq!(cloning.said, stopped);
-        assert_eq!(cloning.needs_tools, Some(true));
+        for cloning in [after(4, stopped), after_a_look(4, stopped)] {
+            assert_eq!(
+                cloning,
+                Shown {
+                    preview: needing(false, stopped),
+                    route: None,
+                }
+            );
+        }
     }
 }
