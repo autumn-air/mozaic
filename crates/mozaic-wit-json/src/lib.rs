@@ -132,7 +132,7 @@ pub trait Query: Serialize + DeserializeOwned {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Event<P> {
     pub id: String,
     pub seq: u64,
@@ -196,7 +196,7 @@ impl<'de> Deserialize<'de> for Bytes {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum WitResult<T, E> {
     Ok { value: T },
     Err { value: E },
@@ -341,9 +341,18 @@ mod tests {
     }
 
     #[test]
-    fn an_envelope_with_an_unknown_key_is_refused() {
+    fn an_envelope_with_an_unknown_key_is_read() {
         let extra = ENVELOPE.replace(r#""seq":812"#, r#""seq":812,"extra":1"#);
-        assert!(Event::parse(&extra).is_err());
+        assert_eq!(Event::parse(&extra).unwrap().seq, 812);
+    }
+
+    #[test]
+    fn a_result_with_an_unknown_key_is_read() {
+        assert_eq!(
+            serde_json::from_str::<WitResult<u32, String>>(r#"{"_tag":"ok","value":1,"extra":1}"#)
+                .unwrap(),
+            WitResult::Ok { value: 1 }
+        );
     }
 
     #[test]

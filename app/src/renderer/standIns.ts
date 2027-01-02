@@ -1,3 +1,4 @@
+import { OptionalField } from "@mozaic/wit-json"
 import { Schema } from "effect"
 import { SelectionAction } from "../generated/mozaic_ui.ts"
 import { SKETCH } from "./kinds.ts"
@@ -5,9 +6,9 @@ import type { Tab } from "./settingsPage.ts"
 
 const StandIn = Schema.Struct({
   label: Schema.String,
-  detail: Schema.NullOr(Schema.String),
-  value: Schema.NullOr(Schema.String),
-  kind: Schema.NullOr(Schema.String),
+  detail: OptionalField(Schema.String),
+  value: OptionalField(Schema.String),
+  kind: OptionalField(Schema.String),
   options: Schema.Array(Schema.String),
 })
 
