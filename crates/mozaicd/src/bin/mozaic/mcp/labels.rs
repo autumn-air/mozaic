@@ -1,8 +1,7 @@
 use std::path::Path;
-use std::process::Command;
 
 use mozaic_catalog::{Extension, Source};
-use mozaicd::{Paths, short_name};
+use mozaicd::short_name;
 
 use super::{CoreTool, records};
 
@@ -106,7 +105,7 @@ fn sentence(reason: &str) -> String {
 
 fn says_of(extension: &Extension, function: &str, builtins: Option<&Path>) -> String {
     let folder = Path::new(&extension.folder);
-    if extension.source != Source::Shipped && added(folder) {
+    if extension.source != Source::Shipped && mozaicd::added(folder) {
         let from = format!("{}, an extension you added,", extension.pkg);
         return reason_in(folder, function).map_or_else(
             || format!("{from} gave no reason for this"),
@@ -153,18 +152,9 @@ fn read_from(folder: &Path, function: &str) -> Label {
         .unwrap_or(Label::ALL)
 }
 
-pub(super) fn added(folder: &Path) -> bool {
-    Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(["config", "--get", mozaicd::ADDED])
-        .output()
-        .map_or(true, |output| output.status.success())
-}
-
 fn of(extension: &Extension, function: &str, builtins: Option<&Path>) -> Label {
     let folder = Path::new(&extension.folder);
-    if extension.source != Source::Shipped && added(folder) {
+    if extension.source != Source::Shipped && mozaicd::added(folder) {
         return Label::ALL;
     }
     let own = read_from(folder, function);
@@ -244,7 +234,7 @@ fn level_from(folder: &Path, function: &str) -> Level {
 
 fn level_in(extension: &Extension, function: &str, builtins: Option<&Path>) -> Level {
     let folder = Path::new(&extension.folder);
-    if extension.source != Source::Shipped && added(folder) {
+    if extension.source != Source::Shipped && mozaicd::added(folder) {
         return Level::Added;
     }
     let own = level_from(folder, function);
@@ -283,7 +273,7 @@ pub async fn level(typ: &str) -> (Level, Option<String>) {
 async fn looked_up<T>(typ: &str, read: fn(&Extension, &str, Option<&Path>) -> T) -> Option<T> {
     let (pkg, function) = typ.split_once('/')?;
     let installed = records::installed().await.unwrap_or_default();
-    let builtins = Paths::from_env().ok().map(|paths| paths.builtins);
+    let builtins = crate::folders::paths().ok().map(|paths| paths.builtins);
     installed
         .iter()
         .find(|extension| extension.pkg == pkg)

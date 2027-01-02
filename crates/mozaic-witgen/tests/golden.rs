@@ -39,3 +39,8 @@ fn a_package_that_reacts_generates_the_checked_in_output() {
 fn the_defaults_fixture_generates_the_checked_in_output() {
     generates_the_checked_in_output("tests/fixtures/defaults/defaults.wit", "mozaic_defaults");
 }
+
+#[test]
+fn the_options_fixture_generates_the_checked_in_output() {
+    generates_the_checked_in_output("tests/fixtures/options/options.wit", "mozaic_options");
+}
