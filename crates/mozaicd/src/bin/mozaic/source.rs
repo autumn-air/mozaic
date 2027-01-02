@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::git;
+use crate::{git, panel};
 
 const SKIPPED: [&str; 3] = [".git", "target", "node_modules"];
 
@@ -14,6 +14,7 @@ pub struct Source {
     pub proc_macros: Vec<String>,
     pub direct: usize,
     pub locked: Option<usize>,
+    pub compiles: bool,
 }
 
 fn manifests(folder: &Path) -> Vec<PathBuf> {
@@ -92,6 +93,7 @@ pub fn inspect(folder: &Path, url: &str, requested: Option<&str>) -> Result<Sour
         subject: git::run(folder, &["log", "-1", "--format=%s"])?,
         requested: requested.map(str::to_owned),
         locked: locked_packages(folder),
+        compiles: folder.join("Cargo.toml").is_file() || panel::is_panel(folder),
         ..Source::default()
     };
     for path in manifests(folder) {
@@ -156,8 +158,13 @@ pub fn shown(source: &Source) -> String {
             source.direct
         ),
     };
+    let heading = if source.compiles {
+        "Building it runs code from this repository on your Mac"
+    } else {
+        "It has nothing to compile, so building it runs none of its code"
+    };
     format!(
-        "Building it runs code from this repository on your Mac\n  repo     {}\n  commit   {}{pinned}\n  message  {}\n  {build}\n  {macros}\n  depends on {dependencies}\n",
+        "{heading}\n  repo     {}\n  commit   {}{pinned}\n  message  {}\n  {build}\n  {macros}\n  depends on {dependencies}\n",
         source.url, source.sha, source.subject
     )
 }
@@ -230,5 +237,21 @@ mod tests {
         assert!(said.contains("no build.rs of its own"), "{said}");
         assert!(said.contains("no proc-macro crate of its own"), "{said}");
         assert!(said.contains("0 direct, and no Cargo.lock"), "{said}");
+    }
+
+    #[test]
+    fn only_a_repo_with_a_crate_or_a_panel_is_said_to_run_code_when_built() {
+        let heading = |file: &str| {
+            let dir = repo(&[("mozaic.toml", ""), (file, "")]);
+            let said = shown(&inspect(dir.path(), "/theirs", None).unwrap());
+            said.lines().next().unwrap().to_owned()
+        };
+        let runs = "Building it runs code from this repository on your Mac";
+        assert_eq!(heading("Cargo.toml"), runs);
+        assert_eq!(heading("src/panel.rs"), runs);
+        assert_eq!(
+            heading("ABOUT.md"),
+            "It has nothing to compile, so building it runs none of its code"
+        );
     }
 }

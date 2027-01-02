@@ -435,6 +435,107 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     assert!(again["value"].as_str().unwrap().contains("yours already"));
 }
 
+fn titled(content: &serde_json::Value, title: &str) -> Option<serde_json::Value> {
+    content
+        .as_array()?
+        .iter()
+        .find(|block| block["_tag"] == "banner" && block["title"] == title)
+        .cloned()
+}
+
+#[tokio::test]
+#[ignore = "loads the built extensions, which the real tier builds"]
+async fn changing_a_builtin_without_rust_shows_what_it_needs_until_nothing_is_missing() {
+    let bare = Bare::with_git();
+    for program in ["env", "xcode-select"] {
+        bare.stand_in(
+            &format!("bin/{program}"),
+            &format!("exec /usr/bin/{program} \"$@\""),
+        );
+    }
+    let bin = bare.root().join("bin");
+    let builtins = bare.root().join("builtins");
+    for name in [
+        "devtools",
+        "catalog",
+        "workspace",
+        "canvas",
+        "terminal",
+        "file",
+        "git",
+    ] {
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
+    }
+    let daemon = Daemon::start_with(tempfile::tempdir().unwrap(), |paths| {
+        paths.builtins = builtins;
+        written(
+            &paths.home.join(".profile"),
+            &format!("export PATH='{}'\n", bin.display()),
+        );
+    });
+    let mut window = Client::connect(&daemon.paths.socket()).await.unwrap();
+    window.patience = BUILDING;
+    watch(
+        &mut window,
+        1,
+        "mozaic:catalog",
+        "mozaic:catalog/section",
+        json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}}),
+    )
+    .await;
+
+    let mut page = Client::connect(&daemon.paths.socket()).await.unwrap();
+    page.patience = BUILDING;
+    let refused = ask(
+        &mut page,
+        2,
+        "mozaic:catalog",
+        "mozaic:devtools/customize",
+        json!({"name": "git"}),
+    )
+    .await;
+    assert_eq!(refused["_tag"], "err", "{refused}");
+    assert_eq!(
+        refused["value"],
+        "Changing extensions needs Rust; Extensions shows how to set it up"
+    );
+    assert!(!daemon.paths.config.join("extensions/git").exists());
+    let needs = "Changing extensions needs Rust";
+    let content = answer_where(&mut window, 1, |content| titled(content, needs).is_some()).await;
+    let offer = titled(&content, needs).unwrap();
+    assert_eq!(
+        offer["detail"],
+        "Mozaic builds it on this Mac. Still missing: Rust, wasm-tools."
+    );
+    assert_eq!(
+        offer["primary"]["request"],
+        "mozaic:devtools/install-building-tools"
+    );
+
+    for (tool, version) in [
+        ("cargo", "cargo 1.99.1"),
+        ("rustc", "rustc 1.99.1"),
+        ("wasm-tools", "wasm-tools 1.240.0"),
+    ] {
+        bare.stand_in(&format!("bin/{tool}"), &format!("echo '{version}'"));
+    }
+    let looked = ask(
+        &mut page,
+        3,
+        "mozaic:catalog",
+        "mozaic:devtools/check-building-tools",
+        json!({}),
+    )
+    .await;
+    assert_eq!(looked["_tag"], "ok", "{looked}");
+    let content = answer_where(&mut window, 1, |content| {
+        titled(content, "Ready to build").is_some()
+    })
+    .await;
+    let ready = titled(&content, "Ready to build").unwrap();
+    assert_eq!(ready["primary"]["request"], "mozaic:devtools/customize");
+}
+
 fn committed(folder: &Path, message: &str) {
     for args in [
         vec!["add", "--all"],

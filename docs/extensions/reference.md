@@ -8,7 +8,7 @@ Every detail of building a Mozaic extension: the flows, each layer's tables and 
 
 ## The three flows
 
-First run `mozaic doctor` in a terminal. It checks what building extensions needs (Apple's command line tools, Rust 1.99 or newer, its `wasm32-unknown-unknown` and `wasm32-wasip2` targets, `wasm-tools`, and git) and what other parts of Mozaic use (node, npm, and Claude Code for Claude; gh, signed in, for Make a PR…; Docker for terminals in containers; bun for working on Mozaic itself), and asks before running each command that installs what's missing; `mozaic doctor --yes` runs them all, and `mozaic doctor --building` checks and asks about only what building needs. A build that can't find a tool says so and points here.
+First run `mozaic doctor` in a terminal. It checks what building extensions needs (Apple's command line tools, Rust 1.99 or newer, its `wasm32-unknown-unknown` and `wasm32-wasip2` targets, `wasm-tools`, and git) and what other parts of Mozaic use (node, npm, and Claude Code for Claude; gh, signed in, for Make a PR…; Docker for terminals in containers; bun for working on Mozaic itself), and asks before running each command that installs what's missing; `mozaic doctor --yes` runs them all, and `mozaic doctor --building` checks and asks about only what building needs. A build that can't find a tool says so and points here. In the window, Extensions says so before you start: when a tool is missing, **New extension**, **Change it with your agent…**, and adding one that has something to compile offer **Install…**, which runs `mozaic doctor --building` in a workspace called Set up Rust, where you answer its questions. Once nothing is missing, the page lets you go on.
 
 | You want to | Do this | What happens |
 |---|---|---|
