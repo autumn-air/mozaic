@@ -284,6 +284,17 @@ fn only_a_committed_repository_of_its_own_on_github_is_packed() {
 }
 
 #[test]
+fn only_one_pack_at_a_time_builds_in_the_packing_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("cache/packing");
+    let first = alone(&target).unwrap();
+    let second = File::open(target.join(LOCK)).unwrap();
+    assert!(matches!(second.try_lock(), Err(TryLockError::WouldBlock)));
+    drop(first);
+    assert!(second.try_lock().is_ok());
+}
+
+#[test]
 fn each_folder_a_build_can_name_is_replaced_the_longest_last() {
     let paths = Paths::under(Path::new("/Users/kim"), Path::new("/Apps/sdk"));
     let folders = folders(

@@ -1,5 +1,6 @@
 use std::collections::btree_map::Entry;
 use std::ffi::OsString;
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -12,6 +13,7 @@ use crate::{engines, git, source};
 
 pub const PACKING: &str = "packing";
 const PACKED: &str = "packed";
+const LOCK: &str = ".lock";
 const CODE: [&str; 2] = ["folds.wasm", "reactor.wasm"];
 const LINK: &str = "120000";
 const PICTURES: &str = "screenshots/";
@@ -50,6 +52,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         ),
     };
     let built = temporary()?;
+    let alone = alone(&packing.target)?;
     build::built(
         &folder,
         built.path(),
@@ -58,6 +61,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         Some(&packing),
     )
     .map_err(|problems| problems.summary())?;
+    drop(alone);
     if Source::of(&folder)? != source {
         return Err(format!(
             "{} changed while it was being built; run it again",
@@ -77,6 +81,22 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 
 fn temporary() -> Result<tempfile::TempDir, String> {
     tempfile::tempdir().map_err(|error| format!("making a temporary folder: {error}"))
+}
+
+fn alone(target: &Path) -> Result<File, String> {
+    let lock = target.join(LOCK);
+    let failed = |error: std::io::Error| format!("{}: {error}", lock.display());
+    std::fs::create_dir_all(target).map_err(failed)?;
+    let file = File::create(&lock).map_err(failed)?;
+    match file.try_lock() {
+        Ok(()) => return Ok(file),
+        Err(TryLockError::WouldBlock) => {
+            eprintln!("waiting for another mozaic ext pack to finish building");
+        }
+        Err(TryLockError::Error(error)) => return Err(failed(error)),
+    }
+    file.lock().map_err(failed)?;
+    Ok(file)
 }
 
 fn folders(
@@ -304,7 +324,7 @@ fn said(packed: &Packed) -> String {
         .iter()
         .map(|path| {
             format!(
-                "left out {path}: a release's pictures are png, jpg, jpeg, gif, and svg files\n"
+                "left out {path}: a release's pictures are the png, jpg, jpeg, gif, and svg files directly in {PICTURES}\n"
             )
         })
         .collect();

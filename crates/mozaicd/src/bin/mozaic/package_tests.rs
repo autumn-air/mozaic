@@ -268,8 +268,9 @@ fn rule_3_a_newer_format_says_to_update_mozaic_whatever_else_it_holds() {
         reason(made.checked_with(br#"{"format": 2, "parts": []}"#)),
         "this release was made for a newer Mozaic; update Mozaic first"
     );
-    assert!(
-        reason(made.checked_with(br#"{"format": 0}"#)).starts_with("its mozaic-extension.json")
+    assert_eq!(
+        made.refused_with(|json| json["format"] = 0.into()),
+        "its mozaic-extension.json has a format that can't be one"
     );
 }
 
