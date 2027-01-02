@@ -632,7 +632,13 @@ fn rule_11_it_would_load_in_this_mozaic() {
 #[test]
 fn files_that_changed_after_they_were_checked_dont_pass() {
     let made = made(&good());
-    let files = made.checked().unwrap().files;
+    let files: Vec<installed::File> = made
+        .checked()
+        .unwrap()
+        .files
+        .iter()
+        .map(Into::into)
+        .collect();
     let (folder, about) = (made.opened(), made.opened().join("ABOUT.md"));
     let holds = || still_holds(&folder, &files);
     assert_eq!(holds(), Ok(()));
@@ -648,6 +654,7 @@ fn files_that_changed_after_they_were_checked_dont_pass() {
     assert!(holds().unwrap_err().ends_with("isn't a plain file"));
     std::fs::remove_file(&about).unwrap();
     std::fs::write(&about, "It lists pull requests.").unwrap();
+    std::fs::write(folder.join("wit/.DS_Store"), "x").unwrap();
     assert_eq!(holds(), Ok(()));
     std::fs::write(folder.join("screenshots/extra.png"), "x").unwrap();
     assert!(holds().is_err());

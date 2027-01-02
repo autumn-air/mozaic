@@ -19,6 +19,7 @@ pub const ARCHIVE: &str = "mozaic-extension.tar.gz";
 pub const MANIFEST: &str = "mozaic.toml";
 const FORMAT: u64 = 1;
 pub const GITHUB: &str = "https://github.com/";
+const FINDERS_OWN: &str = ".DS_Store";
 const OWN: &str = "mozaic:";
 const MB: u64 = 1 << 20;
 pub const MOST_DESCRIBED: usize = 256 << 10;
@@ -312,7 +313,7 @@ fn verified(builtins: &Path, asked: &Asked, files: &Files, into: &Path) -> Resul
     Ok(release)
 }
 
-fn described(text: &[u8]) -> Result<Release, String> {
+pub fn described(text: &[u8]) -> Result<Release, String> {
     let unreadable = |error: serde_json::Error| format!("its {DESCRIPTION} can't be read: {error}");
     let value: Value = serde_json::from_slice(text).map_err(unreadable)?;
     if value["format"]
@@ -509,12 +510,22 @@ impl From<&Listed> for installed::File {
     }
 }
 
-pub fn still_holds(folder: &Path, files: &[Listed]) -> Result<(), String> {
+pub fn holds_only(folder: &Path, files: &[installed::File]) -> Result<bool, String> {
     let listed: BTreeMap<String, Digested> = files
         .iter()
-        .map(|file| (file.path.clone(), file.digested.clone()))
+        .map(|installed::File { path, size, sha256 }| {
+            let digested = Digested {
+                size: *size,
+                sha256: sha256.clone(),
+            };
+            (path.clone(), digested)
+        })
         .collect();
-    if on_disk(folder, "")? == listed {
+    Ok(on_disk(folder, "")? == listed)
+}
+
+pub fn still_holds(folder: &Path, files: &[installed::File]) -> Result<(), String> {
+    if holds_only(folder, files)? {
         Ok(())
     } else {
         Err(format!(
@@ -530,6 +541,9 @@ fn on_disk(root: &Path, inside: &str) -> Result<BTreeMap<String, Digested>, Stri
     let mut found = BTreeMap::new();
     for entry in std::fs::read_dir(&folder).map_err(failed)? {
         let entry = entry.map_err(failed)?;
+        if entry.file_name() == FINDERS_OWN {
+            continue;
+        }
         let path = format!("{inside}{}", entry.file_name().to_string_lossy());
         let kind = entry.file_type().map_err(failed)?;
         if kind.is_dir() {

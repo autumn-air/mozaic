@@ -6,18 +6,18 @@ use super::*;
 use crate::downloads;
 use crate::package::{ARCHIVE, DESCRIPTION, Held, Listed};
 
-const REPO: &str = "https://github.com/kim/queue";
-const COMMIT: &str = "1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b";
-const WIT: &str = "/// Keeps a queue.\npackage kim:queue@0.3.0;\n\ninterface facts {\n  record queued { what: string }\n}\n\ninterface folds {\n  use facts.{queued};\n}\n\ninterface queries {\n  /// The list.\n  look: func() -> list<string>;\n}\n";
+pub const REPO: &str = "https://github.com/kim/queue";
+pub const COMMIT: &str = "1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b";
+pub const WIT: &str = "/// Keeps a queue.\npackage kim:queue@0.3.0;\n\ninterface facts {\n  record queued { what: string }\n}\n\ninterface folds {\n  use facts.{queued};\n}\n\ninterface queries {\n  /// The list.\n  look: func() -> list<string>;\n}\n";
 const FOLD: &str = include_str!("../../../../../fixtures/components/fold.wat");
-const MANIFEST: &str = "[[tool]]\nfunction = \"look\"\nreads = true\n\n[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One call a line.\"\n";
+pub const MANIFEST: &str = "[[tool]]\nfunction = \"look\"\nreads = true\n\n[[script-engine]]\nlanguage = \"lines\"\nfile = \"lines.wasm\"\ndescription = \"One call a line.\"\n";
 
-struct Home {
-    dir: TempDir,
-    paths: Paths,
+pub struct Home {
+    pub dir: TempDir,
+    pub paths: Paths,
 }
 
-fn home() -> Home {
+pub fn home() -> Home {
     let dir = tempfile::tempdir().unwrap();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let paths = Paths {
@@ -28,14 +28,14 @@ fn home() -> Home {
     Home { dir, paths }
 }
 
-fn held(files: &[(&str, &str)]) -> Held {
+pub fn held(files: &[(&str, &str)]) -> Held {
     files
         .iter()
         .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
         .collect()
 }
 
-fn queue() -> Held {
+pub fn queue() -> Held {
     let mut files = held(&[
         ("mozaic.toml", MANIFEST),
         ("wit/queue.wit", WIT),
@@ -45,7 +45,7 @@ fn queue() -> Held {
     files
 }
 
-fn named(package: &str) -> Held {
+pub fn named(package: &str) -> Held {
     held(&[
         ("mozaic.toml", ""),
         ("wit/x.wit", &format!("package {package}@0.1.0;\n")),
@@ -70,14 +70,28 @@ fn yes(from: &Path) -> Wanted {
 }
 
 impl Home {
-    fn packed(&self, name: &str, files: &Held) -> (PathBuf, String) {
+    pub fn packed(&self, name: &str, files: &Held) -> (PathBuf, String) {
+        self.packed_from(name, files, REPO, COMMIT)
+    }
+
+    pub fn packed_from(
+        &self,
+        name: &str,
+        files: &Held,
+        repo: &str,
+        commit: &str,
+    ) -> (PathBuf, String) {
         let folder = self.dir.path().canonicalize().unwrap().join(name);
         std::fs::create_dir_all(&folder).unwrap();
         let archive = package::archived(files).unwrap();
-        let release = Release::of(files, REPO, COMMIT, &archive).unwrap();
+        let release = Release::of(files, repo, commit, &archive).unwrap();
         std::fs::write(folder.join(ARCHIVE), archive).unwrap();
         std::fs::write(folder.join(DESCRIPTION), release.written().unwrap()).unwrap();
         (folder, release.archive.sha256)
+    }
+
+    pub fn added(&self, from: &Path) {
+        assert_eq!(self.add(&yes(from), None).0, Ok(ExitCode::SUCCESS));
     }
 
     fn add(&self, wanted: &Wanted, answer: Answer) -> (Result<ExitCode, String>, String) {
@@ -102,7 +116,7 @@ impl Home {
         done.unwrap_err()
     }
 
-    fn folder(&self) -> PathBuf {
+    pub fn folder(&self) -> PathBuf {
         self.paths.installed().join("kim-queue")
     }
 
@@ -415,7 +429,8 @@ fn a_release_on_github_is_recorded_by_its_tag_and_whether_it_was_chosen() {
         tag: "v0.3.0".to_owned(),
     };
     let mut wanted = nobody(Path::new(REPO));
-    let source = |wanted: &Wanted| record(&release, &asked, wanted, UNIX_EPOCH).source;
+    let source =
+        |wanted: &Wanted| record(&release, &asked, wanted.rev.is_some(), UNIX_EPOCH).source;
     let github = |pinned| Source::Github {
         tag: "v0.3.0".to_owned(),
         pinned,

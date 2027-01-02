@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
@@ -15,10 +16,10 @@ use crate::staging::{self, Staging};
 use crate::{pins, prompt, reads, review, source, storage};
 
 pub const PREBUILT: &str = "--prebuilt";
-const EXPECT: &str = "--expect";
-const JSON: &str = "--json";
+pub const EXPECT: &str = "--expect";
+pub const JSON: &str = "--json";
 const DIGEST_DIGITS: usize = 64;
-const NO_RELEASE: u8 = 3;
+pub const NO_RELEASE: u8 = 3;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -31,12 +32,58 @@ struct Wanted {
 }
 
 #[derive(Serialize)]
-struct Told<'a> {
-    result: &'a str,
-    from: Option<&'a str>,
-    to: &'a str,
-    id: &'a str,
-    link: Option<&'a str>,
+pub struct Told<'a> {
+    pub result: &'a str,
+    pub from: Option<&'a str>,
+    pub to: &'a str,
+    pub id: &'a str,
+    pub link: Option<&'a str>,
+}
+
+impl Told<'_> {
+    pub fn line(&self) -> Result<String, String> {
+        serde_json::to_string(self)
+            .map(|told| told + "\n")
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Default)]
+pub struct Flags<'a> {
+    pub given: BTreeSet<&'a str>,
+    pub valued: BTreeMap<&'a str, &'a str>,
+    pub others: Vec<String>,
+}
+
+impl<'a> Flags<'a> {
+    pub fn of(
+        args: &'a [String],
+        switches: &[&'a str],
+        valued: &[&'a str],
+    ) -> Result<Self, String> {
+        let mut flags = Self::default();
+        let mut rest = args.iter();
+        while let Some(arg) = rest.next() {
+            let (name, value) = arg
+                .split_once('=')
+                .map_or((arg.as_str(), None), |(name, value)| (name, Some(value)));
+            if let Some(flag) = switches.iter().find(|flag| *flag == arg) {
+                flags.given.insert(flag);
+            } else if let Some(flag) = valued.iter().find(|flag| **flag == name) {
+                let value = value.or_else(|| rest.next().map(String::as_str));
+                flags
+                    .valued
+                    .insert(flag, value.ok_or_else(|| crate::USAGE.to_owned())?);
+            } else {
+                flags.others.push(arg.clone());
+            }
+        }
+        Ok(flags)
+    }
+
+    pub fn expected(&self) -> Result<Option<String>, String> {
+        self.valued.get(EXPECT).copied().map(digest).transpose()
+    }
 }
 
 struct Adding<'a> {
@@ -45,40 +92,25 @@ struct Adding<'a> {
     wait: Duration,
 }
 
-type Answer<'a> = Option<&'a mut dyn FnMut(&str) -> bool>;
+pub type Answer<'a> = Option<&'a mut dyn FnMut(&str) -> bool>;
 
 fn wanted(args: &[String]) -> Result<Wanted, String> {
-    let usage = || crate::USAGE.to_owned();
-    let mut expect = None;
-    let mut json = false;
-    let mut others = Vec::new();
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        if arg == JSON {
-            json = true;
-        } else if arg == EXPECT {
-            expect = Some(rest.next().ok_or_else(usage)?.as_str());
-        } else if let Some(digest) = arg.strip_prefix("--expect=") {
-            expect = Some(digest);
-        } else if arg != PREBUILT {
-            others.push(arg.clone());
-        }
-    }
+    let flags = Flags::of(args, &[PREBUILT, JSON], &[EXPECT])?;
     let Given {
         what,
         yes,
         build,
         rev,
-    } = share::given(&others)?;
+    } = share::given(&flags.others)?;
     if build {
-        return Err(usage());
+        return Err(crate::USAGE.to_owned());
     }
     Ok(Wanted {
         from: what.to_owned(),
         rev: rev.map(str::to_owned),
-        expect: expect.map(digest).transpose()?,
+        expect: flags.expected()?,
         yes,
-        json,
+        json: flags.given.contains(JSON),
     })
 }
 
@@ -135,7 +167,7 @@ impl Adding<'_> {
         let release = package::verify(paths, &asked, &files, &staged, &staging.compiled())?;
         drop(files);
         unclaimed(paths, &asked, &release.package)?;
-        as_expected(wanted, &release)?;
+        as_expected(wanted.expect.as_deref(), &release)?;
         let marked = reads::flagged(&staged)?;
         let reviewed = review::shown(&share::reviewed(paths, &staged)?, None);
         let defined = share::defined(paths, &staged);
@@ -161,11 +193,18 @@ impl Adding<'_> {
         for note in notes {
             say(out, &format!("{note}\n"))?;
         }
-        let reads_confirmed = confirmed_reads(&release.package, marked, answer, out)?;
+        let otherwise = reads::answered(&release.package, false);
+        let reads_confirmed = if !marked.is_empty()
+            && reads_allowed(&release.package, &marked, &otherwise, answer, out)?
+        {
+            marked
+        } else {
+            Vec::new()
+        };
         let record = Record {
             tools,
             reads_confirmed,
-            ..record(&release, &asked, wanted, SystemTime::now())
+            ..record(&release, &asked, wanted.rev.is_some(), SystemTime::now())
         };
         self.place(&staging, &asked, &release, &record)?;
         say(
@@ -176,7 +215,7 @@ impl Adding<'_> {
             ),
         )?;
         if wanted.json {
-            say(out, &told("added", &release)?)?;
+            say(out, &told("added", &release).line()?)?;
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -190,7 +229,7 @@ impl Adding<'_> {
     ) -> Result<(), String> {
         let _alone = staging::alone(&self.paths.installed(), self.wait)?;
         unclaimed(self.paths, asked, &release.package)?;
-        package::still_holds(&staging.files(), &release.files)?;
+        package::still_holds(&staging.files(), &record.files)?;
         let folder = installed::folder(self.paths, &release.package);
         installed::keep(&folder, record)?;
         std::fs::rename(staging.files(), &folder).map_err(|error| {
@@ -203,7 +242,7 @@ impl Adding<'_> {
     }
 }
 
-fn say(out: &mut dyn Write, text: &str) -> Result<(), String> {
+pub fn say(out: &mut dyn Write, text: &str) -> Result<(), String> {
     out.write_all(text.as_bytes())
         .map_err(|error| format!("printing: {error}"))
 }
@@ -230,9 +269,9 @@ fn taken(folder: &Path) -> String {
     format!("its folder, {own}, is taken by {by}")
 }
 
-fn as_expected(wanted: &Wanted, release: &Release) -> Result<(), String> {
+pub fn as_expected(expect: Option<&str>, release: &Release) -> Result<(), String> {
     let now = &release.archive.sha256;
-    match &wanted.expect {
+    match expect {
         Some(expected) if expected != now => Err(format!(
             "{} changed after you looked at it: it's at {now} now, not {expected}; look at it again",
             mozaicd::short_name(&release.package)
@@ -241,7 +280,7 @@ fn as_expected(wanted: &Wanted, release: &Release) -> Result<(), String> {
     }
 }
 
-fn from(release: &Release, asked: &Asked) -> String {
+pub fn from(release: &Release, asked: &Asked) -> String {
     let (place, of) = match asked {
         Asked::Release { repo, tag } => (format!("release {tag} of {repo}"), String::new()),
         Asked::Folder(folder) => (
@@ -262,7 +301,7 @@ fn from(release: &Release, asked: &Asked) -> String {
 
 fn waiting(wanted: &Wanted, asked: &Asked, release: &Release) -> Result<String, String> {
     if wanted.json {
-        return told("add", release);
+        return told("add", release).line();
     }
     let address = match asked {
         Asked::Release { repo, .. } => repo.clone(),
@@ -275,35 +314,35 @@ fn waiting(wanted: &Wanted, asked: &Asked, release: &Release) -> Result<String, 
     ))
 }
 
-fn told(result: &str, release: &Release) -> Result<String, String> {
-    let told = Told {
+fn told<'a>(result: &'a str, release: &'a Release) -> Told<'a> {
+    Told {
         result,
         from: None,
         to: &release.version,
         id: &release.archive.sha256,
         link: None,
-    };
-    serde_json::to_string(&told)
-        .map(|told| told + "\n")
-        .map_err(|error| error.to_string())
+    }
 }
 
-fn confirmed_reads(
+pub fn reads_allowed(
     name: &str,
-    marked: Vec<String>,
+    marked: &[String],
+    otherwise: &str,
     answer: Answer,
     out: &mut dyn Write,
-) -> Result<Vec<String>, String> {
-    if marked.is_empty() {
-        return Ok(marked);
-    }
-    say(out, &format!("{}\n", reads::marked(name, &marked)))?;
+) -> Result<bool, String> {
+    say(out, &format!("{}\n", reads::marked(name, marked)))?;
     let allowed = answer.is_some_and(|ask| ask(reads::QUESTION));
-    say(out, &format!("{}\n", reads::answered(name, allowed)))?;
-    Ok(if allowed { marked } else { Vec::new() })
+    let said = if allowed {
+        reads::answered(name, true)
+    } else {
+        otherwise.to_owned()
+    };
+    say(out, &format!("{said}\n"))?;
+    Ok(allowed)
 }
 
-fn record(release: &Release, asked: &Asked, wanted: &Wanted, now: SystemTime) -> Record {
+pub fn record(release: &Release, asked: &Asked, pinned: bool, now: SystemTime) -> Record {
     Record {
         format: installed::FORMAT,
         package: release.package.clone(),
@@ -313,7 +352,7 @@ fn record(release: &Release, asked: &Asked, wanted: &Wanted, now: SystemTime) ->
         source: match asked {
             Asked::Release { tag, .. } => Source::Github {
                 tag: tag.clone(),
-                pinned: wanted.rev.is_some(),
+                pinned,
             },
             Asked::Folder(path) => Source::Folder { path: path.clone() },
         },
@@ -376,4 +415,4 @@ fn date(mut days: u64) -> (u64, usize, u64) {
 
 #[cfg(test)]
 #[path = "prebuilt_tests.rs"]
-mod tests;
+pub mod tests;

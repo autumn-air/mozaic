@@ -3,13 +3,19 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use mozaicd::Paths;
+use mozaicd::installed::{self, Found};
+
+use crate::swap;
+
 pub const WAIT: Duration = Duration::from_secs(10);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 const CHANGING: &str = ".lock";
 const STAGING: &str = ".staging";
-const RECORDS: &str = ".records";
+pub const RECORDS: &str = ".records";
+pub const PREVIOUS: &str = ".previous";
 const IN_USE: &str = "lock";
-const FILES: &str = "files";
+pub const FILES: &str = "files";
 const COMPILED: &str = "compiled";
 const BUSY: &str =
     "another mozaic ext command is changing your downloads; try again when it's done";
@@ -41,7 +47,7 @@ pub fn alone(installed: &Path, wait: Duration) -> Result<Alone, String> {
             Err(TryLockError::Error(error)) => return Err(failed(error)),
         }
     }
-    clean(installed);
+    clean(installed)?;
     Ok(Alone { _lock: lock })
 }
 
@@ -52,17 +58,33 @@ pub fn alone_with(download: &Path, wait: Duration) -> Result<Alone, String> {
     alone(installed, wait)
 }
 
-fn clean(installed: &Path) {
+pub fn found(paths: &Paths, name: &str) -> Result<Option<Found>, String> {
+    let found = installed::find(paths, name)?;
+    let installed = paths.installed();
+    if found.is_some() || inside(&installed.join(STAGING)).is_empty() {
+        return Ok(found);
+    }
+    drop(alone(&installed, WAIT)?);
+    installed::find(paths, name)
+}
+
+fn clean(installed: &Path) -> Result<(), String> {
     for folder in inside(&installed.join(STAGING)) {
         if !in_use(&folder) {
+            swap::settle(installed, &folder).map_err(|why| {
+                format!("an update was cut short, and what it left can't be put right: {why}")
+            })?;
             drop(std::fs::remove_dir_all(folder));
         }
     }
-    for record in inside(&installed.join(RECORDS)) {
-        if without_a_folder(installed, &record) {
-            drop(std::fs::remove_file(record));
+    for kept in [RECORDS, PREVIOUS] {
+        for kept in inside(&installed.join(kept)) {
+            if without_a_folder(installed, &kept) {
+                drop(swap::removed(&kept));
+            }
         }
     }
+    Ok(())
 }
 
 fn inside(folder: &Path) -> Vec<PathBuf> {
@@ -80,9 +102,8 @@ fn in_use(folder: &Path) -> bool {
     }
 }
 
-fn without_a_folder(installed: &Path, record: &Path) -> bool {
-    record
-        .file_stem()
+fn without_a_folder(installed: &Path, kept: &Path) -> bool {
+    kept.file_stem()
         .is_some_and(|name| matches!(installed.join(name).try_exists(), Ok(false)))
 }
 
@@ -105,6 +126,10 @@ impl Staging {
         })
     }
 
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub fn files(&self) -> PathBuf {
         self.folder.join(FILES)
     }
@@ -116,7 +141,9 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        drop(std::fs::remove_dir_all(&self.folder));
+        if !swap::unsettled(&self.folder) {
+            drop(std::fs::remove_dir_all(&self.folder));
+        }
     }
 }
 

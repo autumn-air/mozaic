@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use mozaicd::installed::{File, Record};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 pub fn folder_of(data: &Path, package: &str) -> PathBuf {
     data.join("installed").join(package.replace(':', "-"))
@@ -43,7 +45,25 @@ pub fn snapshot(folder: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
     found
 }
 
+pub fn files_in(folder: &Path) -> Vec<File> {
+    snapshot(folder)
+        .into_iter()
+        .filter_map(|(path, held)| {
+            let held = held?;
+            Some(File {
+                path: path.strip_prefix(folder).unwrap().display().to_string(),
+                size: held.len() as u64,
+                sha256: format!("{:x}", Sha256::digest(&held)),
+            })
+        })
+        .collect()
+}
+
 pub fn recorded(folder: &Path, package: &str) {
+    mozaicd::installed::keep(folder, &record_of(package)).unwrap();
+}
+
+pub fn record_of(package: &str) -> Record {
     let record = json!({
         "format": 1,
         "package": package,
@@ -57,7 +77,7 @@ pub fn recorded(folder: &Path, package: &str) {
         "tools": {},
         "readsConfirmed": [],
     });
-    mozaicd::installed::keep(folder, &serde_json::from_value(record).unwrap()).unwrap();
+    serde_json::from_value(record).unwrap()
 }
 
 pub fn git(folder: &Path, args: &[&str]) {

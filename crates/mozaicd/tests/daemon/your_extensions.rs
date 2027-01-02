@@ -1404,6 +1404,33 @@ fn packed_theme(root: &Path) -> PackedTheme {
     }
 }
 
+fn packed_next(root: &Path, folder: &Path) -> PathBuf {
+    let edited = |path: &str, from: &str, to: &str| {
+        let file = folder.join(path);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(from), "{text}");
+        std::fs::write(&file, text.replace(from, to)).unwrap();
+    };
+    edited("wit/ocean.wit", "@0.1.0", "@0.2.0");
+    edited("mozaic.toml", "name = \"Ocean\"", "name = \"Deep Ocean\"");
+    let mut commit = Command::new("git");
+    commit.current_dir(folder).args([
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@localhost",
+        "commit",
+        "--quiet",
+        "--all",
+        "--message",
+        "Deeper",
+    ]);
+    worked(&apart(commit, root));
+    let shown = folder.display().to_string();
+    worked(&mozaic_apart(root, &["ext", "pack", &shown]));
+    root.join("data/cache/packed/me-ocean-0.2.0")
+}
+
 fn worked(done: &Output) -> String {
     assert!(done.status.success(), "{done:?}");
     String::from_utf8_lossy(&done.stdout).into_owned()
@@ -1501,37 +1528,103 @@ fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_
         "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes\n"
     );
     assert!(!folder.exists());
+    updated_and_taken_back(&root, &packed_next(&root, &root.join("ocean")));
     worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
     assert!(!installed.exists());
+    let kept = |folder: &str| {
+        std::fs::read_dir(root.join("data/installed").join(folder))
+            .unwrap()
+            .count()
+    };
+    assert_eq!((kept(".records"), kept(".previous")), (0, 0));
+}
+
+fn updated_and_taken_back(root: &Path, next: &Path) {
+    let update = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command.args(["ext", "update"]).args(args);
+        apart(without_tools(command, root), root)
+    };
+    let version = || {
+        let list = worked(&mozaic_apart(root, &["ext", "list"]));
+        let (_, after) = list.split_once("me:ocean (downloaded, ").unwrap();
+        after.split_once(')').unwrap().0.to_owned()
+    };
+    let current = worked(&update(&["ocean"]));
+    assert_eq!(current, "me:ocean is up to date at 0.1.0\n");
+    let next = next.display().to_string();
+    let asked = update(&["me:ocean", "--from", &next]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.starts_with("me:ocean would go from 0.1.0 to 0.2.0\nWhat changed in its source: https://github.com/kim/ocean/compare/"),
+        "{asked}"
+    );
+    let run = asked.lines().last().unwrap();
+    let run = run
+        .strip_prefix("Run mozaic ext update ")
+        .and_then(|run| run.strip_suffix(" to update it."))
+        .unwrap();
+    assert_eq!(version(), "0.1.0");
+    worked(&update(&run.split(' ').collect::<Vec<_>>()));
+    assert_eq!(version(), "0.2.0");
+    for expected in ["0.1.0", "0.2.0"] {
+        assert_eq!(update(&["ocean", "--back"]).status.code(), Some(1));
+        worked(&update(&["ocean", "--back", "--yes"]));
+        assert_eq!(version(), expected);
+    }
 }
 
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
-async fn a_prebuilt_theme_added_while_mozaic_runs_loads_within_a_few_seconds() {
+async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
     let packing = tempfile::tempdir().unwrap();
-    let PackedTheme { release, .. } = packed_theme(&packing.path().canonicalize().unwrap());
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let release = release.display().to_string();
+    let next = packed_next(&packing, &folder).display().to_string();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_owned();
     let builtins = builtins(&root);
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
-    let ocean = |themes: &[serde_json::Value]| themes.iter().any(|theme| theme["id"] == "ocean");
-    assert!(!ocean(&listed(&mut client, 1, "theme").await));
-    let mut add = mozaic_command(&root);
-    add.args(["ext", "add", "--prebuilt", "--yes"])
-        .arg(&release)
-        .env("HOME", root.join("home"))
-        .env("MOZAIC_BUILTINS", root.join("builtins"))
-        .env("MOZAIC_SDK", repo())
-        .env("MOZAIC_WIT", repo().join("wit"));
-    worked(&without_tools(add, &root).output().unwrap());
+    assert_eq!(ocean(&mut client, 1).await, None);
+    let steps: [(&[&str], &str); 3] = [
+        (&["add", "--prebuilt", "--yes", &release], "Ocean"),
+        (
+            &["update", "me:ocean", "--yes", "--from", &next],
+            "Deep Ocean",
+        ),
+        (&["update", "me:ocean", "--back", "--yes"], "Ocean"),
+    ];
     let mut id = 2;
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !ocean(&listed(&mut client, id, "theme").await) {
-        assert!(Instant::now() < deadline, "the theme never loaded");
-        tokio::time::sleep(Duration::from_millis(200)).await;
+    for (args, name) in steps {
+        let mut ext = mozaic_command(&root);
+        ext.arg("ext")
+            .args(args)
+            .env("HOME", root.join("home"))
+            .env("MOZAIC_BUILTINS", root.join("builtins"))
+            .env("MOZAIC_SDK", repo())
+            .env("MOZAIC_WIT", repo().join("wit"));
+        worked(&without_tools(ext, &root).output().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while ocean(&mut client, id).await.as_deref() != Some(name) {
+            assert!(Instant::now() < deadline, "{name} never loaded");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            id += 1;
+        }
         id += 1;
     }
+}
+
+async fn ocean(client: &mut Client, id: u32) -> Option<String> {
+    listed(client, id, "theme")
+        .await
+        .iter()
+        .find(|theme| theme["id"] == "ocean")
+        .map(|theme| theme["name"].as_str().unwrap().to_owned())
 }
 
 #[test]

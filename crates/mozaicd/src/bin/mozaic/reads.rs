@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use mozaicd::installed::{self, Found};
+use mozaicd::installed::Found;
 use mozaicd::{ADDED, Paths, READS_CONFIRMED};
 
 use crate::{git, prompt, staging};
@@ -82,6 +82,13 @@ pub fn answered(name: &str, allowed: bool) -> String {
     }
 }
 
+pub fn asked_first(name: &str, tools: &[String]) -> String {
+    format!(
+        "your agent will ask before each use of {}; mozaic ext reads {name} on lets it call {name}'s read tools without asking",
+        tools.join(", ")
+    )
+}
+
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let (name, choice) = match args {
         [name] => (name, None),
@@ -94,7 +101,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 }
 
 fn chosen(paths: &Paths, name: &str, choice: Option<bool>) -> Result<String, String> {
-    let (folder, name) = match installed::find(paths, name)? {
+    let (folder, name) = match staging::found(paths, name)? {
         None => return Err(format!("you have no extension named {name}")),
         Some(Found::Download(download)) => (download.folder, download.name),
         Some(Found::Yours(folder)) => {

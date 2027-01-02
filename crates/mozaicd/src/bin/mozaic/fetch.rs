@@ -80,7 +80,7 @@ impl Fetcher {
         }
     }
 
-    fn in_folder(&self, folder: &Path, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
+    pub fn in_folder(&self, folder: &Path, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
         let [description, archive] = [DESCRIPTION, ARCHIVE].map(|name| folder.join(name));
         if !(description.is_file() && archive.is_file()) {
             return Err(Stopped::NoRelease);
@@ -105,7 +105,7 @@ impl Fetcher {
         Ok((Asked::Folder(folder), files))
     }
 
-    fn on_github(&self, repo: String, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
+    pub fn on_github(&self, repo: String, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
         let until = Instant::now() + self.description.time;
         let tag = match rev {
             Some(tag) => tag.to_owned(),

@@ -18,7 +18,7 @@ If its author attached a release, you can add the files they built instead, with
 mozaic ext add <its GitHub link> --prebuilt
 ```
 
-Mozaic downloads them from GitHub, checks that they are whole and would load here, and shows the same list before it asks. It can't check that they were built from the repository's code, so you trust the author for that. Add `--rev <tag>` for a release other than the latest. If there is no release, it says so, and the command without `--prebuilt` builds it.
+Mozaic downloads them from GitHub, checks that they are whole and would load here, and shows the same list before it asks. It can't check that they were built from the repository's code, so you trust the author for that. Add `--rev <tag>` for a release other than the latest. If there is no release, it says so, and the command without `--prebuilt` builds it. `mozaic ext update <name>` takes in its newest release, after showing what is new in it, and `mozaic ext update <name> --back` returns to the version before.
 
 ## Your own store page
 
