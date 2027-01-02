@@ -1,5 +1,5 @@
 /// Helps you make extensions: builds them from your checkout, makes your own copy of a shipped one to change, and rebuilds your extensions as you change them, showing how each build went.
-package mozaic:devtools@0.10.2;
+package mozaic:devtools@0.10.3;
 
 interface types {
   use mozaic:common/types@0.1.0.{content-ref};
@@ -152,6 +152,8 @@ interface types {
     reached: bool,
     /// What the daemon said then about your extensions that didn't load.
     problems: list<string>,
+    /// The updates the Inbox already told you about, as `updates-told` keeps them; none before the first.
+    told: option<list<string>>,
   }
 
   /// A merge a deploy brought in, by the title its commit gave it, with its decision's number when the title has one.
@@ -437,6 +439,12 @@ interface facts {
     /// What the daemon said then about your extensions that didn't load, so a new line of it is followed by another check.
     problems: list<string>,
   }
+
+  /// The Inbox told you about updates to extensions you added, so each version is raised once and one you dismissed doesn't come back.
+  record updates-told {
+    /// Each is the `name` of catalog's `extension-update`, a space, and its `id`. Only those still waiting to be taken in are kept.
+    ids: list<string>,
+  }
 }
 
 interface requests {
@@ -536,7 +544,7 @@ interface folds {
     extension-tested, offered, changes-seen, shipped-seen, copy-reset, copy-kept, pull-request-seen, comments-seen, reply-drafted, reply-posted, reply-skipped,
     copy-retired, folder-gone, offer-suggested, store-suggested, store-checked, listed,
     store-pull-request-seen, commits-counted, catch-up-started, catch-up-finished, catch-up-kept, repair-started, repair-finished, change-reviewed, feedback-opened, feedback-added, feedback-sent, deploy-held, deploy-landed, deploy-failed,
-    deploy-dropped, deploy-forcing, deploy-landed-seen, updates-checked,
+    deploy-dropped, deploy-forcing, deploy-landed-seen, updates-checked, updates-told,
   };
 }
 
@@ -599,7 +607,7 @@ interface settings {
     warm-builds: bool,
     /// How many days you keep a change to a copy, or an extension you made, before Mozaic suggests making a pull request or listing it in the store.
     days-before-a-nudge: u32,
-    /// Whether Mozaic looks for newer versions of the extensions you added once a day, and after you add or change one. It never installs one by itself.
+    /// Whether Mozaic looks for newer versions of the extensions you added once a day, and after you add or change one. What it finds shows in Extensions and in the Inbox. It never installs one by itself.
     check-for-updates: bool,
     /// Whether Mozaic brings each of your copies up to date by itself when it ships a newer version of that extension.
     catch-up: bool,
@@ -623,4 +631,5 @@ world optional {
   import mozaic:catalog/queries@0.8.0;
   import mozaic:catalog/requests@0.8.0;
   import mozaic:attention/requests@0.3.0;
+  import mozaic:attention/queries@0.3.0;
 }

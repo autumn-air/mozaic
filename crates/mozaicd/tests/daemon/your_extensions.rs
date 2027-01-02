@@ -2312,6 +2312,114 @@ async fn updated_from_its_page(client: &mut Client, id: &str, folder: &Path) {
 }
 
 #[tokio::test]
+#[ignore = "loads the built attention, devtools, and catalog extensions, which the real tier builds"]
+async fn the_inbox_tells_you_once_about_an_update_until_you_take_it() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let next = packed_next(&packing, &folder);
+    let offered = packing.join("offered");
+    copy_dir(&release, &offered);
+    let offer = |release: &Path| {
+        for file in ["mozaic-extension.json", "mozaic-extension.tar.gz"] {
+            std::fs::copy(release.join(file), offered.join(file)).unwrap();
+        }
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    copy_dir(&built("extensions/attention"), &builtins.join("attention"));
+    let bin = with_nothing_of_yours(dir.path());
+    let mut daemon = Daemon::start_with(dir, |paths| {
+        paths.builtins = builtins;
+        paths.bin = bin;
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    sharing(&mut client, 1, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 2, "add-extension", &offered).await;
+    assert_eq!(added["_tag"], "ok", "{added}");
+    watch(
+        &mut client,
+        20,
+        "mozaic:catalog",
+        "mozaic:catalog/installed",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut client, 20, |installed| {
+        let installed = installed.as_array().unwrap();
+        installed.iter().any(|each| each["pkg"] == "me:ocean")
+    })
+    .await;
+    let out = json!({ "_tag": "ok", "value": "1 update is out" });
+    offer(&next);
+
+    assert_eq!(checked_for_updates(&mut client, 3).await, out);
+    watch_signals(&mut client, 4).await;
+    let told = answer_where(&mut client, 4, |signals| signals[0].is_object()).await;
+    assert_eq!(told.as_array().unwrap().len(), 1, "{told}");
+    assert_eq!(told[0]["source"], "mozaic:devtools");
+    assert_eq!(told[0]["key"], "extension-updates");
+    assert_eq!(told[0]["severity"], "info");
+    assert_eq!(told[0]["title"], "ocean has an update: 0.2.0");
+    assert_eq!(told[0]["actions"][0]["label"], "Update…");
+
+    daemon.restart();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    assert_eq!(checked_for_updates(&mut client, 1).await, out);
+    watch_signals(&mut client, 2).await;
+    let still = answer_where(&mut client, 2, |_| true).await;
+    assert_eq!(still, told);
+
+    let row = json!({ "source": "mozaic:devtools", "key": "extension-updates" });
+    let dismiss = "mozaic:attention/dismiss";
+    let dismissed = ask(&mut client, 3, "mozaic:attention", dismiss, row).await;
+    assert_eq!(dismissed["_tag"], "ok", "{dismissed}");
+    daemon.restart();
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    assert_eq!(checked_for_updates(&mut client, 1).await, out);
+    watch_signals(&mut client, 2).await;
+    assert_eq!(answer_where(&mut client, 2, |_| true).await, json!([]));
+
+    offer(&release);
+    let none = checked_for_updates(&mut client, 3).await;
+    assert_eq!(none["_tag"], "ok", "{none}");
+    offer(&next);
+    assert_eq!(checked_for_updates(&mut client, 4).await, out);
+    answer_where(&mut client, 2, |signals| signals[0].is_object()).await;
+    let look = json!({ "name": "me:ocean" });
+    let request = "mozaic:devtools/preview-extension-update";
+    let looked = ask(&mut client, 5, "mozaic:devtools", request, look).await;
+    assert_eq!(looked, json!({ "_tag": "ok", "value": null }));
+    watch(
+        &mut client,
+        6,
+        "mozaic:catalog",
+        "mozaic:catalog/last-update-review",
+        json!({}),
+    )
+    .await;
+    let review = answer_where(&mut client, 6, |review| review["stage"] == "asksToUpdate").await;
+    let update = json!({ "name": "me:ocean", "id": review["id"] });
+    let request = "mozaic:devtools/update-extension";
+    let taken = ask(&mut client, 7, "mozaic:devtools", request, update).await;
+    assert_eq!(taken, json!({ "_tag": "ok", "value": null }));
+    client.patience = BEFORE_THE_FIRST_LOOK;
+    answer_where(&mut client, 2, |signals| *signals == json!([])).await;
+}
+
+async fn checked_for_updates(client: &mut Client, id: u32) -> serde_json::Value {
+    let request = "mozaic:devtools/check-updates";
+    ask(client, id, "mozaic:devtools", request, json!({})).await
+}
+
+async fn watch_signals(client: &mut Client, id: u32) {
+    let signals = "mozaic:attention/signals";
+    watch(client, id, "mozaic:attention", signals, json!({})).await;
+}
+
+#[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
 async fn an_update_a_restart_cut_short_says_so_on_its_page() {
     let dir = tempfile::tempdir().unwrap();

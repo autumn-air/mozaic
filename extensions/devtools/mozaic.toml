@@ -313,7 +313,7 @@ order = 30
 [[setting-row]]
 settings = ["check-for-updates"]
 label = "Look for updates to extensions you added"
-doc = "Once a day, Mozaic asks GitHub, or wherever you added it from, whether each one has a newer version, and tells you on its page and in the list in Extensions. It never installs one by itself. When this is off, use Check for updates in Extensions."
+doc = "Once a day, Mozaic asks GitHub, or wherever you added it from, whether each one has a newer version, and tells you on its page and in the Inbox. It never installs one by itself. When this is off, use Check for updates in Extensions."
 
 [[setting-row]]
 settings = ["catch-up"]

@@ -12,7 +12,7 @@ use crate::mozaic_catalog::{
     ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
     ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
     ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, StoppedExtensions, Store, Template,
-    TemplatesFound, UpdateReviewNoted, UpdatesNoted, WitDocs, WitDocsReply, WitText,
+    TemplatesFound, UpdateNotes, UpdateReviewNoted, UpdatesNoted, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, folder, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -240,6 +240,7 @@ fn take_up_inbox() -> Result<(), String> {
     inbox::take_up(
         problems::read(&unloaded),
         inbox::still_installed(stops, |pkg| fixed_in(&installed, pkg)),
+        mozaic_reactor::query(PACKAGE, &UpdateNotes {})?.updates,
     );
     Ok(())
 }
@@ -616,6 +617,7 @@ impl Reactor for Pages {
             payload: NoteUpdates { checked, updates },
             ..
         } = event;
+        inbox::updated(updates.clone());
         let noted = UpdatesNoted {
             noted_updates: NotedUpdates { checked, updates },
         };

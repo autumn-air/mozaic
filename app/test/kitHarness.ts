@@ -33,7 +33,7 @@ export const closeKits = () => {
   document.body.innerHTML = ""
 }
 
-export const drawnKit = (blocks: readonly Block[], answer: (request: Requested) => unknown = () => null) => {
+export const drawnKit = (blocks: readonly Block[], answer: (request: Requested) => unknown = () => null, pkg = "x") => {
   const channel = new MessageChannel()
   channels.push(channel)
   const sent: Requested[] = []
@@ -50,13 +50,14 @@ export const drawnKit = (blocks: readonly Block[], answer: (request: Requested) 
   const root = createRoot(host)
   roots.push(root)
   const connection = new Connection(channel.port1)
+  const registry = AtomRegistry.make()
   const draw = (next: readonly Block[]) =>
     act(() => {
-      const kit = createElement(KitBlocks, { connection, stream: "app:x", pkg: "x", blocks: next })
-      root.render(createElement(RegistryContext.Provider, { value: AtomRegistry.make() }, kit))
+      const kit = createElement(KitBlocks, { connection, stream: "app:x", pkg, blocks: next })
+      root.render(createElement(RegistryContext.Provider, { value: registry }, kit))
     })
   draw(blocks)
-  return { host, sent, draw }
+  return { host, sent, draw, registry }
 }
 
 export const settled = async () => {

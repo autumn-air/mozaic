@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Fragment, isValidElement, type ReactNode, useContext, useMemo, useState } from "react"
 import type { Action, Asked, Block, Card, SectionHeading, Sent, Undo } from "../generated/mozaic_ui.ts"
 import { ActivityView } from "./ActivityView.tsx"
@@ -7,8 +7,9 @@ import { type ActionFailure, failedIn, failureAfter, failureKey, placedBeside } 
 import { lookOf } from "./actionLook.tsx"
 import { ActionNotes } from "./actionNotes.ts"
 import { actionName, confirmed, questionParts } from "./alerts.ts"
+import { appKey } from "./apps.ts"
 import { openAskKey } from "./askKey.ts"
-import { sectionContentAtom, shownWhileAtom } from "./atoms.ts"
+import { appPopoverAtom, appWantedAtom, sectionContentAtom, shownWhileAtom } from "./atoms.ts"
 import { BarView } from "./BarView.tsx"
 import { BoardView } from "./BoardView.tsx"
 import { BreadcrumbsView } from "./Breadcrumbs.tsx"
@@ -34,7 +35,7 @@ import { draftKey } from "./forms.ts"
 import { GraphView } from "./GraphView.tsx"
 import { Guard } from "./Guard.tsx"
 import { useHeld } from "./held.ts"
-import { NEW_TERMINAL } from "./hosts.ts"
+import { EXTENSIONS_APP, NEW_TERMINAL } from "./hosts.ts"
 import { ImageBlock } from "./ImageBlock.tsx"
 import { IncludeBlock } from "./IncludeBlock.tsx"
 import { ItemView } from "./ItemSegment.tsx"
@@ -79,6 +80,7 @@ import { type Offer, UndoOffers } from "./undo.ts"
 import { useSelecting, waitsForSelect } from "./useSelecting.ts"
 import { useWindowRequest } from "./useWindowRequest.ts"
 import { WebView } from "./WebView.tsx"
+import { bringsExtensionsForward } from "./windowRequests.ts"
 
 type Offered = { readonly undo: Undo; readonly strm: string; readonly at: number }
 
@@ -114,6 +116,12 @@ export function KitBlocks({
     return []
   })
   const windowRequest = useWindowRequest(connection, setProblem)
+  const setWanted = useAtomSet(appWantedAtom)
+  const setPopover = useAtomSet(appPopoverAtom)
+  const bringExtensionsForward = () => {
+    setPopover(null)
+    setWanted(appKey(EXTENSIONS_APP))
+  }
   const [offered, setOffered] = useState<Offered>()
   const selects = useSelecting(blocks)
   const outer = useContext(UndoOffers)
@@ -149,6 +157,7 @@ export function KitBlocks({
     return requested({ connection, stream: strm ?? stream }, request, payload, offer).then((failed) => {
       setPending(undefined)
       setFailure((before) => failureAfter(before, key, form, failed, retrying))
+      if (failed === undefined && bringsExtensionsForward(pkg, request)) bringExtensionsForward()
       return failed === undefined
     })
   }

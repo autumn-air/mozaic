@@ -8,6 +8,7 @@ use crate::mozaic_catalog::{
     Offered, PanelFound, Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript,
     ShowsRead, Source, Stop, Template, UpdateReview,
 };
+use crate::newer;
 use crate::offer::{self, Doing};
 use crate::problems::{self, Kind, Unloaded};
 use crate::scripts;
@@ -461,7 +462,7 @@ fn unloaded_entry(known: &Known, problem: &Unloaded, current: bool) -> ListEntry
     } else {
         YOURS
     };
-    let ready = updates::is_ready(updates::of_unloaded(problem, known.updates.updates));
+    let ready = updates::is_ready(newer::of_unloaded(problem, known.updates.updates));
     ListEntry {
         hint: None,
         detail_lines: None,
@@ -532,7 +533,10 @@ fn stopped_banner(extension: &Extension, stop: &Stop, customizable: bool) -> Ban
     }
 }
 
-fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
+fn unloaded_banner(problem: &Unloaded, known: &Known) -> Banner {
+    let customizable = known.customizable;
+    let update = newer::of_unloaded(problem, known.updates.updates);
+    let take_in = updates::take_in(update).filter(|_| customizable);
     let fix = (customizable && problem.kind != Kind::NeverRuns).then(|| Action {
         icon: Some("claude".to_owned()),
         confirm: problem.downloaded().then(|| asks_to_fork(&problem.name)),
@@ -549,17 +553,25 @@ fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
             serde_json::json!({ "path": problem.folder }),
         )
     });
+    let (primary, then) = match take_in {
+        Some(take_in) => (Some(take_in), fix),
+        None => (fix, None),
+    };
     Banner {
         tone: Tone::Bad,
         title: problem.title(),
-        detail: Some(problem.reason.clone()),
+        detail: Some(updates::why_off(
+            &problem.reason,
+            update,
+            known.updates.checked,
+        )),
         output: None,
         details: Some(FoldedText {
             label: "Details".to_owned(),
             text: problem.said.clone(),
         }),
-        primary: fix,
-        actions: open_folder.into_iter().collect(),
+        primary,
+        actions: then.into_iter().chain(open_folder).collect(),
     }
 }
 
@@ -589,10 +601,8 @@ fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
             actions: Vec::new(),
             menu: Vec::new(),
         }),
-        Block::Banner(unloaded_banner(problem, known.customizable)),
+        Block::Banner(unloaded_banner(problem, known)),
     ];
-    let update = updates::of_unloaded(problem, known.updates.updates);
-    blocks.extend(updates::banner(&problem.name, update, known.customizable).map(Block::Banner));
     if running {
         blocks.push(text(
             "The version that loaded before is still running until this one loads.",
@@ -814,7 +824,7 @@ impl<'a> Known<'a> {
         let off = self
             .unloaded
             .iter()
-            .find(|problem| updates::of_unloaded(problem, named).is_some());
+            .find(|problem| newer::of_unloaded(problem, named).is_some());
         let over = self
             .extensions
             .iter()
@@ -5210,7 +5220,7 @@ mod tests {
     }
 
     #[test]
-    fn a_download_that_is_off_says_an_update_is_out_below_why_it_is_off() {
+    fn a_download_that_is_off_says_an_update_is_out_in_the_banner_that_says_why_it_is_off() {
         let all = [shipped("mozaic:agent")];
         let unloaded = problems::read(&[
             "your extension in /data/installed/kim-git didn't load: it works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running".to_owned(),
@@ -5237,8 +5247,137 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(titles.len(), 2, "{titles:?}");
-        assert!(titles[1].ends_with(" 0.4.0 is out"), "{titles:?}");
+        assert_eq!(titles, ["kim-git is turned off"]);
+        assert!(
+            banner_of(&page)
+                .detail
+                .as_ref()
+                .unwrap()
+                .ends_with("is running. 0.4.0 is out.")
+        );
+    }
+
+    #[test]
+    fn the_page_of_one_that_is_off_says_what_mozaic_knows_of_a_newer_version() {
+        let newer = "it works with Mozaic >=0.3, and this is Mozaic 0.2.0";
+        let pinned = "it's pinned at v0.3.0; mozaic ext update kim:queue --rev <tag> moves it";
+        let states = [
+            (UpdateState::Ready, None, " 0.4.0 is out.".to_owned()),
+            (
+                UpdateState::Waits,
+                Some(newer),
+                format!(" 0.4.0 is out, but it doesn't fit either: {newer}."),
+            ),
+            (
+                UpdateState::Current,
+                None,
+                " There was no newer version on Jan 1, 09:12.".to_owned(),
+            ),
+            (
+                UpdateState::Held,
+                Some(pinned),
+                format!(" Mozaic didn't look for a newer version: {pinned}."),
+            ),
+            (
+                UpdateState::Failed,
+                Some("timed out"),
+                " Mozaic couldn't look for a newer version: timed out.".to_owned(),
+            ),
+            (
+                UpdateState::Failed,
+                Some("It has no release."),
+                " Mozaic couldn't look for a newer version: It has no release.".to_owned(),
+            ),
+            (UpdateState::Unchecked, None, String::new()),
+        ];
+        let reasons = [
+            (
+                "it works with mozaic:agent <0.15, and 0.15.0 is running",
+                "It works with mozaic:agent <0.15, and 0.15.0 is running.",
+                "It works with mozaic:agent <0.15, and 0.15.0 is running.",
+            ),
+            (
+                "parsing mozaic.toml: bad key",
+                "parsing mozaic.toml: bad key.",
+                "parsing mozaic.toml: bad key",
+            ),
+        ];
+        let all = [shipped("mozaic:agent")];
+        for (line, before_more, alone) in reasons {
+            let off = problems::read(&[format!(
+                "your extension in /me/extensions/queue didn't load: {line}"
+            )]);
+            for (state, said, more) in &states {
+                let updates = [ExtensionUpdate {
+                    said: said.map(str::to_owned),
+                    ..update("queue", "/me/extensions/queue", *state)
+                }];
+                let known = Known {
+                    unloaded: &off,
+                    updates: noted(&updates),
+                    customizable: true,
+                    ..known(&all)
+                };
+                let page = section(&known, Shown::Unloaded(&off[0]), None);
+                let banners: Vec<&Banner> = page
+                    .iter()
+                    .filter_map(|block| match block {
+                        Block::Banner(banner) => Some(banner),
+                        _ => None,
+                    })
+                    .collect();
+                let [banner] = banners.as_slice() else {
+                    panic!("{banners:?}")
+                };
+                let detail = if more.is_empty() {
+                    alone.to_owned()
+                } else {
+                    format!("{before_more}{more}")
+                };
+                assert_eq!(banner.detail.as_ref(), Some(&detail), "{state:?}");
+                let buttons: Vec<&str> = banner
+                    .primary
+                    .iter()
+                    .chain(&banner.actions)
+                    .map(|action| action.label.as_str())
+                    .collect();
+                let as_today = ["Fix it with your agent", "Open its folder"];
+                if *state == UpdateState::Ready {
+                    assert_eq!(buttons, ["Update…", as_today[0], as_today[1]]);
+                    assert_eq!(
+                        pressed(banner),
+                        Some((
+                            "Update…",
+                            "mozaic:devtools/preview-extension-update",
+                            r#"{"name":"queue"}"#
+                        ))
+                    );
+                } else {
+                    assert_eq!(buttons, as_today, "{state:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_devtools_the_page_of_one_that_is_off_says_an_update_is_out_and_only_opens_its_folder()
+     {
+        let all = [shipped("mozaic:agent")];
+        let off = problems::read(&[
+            "your extension in /me/extensions/queue didn't load: bad key".to_owned(),
+        ]);
+        let updates = [update("queue", "/me/extensions/queue", UpdateState::Ready)];
+        let known = Known {
+            unloaded: &off,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let page = section(&known, Shown::Unloaded(&off[0]), None);
+        let banner = banner_of(&page);
+        assert_eq!(banner.detail.as_deref(), Some("bad key. 0.4.0 is out."));
+        assert_eq!(banner.primary, None);
+        assert_eq!(banner.actions.len(), 1);
+        assert_eq!(banner.actions[0].label, "Open its folder");
     }
 
     #[test]
@@ -5568,10 +5707,8 @@ mod tests {
         };
         let page = beside(&ordinary, ":update:kim:git");
         assert_eq!(banners(&page)[0].1, off[0].title());
-        let Block::Banner(out) = &page[banners(&page)[1].0] else {
-            panic!("a banner")
-        };
-        assert_eq!(pressed(out).unwrap().0, "Update…");
+        assert_eq!(banners(&page).len(), 1);
+        assert_eq!(pressed(banner_of(&page)).unwrap().0, "Update…");
     }
 
     #[test]

@@ -76,6 +76,8 @@ export const CATALOG = "mozaic:catalog"
 
 export const EXTENSIONS_APP = { pkg: CATALOG, section: "extensions" }
 
+export const PREVIEW_EXTENSION_UPDATE = "mozaic:devtools/preview-extension-update"
+
 export const NOTE_OPENED = "mozaic:agent/note-opened"
 
 export const NOTE_COMMAND = "mozaic:tune/note-command"

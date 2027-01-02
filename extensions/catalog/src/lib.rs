@@ -24,6 +24,9 @@ mod gallery;
 mod guide;
 #[cfg(feature = "reactor")]
 mod inbox;
+#[cfg(any(feature = "folds", feature = "reactor"))]
+#[cfg_attr(not(all(feature = "folds", feature = "reactor")), allow(dead_code))]
+mod newer;
 #[cfg(feature = "folds")]
 mod offer;
 #[cfg(feature = "folds")]

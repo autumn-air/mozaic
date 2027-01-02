@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use futures::lock::Mutex;
 use mozaic_catalog::{
-    ExtensionUpdate, LoadProblems, NoteUpdates, NoteUpdatesReply, NotedUpdates, UpdateNotes,
-    UpdateState,
+    Extension, ExtensionUpdate, Installed, LoadProblems, NoteUpdates, NoteUpdatesReply,
+    NotedUpdates, Source, UpdateNotes, UpdateState,
 };
 use mozaic_reactor::{Output, Process};
 use mozaic_wit_json::U64;
@@ -11,7 +11,9 @@ use serde::Deserialize;
 
 use crate::customizing::{Tools, answer};
 use crate::mozaic_devtools::{CheckUpdates, Settings, UpdateChecks, UpdateMemory, UpdatesChecked};
+use crate::names::folder_name;
 use crate::suggesting::{DAY_MS, now};
+use crate::{update_inbox, watched};
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const CATALOG: &str = mozaic_catalog::PACKAGE;
@@ -19,6 +21,7 @@ const FIRST_MS: u32 = 60 * 1000;
 const EVERY_MS: u32 = 10 * 60 * 1000;
 const HOUR_MS: u64 = 60 * 60 * 1000;
 const UNLOADED: &str = "your extension in ";
+const WHY_UNLOADED: [&str; 2] = [" didn't load: ", " isn't built yet: "];
 const SPEAKER: &str = "mozaic ext: ";
 const NOW: &str = "just now";
 const NO_REASON: &str = "it stopped before it was done";
@@ -202,10 +205,36 @@ fn after_checking_all(
     }
 }
 
+fn unloaded_folder(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix(UNLOADED)?;
+    WHY_UNLOADED
+        .iter()
+        .find_map(|why| rest.split_once(why))
+        .map(|(folder, _)| folder)
+}
+
+fn same_folder(one: &str, other: &str) -> bool {
+    if watched::downloaded(one) || watched::downloaded(other) {
+        one == other
+    } else {
+        folder_name(one) == folder_name(other)
+    }
+}
+
 fn is_about(line: &str, folder: &str) -> bool {
-    line.strip_prefix(UNLOADED)
-        .and_then(|rest| rest.strip_prefix(folder))
-        .is_some_and(|rest| rest.starts_with(' '))
+    unloaded_folder(line).is_some_and(|unloaded| same_folder(unloaded, folder))
+}
+
+fn runs_from(extension: &Extension, folder: &str) -> bool {
+    extension.source == Source::Yours && same_folder(&extension.folder, folder)
+}
+
+fn is_under_yours(update: &ExtensionUpdate, installed: &[Extension]) -> bool {
+    installed.iter().any(|each| {
+        each.source != Source::Shipped
+            && each.pkg == update.name
+            && !watched::downloaded(&each.folder)
+    })
 }
 
 fn due(last: &UpdateMemory, now: u64, updates: &[ExtensionUpdate], problems: &[String]) -> bool {
@@ -242,7 +271,33 @@ fn asks(by: By, on: bool, due: bool, updates: &[ExtensionUpdate]) -> Asks {
     }
 }
 
-fn found(updates: &[ExtensionUpdate]) -> String {
+struct Placed<'a> {
+    running: Vec<&'a ExtensionUpdate>,
+    counted: Vec<&'a ExtensionUpdate>,
+}
+
+fn placed<'a>(
+    updates: &'a [ExtensionUpdate],
+    installed: &[Extension],
+    problems: &[String],
+) -> Placed<'a> {
+    let is_off =
+        |update: &ExtensionUpdate| problems.iter().any(|line| is_about(line, &update.folder));
+    let runs =
+        |update: &ExtensionUpdate| installed.iter().any(|each| runs_from(each, &update.folder));
+    Placed {
+        running: updates
+            .iter()
+            .filter(|update| runs(update) && !is_off(update))
+            .collect(),
+        counted: updates
+            .iter()
+            .filter(|update| is_off(update) || !is_under_yours(update, installed))
+            .collect(),
+    }
+}
+
+fn found(updates: &[&ExtensionUpdate]) -> String {
     let ready = updates
         .iter()
         .filter(|update| update.state == UpdateState::Ready)
@@ -348,12 +403,21 @@ async fn looked(tools: &Tools, updates: &Updates, by: By) -> Result<String, Stri
     let last = mozaic_reactor::query(STREAM, &UpdateChecks {})?;
     let settings: Settings = mozaic_reactor::settings()?;
     let due = due(&last, now(), &notes.updates, &problems);
-    match asks(by, settings.check_for_updates, due, &notes.updates) {
-        Asks::Nobody => {}
-        Asks::Each(names) => checked_each(tools, &mut notes, &names).await?,
-        Asks::Everyone => checked_all(tools, &mut notes, problems, by).await?,
-    }
-    Ok(found(&notes.updates))
+    let asked = match asks(by, settings.check_for_updates, due, &notes.updates) {
+        Asks::Nobody => Ok(()),
+        Asks::Each(names) => checked_each(tools, &mut notes, &names).await,
+        Asks::Everyone => checked_all(tools, &mut notes, problems, by).await,
+    };
+    let found = told(&notes.updates).await?;
+    asked.map(|()| found)
+}
+
+async fn told(updates: &[ExtensionUpdate]) -> Result<String, String> {
+    let installed = mozaic_reactor::query(CATALOG, &Installed {})?;
+    let problems = mozaic_reactor::query(CATALOG, &LoadProblems {})?;
+    let placed = placed(updates, &installed, &problems);
+    update_inbox::tell(updates, &placed.running).await;
+    Ok(found(&placed.counted))
 }
 
 pub async fn look(tools: Tools, updates: Updates) {
@@ -369,7 +433,9 @@ pub async fn check(tools: Tools, updates: Updates, id: String) {
 pub async fn check_one(tools: &Tools, updates: &Updates, name: &str) -> Result<(), String> {
     let _alone = updates.0.lock().await;
     let mut notes = mozaic_reactor::query(CATALOG, &UpdateNotes {})?;
-    checked_each(tools, &mut notes, &[name.to_owned()]).await
+    let asked = checked_each(tools, &mut notes, &[name.to_owned()]).await;
+    told(&notes.updates).await?;
+    asked
 }
 
 pub async fn follow(tools: Tools, updates: Updates) {
@@ -501,6 +567,7 @@ mod tests {
             at: Some(U64(AT - ago)),
             reached,
             problems: problems.to_vec(),
+            told: None,
         }
     }
 
@@ -511,6 +578,7 @@ mod tests {
             at: None,
             reached: false,
             problems: Vec::new(),
+            told: None,
         }));
         assert!(!due(&last(DAY_MS - 1, true, &[])));
         assert!(due(&last(DAY_MS, true, &[])));
@@ -729,14 +797,75 @@ mod tests {
         }
     }
 
+    fn installed(pkg: &str, source: &str, folder: &str) -> Extension {
+        serde_json::from_value(json!({
+            "pkg": pkg, "version": "0.3.0", "description": null, "source": source,
+            "replacesShipped": false, "folder": folder, "reactor": true, "facts": [],
+            "requests": [], "queries": [], "hears": [], "settings": false, "apps": [],
+            "scratches": [], "tools": [], "uses": []
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_inbox_is_told_of_what_runs_and_your_check_counts_all_but_a_download_under_your_fork() {
+        let download = known_as(&out("0.3.0", "0.4.0", UpdateState::Ready));
+        let yours = [ExtensionUpdate {
+            name: "jar".to_owned(),
+            folder: "/me/extensions/jar".to_owned(),
+            ..download[0].clone()
+        }];
+        let off = |folder: &str| vec![format!("your extension in {folder} didn't load: bad key")];
+        let unbuilt = |folder: &str| {
+            vec![format!(
+                "your extension in {folder} isn't built yet: run mozaic build {folder}"
+            )]
+        };
+        let fork = installed(PRS, "yours", "/me/extensions/github-prs");
+        let itself = installed(PRS, "yours", FOLDER);
+        let elsewhere = installed("kim:jar", "yours", "/private/me/extensions/jar");
+        let cases = [
+            (&download, vec![itself.clone()], Vec::new(), (1, 1)),
+            (&download, Vec::new(), off(FOLDER), (0, 1)),
+            (&download, vec![itself.clone()], off(FOLDER), (0, 1)),
+            (&download, vec![itself], off("/me/x"), (1, 1)),
+            (&download, vec![fork.clone()], Vec::new(), (0, 0)),
+            (&download, vec![fork], off(FOLDER), (0, 1)),
+            (&download, Vec::new(), Vec::new(), (0, 1)),
+        ];
+        for (updates, installed, problems, expected) in cases {
+            let Placed { running, counted } = placed(updates, &installed, &problems);
+            assert_eq!(
+                (running.len(), counted.len()),
+                expected,
+                "{installed:?} {problems:?}"
+            );
+        }
+        let count = |installed: &[Extension], problems: &[String]| {
+            let Placed { running, counted } = placed(&yours, installed, problems);
+            (running.len(), counted.len())
+        };
+        assert_eq!(count(std::slice::from_ref(&elsewhere), &[]), (1, 1));
+        assert_eq!(
+            count(&[elsewhere], &unbuilt("/private/me/extensions/jar")),
+            (0, 1)
+        );
+        for source in ["shipped", "linked"] {
+            let other = installed("mozaic:jar", source, "/app/extensions/jar");
+            assert_eq!(count(&[other], &[]), (0, 1), "{source}");
+        }
+    }
+
     #[test]
     fn what_your_own_check_found_is_counted() {
         assert_eq!(found(&[]), "No updates are out");
         let ready = known_as(&out("0.3.0", "0.4.0", UpdateState::Ready));
-        assert_eq!(found(&ready), "1 update is out");
-        let both = [ready, known_as(&failed("0.3.0"))].concat();
-        assert_eq!(found(&both), "1 update is out; 1 couldn't be checked");
-        let two = [&both[..1], &both[..1]].concat();
-        assert_eq!(found(&two), "2 updates are out");
+        assert_eq!(found(&[&ready[0]]), "1 update is out");
+        let failed = known_as(&failed("0.3.0"));
+        assert_eq!(
+            found(&[&ready[0], &failed[0]]),
+            "1 update is out; 1 couldn't be checked"
+        );
+        assert_eq!(found(&[&ready[0], &ready[0]]), "2 updates are out");
     }
 }

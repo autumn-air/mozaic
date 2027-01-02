@@ -2,6 +2,7 @@ use crate::folder;
 use crate::mozaic_catalog::{
     Extension, ExtensionUpdate, NotedUpdates, Source, UpdateReview, UpdateStage, UpdateState,
 };
+use crate::newer::{PREVIEW, UPDATE_LABEL, in_folder, newest, of_unloaded, ready};
 use crate::page::{chip, fact, sending};
 use crate::problems::Unloaded;
 use crate::store_page;
@@ -11,7 +12,6 @@ use serde_json::json;
 
 const CHECK: &str = "mozaic:devtools/check-updates";
 const CHECK_LABEL: &str = "Check for updates";
-const PREVIEW: &str = "mozaic:devtools/preview-extension-update";
 const BUILD: &str = "mozaic:devtools/build-extension-update";
 const UPDATE: &str = "mozaic:devtools/update-extension";
 pub const TAG: &str = "updates";
@@ -47,12 +47,6 @@ pub enum Drawn<'a> {
     Under(&'a ExtensionUpdate),
 }
 
-fn in_folder<'a>(folder: &str, updates: &'a [ExtensionUpdate]) -> Option<&'a ExtensionUpdate> {
-    updates
-        .iter()
-        .find(|update| folder::same(&update.folder, folder))
-}
-
 pub fn own<'a>(
     extension: &Extension,
     updates: &'a [ExtensionUpdate],
@@ -74,15 +68,8 @@ pub fn of<'a>(extension: &Extension, updates: &'a [ExtensionUpdate]) -> Option<D
         .or_else(|| under(extension, updates).map(Drawn::Under))
 }
 
-pub fn of_unloaded<'a>(
-    problem: &Unloaded,
-    updates: &'a [ExtensionUpdate],
-) -> Option<&'a ExtensionUpdate> {
-    in_folder(&problem.folder, updates)
-}
-
 pub fn is_ready(update: Option<&ExtensionUpdate>) -> bool {
-    update.is_some_and(|update| update.state == UpdateState::Ready)
+    ready(update).is_some()
 }
 
 fn counted<'a>(
@@ -166,26 +153,60 @@ pub fn badge() -> Badge {
     }
 }
 
-fn newest(update: &ExtensionUpdate) -> &str {
-    update.latest.as_deref().unwrap_or("A newer version")
-}
-
 pub fn banner(title: &str, update: Option<&ExtensionUpdate>, customizable: bool) -> Option<Banner> {
-    let update = update.filter(|update| is_ready(Some(update)))?;
-    let ExtensionUpdate { name, have, .. } = update;
+    let ready = ready(update)?;
+    let have = &ready.have;
     Some(Banner {
         tone: Tone::Info,
-        title: format!("{title} {} is out", newest(update)),
+        title: format!("{title} {} is out", newest(ready)),
         detail: Some(if customizable {
             format!("You have {have}. You'll see what changed before anything runs.")
         } else {
             format!("You have {have}.")
         }),
         output: None,
-        primary: customizable.then(|| previewing("Update…", name)),
+        primary: take_in(update).filter(|_| customizable),
         actions: Vec::new(),
         details: None,
     })
+}
+
+pub fn take_in(update: Option<&ExtensionUpdate>) -> Option<Action> {
+    ready(update).map(|update| previewing(UPDATE_LABEL, &update.name))
+}
+
+fn ended(said: &str) -> String {
+    let said = said.trim_end();
+    if said.ends_with(['.', '!', '?', '…']) {
+        said.to_owned()
+    } else {
+        format!("{said}.")
+    }
+}
+
+fn newer_known(update: &ExtensionUpdate, checked: &str) -> Option<String> {
+    let said = ended(update.said.as_deref().unwrap_or_default());
+    let latest = newest(update);
+    match update.state {
+        UpdateState::Unchecked => None,
+        UpdateState::Ready => Some(format!("{latest} is out.")),
+        UpdateState::Waits => Some(format!(
+            "{latest} is out, but it doesn't fit either: {said}"
+        )),
+        UpdateState::Current if checked.is_empty() => {
+            Some("There was no newer version.".to_owned())
+        }
+        UpdateState::Current => Some(format!("There was no newer version on {checked}.")),
+        UpdateState::Held => Some(format!("Mozaic didn't look for a newer version: {said}")),
+        UpdateState::Failed => Some(format!("Mozaic couldn't look for a newer version: {said}")),
+    }
+}
+
+pub fn why_off(reason: &str, update: Option<&ExtensionUpdate>, checked: &str) -> String {
+    match update.and_then(|update| newer_known(update, checked)) {
+        Some(known) => format!("{} {known}", ended(reason)),
+        None => reason.to_owned(),
+    }
 }
 
 fn previewing(label: &str, name: &str) -> Action {
@@ -439,6 +460,16 @@ pub(crate) mod tests {
             "0.4.0 of the download under it is out"
         );
         assert!(about(None, CHECKED).is_empty());
+    }
+
+    #[test]
+    fn why_one_is_off_leaves_out_when_mozaic_looked_until_it_looked_at_all_of_them() {
+        let current = prs(UpdateState::Current);
+        assert_eq!(
+            why_off("bad key", Some(&current), ""),
+            "bad key. There was no newer version."
+        );
+        assert_eq!(why_off("bad key", None, CHECKED), "bad key");
     }
 
     #[test]
