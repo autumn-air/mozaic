@@ -293,6 +293,10 @@ fn adding_a_name_or_an_optional_field_anywhere_breaks_nothing() {
             ],
         ),
         (
+            "a new setting",
+            vec![("    order: order,", "    order: order,\n    loud: bool,")],
+        ),
+        (
             "the fields and cases in another order",
             vec![
                 ("    calm,\n    loud,", "    loud,\n    calm,"),
@@ -320,6 +324,16 @@ fn adding_a_name_or_an_optional_field_anywhere_breaks_nothing() {
 #[test]
 fn whatever_changes_what_was_there_is_named() {
     for (what, edits, named) in [
+        (
+            "a setting with another type beside a new one",
+            vec![("    order: order,", "    order: bool,\n    loud: bool,")],
+            "settings",
+        ),
+        (
+            "a setting that is gone",
+            vec![("    order: order,", "    loud: bool,")],
+            "settings",
+        ),
         (
             "a needed field",
             vec![(

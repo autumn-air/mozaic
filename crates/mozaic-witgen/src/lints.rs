@@ -10,6 +10,7 @@ use crate::{Catalog, Validator, WitPackage, events, history, parse_text, wit_fil
 
 const SMALLEST_RECORD: usize = 2;
 const ITS_OWN: [&str; 3] = ["reacts", "logs", "folds"];
+const SETTINGS: &str = "settings";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Repeated {
@@ -119,8 +120,20 @@ pub fn breaking(old: &WitPackage, new: &WitPackage) -> anyhow::Result<Option<Str
     let now = named_types(new)?;
     Ok(named_types(old)?
         .iter()
-        .find(|(at, shape)| now.get(*at).is_none_or(|now| !now.only_adds_to(shape)))
+        .find(|(at, shape)| {
+            now.get(*at).is_none_or(|now| {
+                if is_settings(at) {
+                    !now.keeps_fields_of(shape)
+                } else {
+                    !now.only_adds_to(shape)
+                }
+            })
+        })
         .map(|((_, type_name), _)| type_name.clone()))
+}
+
+fn is_settings((interface, type_name): &(String, String)) -> bool {
+    interface == SETTINGS && type_name.ends_with("/settings")
 }
 
 fn named_types(wit: &WitPackage) -> anyhow::Result<BTreeMap<(String, String), Validator>> {

@@ -110,6 +110,13 @@ impl Validator {
     pub(crate) fn only_adds_to(&self, old: &Validator) -> bool {
         self.0.only_adds_to(&old.0)
     }
+
+    pub(crate) fn keeps_fields_of(&self, old: &Validator) -> bool {
+        match (&self.0, &old.0) {
+            (Shape::Record(new), Shape::Record(old)) => keeps_fields(new, old),
+            (new, old) => new.only_adds_to(old),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -386,15 +393,19 @@ fn normalized_fields(fields: Fields) -> Fields {
     fields
 }
 
-fn fields_only_add(new: &Fields, old: &Fields) -> bool {
-    let named = |fields: &Fields, name: &str| fields.iter().any(|(field, _)| field == name);
-    let kept = old.iter().all(|(name, old)| {
+fn keeps_fields(new: &Fields, old: &Fields) -> bool {
+    old.iter().all(|(name, old)| {
         new.iter()
             .any(|(field, new)| field == name && new.only_adds_to(old))
-    });
-    kept && new
-        .iter()
-        .all(|(name, shape)| named(old, name) || matches!(shape, Shape::Option(_)))
+    })
+}
+
+fn fields_only_add(new: &Fields, old: &Fields) -> bool {
+    let named = |fields: &Fields, name: &str| fields.iter().any(|(field, _)| field == name);
+    keeps_fields(new, old)
+        && new
+            .iter()
+            .all(|(name, shape)| named(old, name) || matches!(shape, Shape::Option(_)))
 }
 
 fn cases_only_add(new: &[(String, Fields)], old: &[(String, Fields)]) -> bool {
