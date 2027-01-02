@@ -1041,6 +1041,24 @@ mod tests {
     }
 
     #[test]
+    fn removing_a_linked_fork_takes_only_the_link_and_its_download_loads_again() {
+        let home = home();
+        let source = downloads::holding(&home.dir.path().join("src/queue"), "kim:queue", "0.3.0");
+        let link = home.paths.your_extensions().join("queue");
+        std::os::unix::fs::symlink(&source, &link).unwrap();
+        let theirs = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        assert_eq!(
+            after(&home, "queue"),
+            "the downloaded kim:queue 0.3.0 loads again within a few seconds"
+        );
+        remove_in(&home.paths, "queue", false, always).unwrap();
+        assert!(std::fs::symlink_metadata(link).is_err());
+        assert!(source.join("mozaic.toml").is_file());
+        assert!(theirs.is_dir());
+        assert!(!home.dir.path().join(".Trash").exists());
+    }
+
+    #[test]
     fn a_download_mozaic_ships_now_doesnt_come_back_when_your_copy_goes() {
         let home = home();
         downloads::holding(&home.paths.builtins.join("queue"), "kim:queue", "0.5.0");

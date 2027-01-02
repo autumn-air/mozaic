@@ -230,7 +230,7 @@ fn unlink_in(paths: &Paths, name: &str) -> Result<ExitCode, String> {
             std::fs::remove_file(&link)
                 .map_err(|error| format!("unlinking {}: {error}", link.display()))?;
             println!(
-                "unlinked {name}; a built-in it replaced comes back within a few seconds, and anything else unloads when Mozaic restarts"
+                "unlinked {name}; a built-in or a download it replaced comes back within a few seconds, and anything else unloads when Mozaic restarts"
             );
             Ok(ExitCode::SUCCESS)
         }
