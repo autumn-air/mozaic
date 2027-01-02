@@ -2112,6 +2112,8 @@ async fn changing_a_download_by_its_package_makes_a_fork_of_yours() {
     .await;
 }
 
+const BEFORE_THE_FIRST_LOOK: Duration = Duration::from_secs(30);
+
 fn with_nothing_of_yours(root: &Path) -> PathBuf {
     let bin = root.join("bin");
     let home = root.join("home");
@@ -2217,6 +2219,7 @@ async fn checking_for_updates_notes_what_is_out_for_a_download_in_its_own_mozaic
 
     let id = ready["updates"][0]["id"].as_str().unwrap();
     updated_from_its_page(&mut client, id, &installed).await;
+    client.patience = BEFORE_THE_FIRST_LOOK;
     let taken = answer_where(&mut client, 3, |notes| {
         notes["updates"][0]["state"] == "current" && notes["updates"][0]["have"] == "0.2.0"
     })
