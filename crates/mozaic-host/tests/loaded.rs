@@ -8,6 +8,8 @@ use tempfile::TempDir;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
+const FOLD: &[u8] = include_bytes!("../../../fixtures/components/fold.wat");
+
 struct Fixture {
     engine: Engine,
     cache: Cache,
@@ -88,12 +90,12 @@ fn ask(fold: &mut Loaded, name: &str, args: Value) -> Value {
 #[test]
 fn installing_twice_compiles_once() {
     let fixture = fixture();
-    let first = fixture.cache.install(b"(component)").unwrap();
+    let first = fixture.cache.install(FOLD).unwrap();
     let written = std::fs::metadata(&cached(fixture.dir.path())[0])
         .unwrap()
         .modified()
         .unwrap();
-    let second = fixture.cache.install(b"(component)").unwrap();
+    let second = fixture.cache.install(FOLD).unwrap();
     assert_eq!(first, second);
     let paths = cached(fixture.dir.path());
     assert_eq!(paths.len(), 1);
@@ -120,7 +122,7 @@ fn a_fold_that_imports_anything_is_refused() {
 #[test]
 fn a_compiled_fold_that_changed_on_disk_is_refused() {
     let fixture = fixture();
-    let installed = fixture.cache.install(b"(component)").unwrap();
+    let installed = fixture.cache.install(FOLD).unwrap();
     let path = &cached(fixture.dir.path())[0];
     let mut bytes = std::fs::read(path).unwrap();
     let last = bytes.len() - 1;

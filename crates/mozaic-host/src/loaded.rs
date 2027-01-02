@@ -112,6 +112,10 @@ impl ResourceLimiter for Limits {
     }
 }
 
+pub(crate) fn fits(engine: &Engine, component: &Component) -> wasmtime::Result<()> {
+    world::FoldPre::new(Linker::<Limits>::new(engine).instantiate_pre(component)?).map(drop)
+}
+
 pub struct Loaded {
     store: Store<Limits>,
     fold: world::Fold,

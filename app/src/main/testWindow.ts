@@ -8,7 +8,9 @@ export type Process = { readonly pid: number; readonly parent: number; readonly 
 
 export const isTestWindow = (env: NodeJS.ProcessEnv) => env[TEST_WINDOW] === "1" && env.MOZAIC_DATA_DIR !== undefined
 
-export const daemonWaitAttempts = (test: boolean) => (test ? 2400 : 200)
+export const daemonWaitAttempts = (test: boolean) => (test ? 2400 : 3600)
+
+export const daemonStopAttempts = (test: boolean) => (test ? 2400 : 200)
 
 export const windowVisibility = (test: boolean) => ({
   show: false,

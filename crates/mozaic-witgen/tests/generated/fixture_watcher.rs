@@ -2,7 +2,7 @@ use mozaic_wit_json::{WitResult};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Noted {
     pub text: String,
 }

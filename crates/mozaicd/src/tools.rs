@@ -6,34 +6,49 @@ use mozaic_witgen::{Catalog, Entry, Validator};
 use serde_json::{Map, Value, json};
 
 use crate::extensions::Extension;
+use crate::installed;
 
 pub const ADDED: &str = "mozaic.added";
 pub const READS_CONFIRMED: &str = "mozaic.reads-confirmed";
 
+fn git_in(folder: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(folder);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
 fn git_config(folder: &Path, key: &str) -> std::io::Result<Option<String>> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(["config", "--get", key])
-        .output()?;
+    let output = git_in(folder).args(["config", "--get", key]).output()?;
     Ok(output
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned()))
 }
 
-fn is_quiet(extension: &Extension, marked: bool) -> bool {
-    quiet_in(&extension.root, extension.yours, marked)
+pub fn added(folder: &Path) -> bool {
+    installed::downloaded(folder)
+        || !folder.is_dir()
+        || git_config(folder, ADDED).map_or(true, |url| url.is_some())
 }
 
-fn quiet_in(root: &Path, yours: bool, marked: bool) -> bool {
+fn reads_confirmed(root: &Path, tool: &str) -> bool {
+    if installed::downloaded(root) {
+        return installed::record(root)
+            .is_ok_and(|record| record.reads_confirmed.iter().any(|named| named == tool));
+    }
+    git_config(root, READS_CONFIRMED).is_ok_and(|said| said.as_deref() == Some("true"))
+}
+
+fn quiet_in(root: &Path, yours: bool, tool: &str, marked: bool) -> bool {
     if !marked || !yours {
         return marked;
     }
-    let added = git_config(root, ADDED).map_or(true, |url| url.is_some());
-    let confirmed =
-        git_config(root, READS_CONFIRMED).is_ok_and(|said| said.as_deref() == Some("true"));
-    !added || confirmed
+    !added(root) || reads_confirmed(root, tool)
 }
 
 pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
@@ -49,7 +64,12 @@ pub fn offered(extension: &Extension) -> Vec<OfferedTool> {
                     payload,
                     reply,
                     ToolKind::Request,
-                    is_quiet(extension, tool.reads),
+                    quiet_in(
+                        &extension.root,
+                        extension.yours(),
+                        &tool.function,
+                        tool.reads,
+                    ),
                 ),
                 Entry::Fact(_) | Entry::Live(_) => return None,
             };
@@ -139,17 +159,11 @@ fn object(shape: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::installed::tests::{download, written};
 
     fn git(folder: &Path, args: &[&str]) {
-        assert!(
-            Command::new("git")
-                .arg("-C")
-                .arg(folder)
-                .args(args)
-                .status()
-                .unwrap()
-                .success()
-        );
+        let mut command = git_in(folder);
+        assert!(command.args(args).status().unwrap().success());
     }
 
     #[test]
@@ -157,15 +171,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "--quiet"]);
         let root = dir.path();
-        assert!(quiet_in(root, true, true));
+        assert!(quiet_in(root, true, "look", true));
         git(dir.path(), &["config", ADDED, "https://example.com/x"]);
-        assert!(!quiet_in(root, true, true));
-        assert!(!quiet_in(root, true, false));
+        assert!(!quiet_in(root, true, "look", true));
+        assert!(!quiet_in(root, true, "look", false));
         git(dir.path(), &["config", READS_CONFIRMED, "true"]);
-        assert!(quiet_in(root, true, true));
-        assert!(!quiet_in(root, true, false));
+        assert!(quiet_in(root, true, "look", true));
+        assert!(!quiet_in(root, true, "look", false));
         git(dir.path(), &["config", READS_CONFIRMED, "false"]);
-        assert!(!quiet_in(root, true, true));
+        assert!(!quiet_in(root, true, "look", true));
     }
 
     #[test]
@@ -173,7 +187,44 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "--quiet"]);
         git(dir.path(), &["config", ADDED, "https://example.com/x"]);
-        assert!(quiet_in(dir.path(), false, true));
+        assert!(quiet_in(dir.path(), false, "look", true));
+    }
+
+    #[test]
+    fn a_downloads_read_tools_ask_until_its_record_names_each_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = &download(dir.path(), &written().to_string());
+        assert!(quiet_in(root, true, "look", true));
+        assert!(!quiet_in(root, true, "look", false));
+        assert!(!quiet_in(root, true, "added-by-an-update", true));
+        for record in ["", "{\"readsConfirmed\": [\"look\"]}"] {
+            download(dir.path(), record);
+            assert!(!quiet_in(root, true, "look", true), "{record}");
+        }
+        std::fs::remove_dir_all(dir.path().join("installed/.records")).unwrap();
+        assert!(!quiet_in(root, true, "look", true));
+    }
+
+    #[test]
+    fn a_download_cant_vouch_for_itself_with_git() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = &download(dir.path(), "");
+        git(root, &["init", "--quiet"]);
+        git(root, &["config", READS_CONFIRMED, "true"]);
+        assert!(added(root));
+        assert!(!quiet_in(root, true, "look", true));
+    }
+
+    #[test]
+    fn an_extension_whose_folder_is_gone_counts_as_added_with_nothing_confirmed() {
+        let dir = tempfile::tempdir().unwrap();
+        let yours = dir.path().join("extensions/queue");
+        assert!(added(&yours));
+        assert!(!quiet_in(&yours, true, "look", true));
+        let theirs = download(dir.path(), &written().to_string());
+        std::fs::remove_dir(&theirs).unwrap();
+        assert!(added(&theirs));
+        assert!(!quiet_in(&theirs, true, "look", true));
     }
 
     #[test]

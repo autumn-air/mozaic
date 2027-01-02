@@ -3,11 +3,56 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use mozaicd::Paths;
+use mozaicd::installed::{self, Download, Found};
 
+use crate::doctor::Needs;
 use crate::review::shown_for_link;
-use crate::{git, scaffold};
+use crate::{doctor, git, scaffold};
+
+const FOR_YOURS: [&str; 11] = [
+    "customize",
+    "diff",
+    "shipped",
+    "catch-up",
+    "reset",
+    "retire",
+    "offer",
+    "offered",
+    "reply",
+    "list-in-store",
+    "listed",
+];
+
+fn for_yours(args: &[String]) -> Option<&String> {
+    let (command, rest) = args.split_first()?;
+    FOR_YOURS
+        .contains(&command.as_str())
+        .then(|| rest.iter().find(|arg| !arg.starts_with("--")))?
+}
+
+fn checked(paths: &Paths, name: &str) -> Result<(), String> {
+    if crate::shipped::ships(paths, name) {
+        return Ok(());
+    }
+    match installed::find(paths, name)? {
+        Some(Found::Download(download)) => Err(to_change(&download)),
+        _ => Ok(()),
+    }
+}
+
+fn to_change(Download { name, .. }: &Download) -> String {
+    format!("{name} is a download; mozaic ext fork {name} makes your own copy to change")
+}
+
+pub fn refuse_download(folder: &Path) -> Result<(), String> {
+    Download::at(folder).map_or(Ok(()), |download| Err(to_change(&download)))
+}
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    if let Some(name) = for_yours(args) {
+        let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
+        checked(&paths, name)?;
+    }
     match args {
         [command, rest @ ..] if command == "link" => link(rest),
         [command, name] if command == "unlink" => unlink(name),
@@ -27,8 +72,10 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, rest @ ..] if command == "offer" => crate::offer::offer(rest),
         [command, rest @ ..] if command == "new" => scaffold::new(rest),
         [command, rest @ ..] if command == "bump" => crate::bump::bump(rest),
+        [command, rest @ ..] if command == "pack" => crate::pack::run(rest),
         [command, rest @ ..] if command == "add" => crate::share::add(rest),
         [command, rest @ ..] if command == "update" => crate::share::update(rest),
+        [command, rest @ ..] if command == "outdated" => crate::outdated::run(rest),
         [command, rest @ ..] if command == "reads" => crate::reads::run(rest),
         [command, name] if command == "tools" => crate::share::tools(name),
         [command, rest @ ..] if command == "remove" => crate::share::remove(rest),
@@ -73,7 +120,7 @@ fn link(args: &[String]) -> Result<ExitCode, String> {
             folder.display()
         ));
     }
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     link_in(
         &paths,
         &folder,
@@ -88,6 +135,7 @@ fn link_in(
     build: impl FnOnce(&Path) -> Result<(), String>,
     mut agree: impl FnMut(&str, &str) -> bool,
 ) -> Result<ExitCode, String> {
+    refuse_download(folder)?;
     let name = folder
         .file_name()
         .ok_or_else(|| format!("{} has no name", folder.display()))?;
@@ -158,7 +206,7 @@ fn again(folder: &Path) -> String {
     format!("mozaic ext link {} {YES}", shell_word(folder))
 }
 
-fn shell_word(path: &Path) -> String {
+pub fn shell_word(path: &Path) -> String {
     let text = path.display().to_string();
     let plain = |letter: char| letter.is_alphanumeric() || "/._-+".contains(letter);
     if text.chars().all(plain) {
@@ -169,13 +217,23 @@ fn shell_word(path: &Path) -> String {
 }
 
 fn unlink(name: &str) -> Result<ExitCode, String> {
-    let link = your_extensions()?.join(name);
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
+    unlink_in(&paths, name)
+}
+
+fn unlink_in(paths: &Paths, name: &str) -> Result<ExitCode, String> {
+    if let Some(Found::Download(Download { name, .. })) = installed::find(paths, name)? {
+        return Err(format!(
+            "{name} is a download, not a link; mozaic ext remove {name} takes it away"
+        ));
+    }
+    let link = paths.your_extensions().join(name);
     match std::fs::symlink_metadata(&link) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             std::fs::remove_file(&link)
                 .map_err(|error| format!("unlinking {}: {error}", link.display()))?;
             println!(
-                "unlinked {name}; a built-in it replaced comes back within a few seconds, and anything else unloads when Mozaic restarts"
+                "unlinked {name}; a built-in or a download it replaced comes back within a few seconds, and anything else unloads when Mozaic restarts"
             );
             Ok(ExitCode::SUCCESS)
         }
@@ -194,13 +252,16 @@ fn customized_guide(name: &str, more: &str) -> String {
 }
 
 fn customize(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
-    let shipped = paths.sdk.join("extensions").join(name);
-    if !shipped.join("mozaic.toml").is_file() {
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
+    let shipped = crate::shipped::source(&paths, name);
+    if !crate::shipped::ships(&paths, name) {
         return Err(format!(
             "Mozaic ships no extension named {name} (looked in {})",
             shipped.display()
         ));
+    }
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_make(&shipped)) {
+        return Ok(stopped);
     }
     let folder = scaffold::fresh_folder(&paths, name, &format!("{name} is yours already"))?;
     scaffold::copy_tree(&shipped, &folder, &str::to_owned)?;
@@ -235,7 +296,7 @@ fn diff(name: &str) -> Result<ExitCode, String> {
 }
 
 fn reset(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     crate::offer::shipped(&copy, name)?;
     let into = mozaicd::trashed(&paths, &copy, name)?;
@@ -246,7 +307,7 @@ fn reset(name: &str) -> Result<ExitCode, String> {
 }
 
 fn retire(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     crate::offer::shipped(&copy, name)?;
     crate::shipped::take_in(&paths, &copy, name)?;
@@ -264,7 +325,7 @@ fn retire(name: &str) -> Result<ExitCode, String> {
 }
 
 fn your_extensions() -> Result<PathBuf, String> {
-    Paths::from_env()
+    crate::folders::paths()
         .map(|paths| paths.your_extensions())
         .map_err(|error| format!("{error:#}"))
 }
@@ -272,6 +333,7 @@ fn your_extensions() -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
 
     #[test]
     fn a_copys_guide_sends_its_agent_to_mozaic_guide_for_what_it_offers_now() {
@@ -318,6 +380,91 @@ mod tests {
             again(Path::new("/my code/it's")),
             "mozaic ext link '/my code/it'\\''s' --yes"
         );
+    }
+
+    fn refusal(paths: &Paths, list: &[&str]) -> Result<(), String> {
+        for_yours(&args(list)).map_or(Ok(()), |name| checked(paths, name))
+    }
+
+    #[test]
+    fn what_changes_a_copy_of_yours_refuses_a_download_and_names_a_fork() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        downloads::installed(&paths.data, "kim:queue", "0.3.0");
+        let said =
+            "kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change";
+        let refused = [
+            &["customize", "queue"][..],
+            &["diff", "queue"],
+            &["shipped", "queue", "--tip"],
+            &["catch-up", "queue", "--start"],
+            &["reset", "kim-queue"],
+            &["retire", "kim:queue"],
+            &["offer", "queue", "--review", "notes"],
+            &["offered", "queue"],
+            &["reply", "--store", "queue", "--to", "1"],
+            &["list-in-store", "queue", "--check"],
+            &["listed", "queue"],
+        ];
+        for list in refused {
+            assert_eq!(refusal(&paths, list), Err(said.to_owned()), "{list:?}");
+        }
+        for list in [
+            &["new", "queue"][..],
+            &["add", "queue"],
+            &["remove", "queue"],
+            &["diff"],
+            &["diff", "notes"],
+        ] {
+            assert_eq!(refusal(&paths, list), Ok(()), "{list:?}");
+        }
+        downloads::holding(&paths.your_extensions().join("queue"), "me:queue", "0.1.0");
+        assert_eq!(refusal(&paths, &["diff", "queue"]), Ok(()));
+        assert!(refusal(&paths, &["diff", "kim:queue"]).is_err());
+    }
+
+    #[test]
+    fn a_shipped_extension_is_customized_beside_a_download_with_its_short_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        downloads::holding(&paths.sdk.join("extensions/git"), "mozaic:git", "0.1.0");
+        downloads::installed(&paths.data, "kim:git", "0.3.0");
+        downloads::installed(&paths.data, "lee:git", "0.3.0");
+        assert_eq!(refusal(&paths, &["customize", "git"]), Ok(()));
+        assert!(refusal(&paths, &["customize", "kim:git"]).is_err());
+    }
+
+    #[test]
+    fn link_refuses_a_download_before_it_asks_or_builds_and_writes_nothing() {
+        let mut home = home();
+        home.folder = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let before = downloads::snapshot(&home.paths.data);
+        let run = linked_with(&home, &[]);
+        assert_eq!(
+            run.code.unwrap_err(),
+            "kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change"
+        );
+        assert_eq!(run.built, 0);
+        assert_eq!(downloads::snapshot(&home.paths.data), before);
+    }
+
+    #[test]
+    fn unlink_says_a_download_isnt_a_link() {
+        let home = home();
+        let folder = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        assert_eq!(
+            unlink_in(&home.paths, "queue").unwrap_err(),
+            "kim:queue is a download, not a link; mozaic ext remove kim:queue takes it away"
+        );
+        assert!(folder.is_dir());
+        assert_eq!(
+            unlink_in(&home.paths, "nothing").unwrap_err(),
+            "nothing named nothing is linked"
+        );
+        std::fs::create_dir_all(home.paths.your_extensions()).unwrap();
+        std::os::unix::fs::symlink(&home.folder, link_of(&home)).unwrap();
+        unlink_in(&home.paths, "pr-watch").unwrap();
+        assert!(std::fs::symlink_metadata(link_of(&home)).is_err());
     }
 
     struct Home {

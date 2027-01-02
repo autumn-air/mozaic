@@ -19,7 +19,7 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { binaryFor, type DaemonBuild, readDaemonBuild, settingsFile } from "../app/src/main/daemonBuild.ts"
-import { type Restart, restartDaemon } from "./deployDaemon.ts"
+import { goneForGood, type Restart, restartDaemon } from "./deployDaemon.ts"
 import {
   type Asked,
   type Changes,
@@ -343,7 +343,7 @@ const restartRunningDaemon = () =>
     stop: stopDaemon,
     alive,
     start: startDaemon,
-    exited: () => newDaemon !== null && (newDaemon.exitCode !== null || newDaemon.signalCode !== null),
+    exited: () => newDaemon !== null && goneForGood(newDaemon.exitCode, newDaemon.signalCode),
     now: Date.now,
     answers: answersOnSocket,
     sleep,
