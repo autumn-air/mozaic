@@ -68,7 +68,7 @@ fn of(tag: &str, file: &str) -> String {
 
 fn failed(stopped: Result<impl std::fmt::Debug, Stopped>) -> String {
     match stopped.unwrap_err() {
-        Stopped::Failed(why) => why,
+        Stopped::Failed(why) | Stopped::Unreached(why) => why,
         Stopped::NoRelease => panic!("it said there is no release"),
     }
 }
@@ -247,4 +247,77 @@ fn a_folder_with_both_files_works_in_place_of_an_address() {
         )
     );
     assert!(github.asked().is_empty());
+}
+
+#[test]
+fn a_host_that_wasnt_reached_is_told_from_one_that_answered() {
+    for (does, reached) in [
+        ("answer 000 ''; exit 6", false),
+        ("answer 000 ''; exit 7", false),
+        ("answer 000 ''; exit 28", false),
+        ("answer 000 ''; exit 35", false),
+        ("answer 000 ''; exit 60", false),
+        ("printf half; answer 200 ''; exit 56", false),
+        ("printf half; answer 200 ''; exit 18", true),
+        ("answer 503 ''; exit 22", true),
+        ("answer 403 ''; exit 56", true),
+    ] {
+        let github = GitHub::answering(&[(&of("v1", DESCRIPTION), does)]);
+        let stopped = github.fetcher.release(REPO, Some("v1")).unwrap_err();
+        let unreached = matches!(stopped, Stopped::Unreached(_));
+        assert_eq!(unreached, !reached, "{does}: {stopped:?}");
+    }
+    let mut gone = GitHub::answering(&[]);
+    gone.fetcher.curl = gone.dir.path().join("no-curl");
+    let stopped = gone.fetcher.release(REPO, None).unwrap_err();
+    assert!(matches!(stopped, Stopped::Unreached(_)), "{stopped:?}");
+}
+
+#[test]
+fn a_curl_that_hangs_is_stopped_at_the_limit_with_what_it_started() {
+    let mut github = GitHub::answering(&[(LATEST, "sleep 20 & sleep 20")]);
+    github.fetcher.description.time = Duration::from_millis(50);
+    let started = Instant::now();
+    assert_eq!(
+        github.release(REPO, None).unwrap_err(),
+        Stopped::Unreached(format!("couldn't fetch {LATEST}: it took too long"))
+    );
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_description_is_read_without_its_archive() {
+    let github = GitHub::answering(&[
+        (
+            LATEST,
+            &format!("answer 302 '{}'", of("v0.3.0", DESCRIPTION)),
+        ),
+        (
+            &of("v0.3.0", DESCRIPTION),
+            "printf described; answer 200 ''",
+        ),
+    ]);
+    let (asked, described) = github.fetcher.described_on_github(REPO, None).unwrap();
+    assert_eq!(
+        asked,
+        Asked::Release {
+            repo: REPO.to_owned(),
+            tag: "v0.3.0".to_owned()
+        }
+    );
+    assert_eq!(described, b"described");
+    assert_eq!(github.asked().len(), 2);
+
+    let folder = github.dir.path().join("packed");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(DESCRIPTION), "described").unwrap();
+    assert_eq!(
+        github.fetcher.described_in(&folder, None).unwrap_err(),
+        Stopped::NoRelease
+    );
+    std::fs::write(folder.join(ARCHIVE), "archived").unwrap();
+    let (asked, described) = github.fetcher.described_in(&folder, None).unwrap();
+    assert_eq!(asked, Asked::Folder(folder.canonicalize().unwrap()));
+    assert_eq!(described, b"described");
+    assert_eq!(github.asked().len(), 2);
 }

@@ -138,7 +138,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     let answer: Answer = if asks { Some(&mut ask) } else { None };
     match adding.add(&wanted, answer, &mut std::io::stdout()) {
         Ok(code) => Ok(code),
-        Err(Stopped::Failed(why)) => Err(why),
+        Err(Stopped::Failed(why) | Stopped::Unreached(why)) => Err(why),
         Err(Stopped::NoRelease) => {
             eprintln!(
                 "mozaic ext: {} has no prebuilt release Mozaic can install; without {PREBUILT}, mozaic ext add builds it from source",

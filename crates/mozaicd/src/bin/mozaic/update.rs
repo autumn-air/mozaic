@@ -108,7 +108,7 @@ fn forked(paths: &Paths, name: &str, folder: &Path) -> Result<Option<String>, St
     }))
 }
 
-fn kept(download: &Download) -> Result<Record, String> {
+pub fn kept(download: &Download) -> Result<Record, String> {
     let name = &download.name;
     installed::record(&download.folder)
         .and_then(|record| {
@@ -139,7 +139,7 @@ impl Updating<'_> {
         let before = kept(download)?;
         let (asked, files) = match self.fetched(&before, wanted, out) {
             Ok(fetched) => fetched,
-            Err(Stopped::Failed(why)) => return Err(why),
+            Err(Stopped::Failed(why) | Stopped::Unreached(why)) => return Err(why),
             Err(Stopped::NoRelease) => {
                 eprintln!("mozaic ext: {}", no_release(&before, wanted));
                 return Ok(ExitCode::from(NO_RELEASE));
@@ -246,7 +246,7 @@ impl Updating<'_> {
                 let repo = package::address(&before.repo).ok_or_else(|| {
                     format!("{name} came from {}, which isn't on GitHub", before.repo)
                 })?;
-                self.fetcher.on_github(repo, rev.or(pin))
+                self.fetcher.on_github(&repo, rev.or(pin))
             }
         }
     }
@@ -375,7 +375,7 @@ fn no_release(before: &Record, wanted: &Wanted) -> String {
     ))
 }
 
-fn of_the_same(before: &Record, asked: &Asked, release: &Release) -> Result<(), String> {
+pub fn of_the_same(before: &Record, asked: &Asked, release: &Release) -> Result<(), String> {
     let name = &before.package;
     if !release.repo.eq_ignore_ascii_case(&before.repo) {
         return Err(asked.refused(&format!(
@@ -410,22 +410,46 @@ fn nothing_newer(
 }
 
 fn too_old(before: &Record, asked: &Asked, version: &str) -> String {
-    let (what, flag) = match (asked, &before.source) {
-        (Asked::Release { tag, .. }, Source::Github { pinned: true, .. }) => {
-            (format!("release {tag}"), share::rev_flag(Some(tag)))
-        }
-        (Asked::Release { tag, .. }, _) => {
-            ("the latest release".to_owned(), share::rev_flag(Some(tag)))
-        }
-        (Asked::Folder(folder), _) => (
-            format!("the release in {}", folder.display()),
-            format!(" {FROM} {}", shell_word(folder)),
-        ),
+    let flag = match asked {
+        Asked::Release { tag, .. } => share::rev_flag(Some(tag)),
+        Asked::Folder(folder) => format!(" {FROM} {}", shell_word(folder)),
+    };
+    format!("{}; pass{flag} to go back", older(before, asked, version))
+}
+
+pub fn older(before: &Record, asked: &Asked, version: &str) -> String {
+    let what = match &before.source {
+        Source::Github { pinned: false, .. } => "the latest release".to_owned(),
+        _ => named(asked),
     };
     format!(
-        "{what} is {version}, older than the {} you have; pass{flag} to go back",
+        "{what} is {version}, older than the {} you have",
         before.version
     )
+}
+
+fn named(asked: &Asked) -> String {
+    match asked {
+        Asked::Release { tag, .. } => format!("release {tag}"),
+        Asked::Folder(folder) => format!("the release in {}", folder.display()),
+    }
+}
+
+pub fn replaced(before: &Record, asked: &Asked) -> String {
+    let same_place = match (asked, &before.source) {
+        (Asked::Release { tag, .. }, Source::Github { tag: had, .. }) => tag == had,
+        (Asked::Folder(folder), Source::Folder { path }) => folder == path,
+        _ => false,
+    };
+    let what = named(asked);
+    if same_place {
+        format!("{what} was changed after you installed it")
+    } else {
+        format!(
+            "{what} holds another {} than the one you have",
+            before.version
+        )
+    }
 }
 
 impl Change<'_> {
@@ -450,25 +474,7 @@ impl Change<'_> {
         if release.archive.sha256 == before.archive.sha256 {
             return String::new();
         }
-        let (what, same_place) = match (asked, &before.source) {
-            (Asked::Release { tag, .. }, Source::Github { tag: had, .. }) => {
-                (format!("release {tag}"), tag == had)
-            }
-            (Asked::Folder(folder), Source::Folder { path }) => (
-                format!("the release in {}", folder.display()),
-                folder == path,
-            ),
-            (Asked::Release { tag, .. }, _) => (format!("release {tag}"), false),
-            (Asked::Folder(folder), _) => (format!("the release in {}", folder.display()), false),
-        };
-        if same_place {
-            format!("{what} was changed after you installed it\n")
-        } else {
-            format!(
-                "{what} holds another {} than the one you have\n",
-                before.version
-            )
-        }
+        format!("{}\n", replaced(before, asked))
     }
 
     fn said(&self) -> String {

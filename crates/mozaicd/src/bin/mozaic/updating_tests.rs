@@ -7,12 +7,12 @@ use mozaicd::Paths;
 use super::*;
 use crate::share::{Given, update_in};
 
-const NAME: &str = "pr-watch";
+pub const NAME: &str = "pr-watch";
 const TOOL: &str = "[[tool]]\nfunction = \"section\"\n";
 const IGNORED: &str = "/.building\n/folds.wasm\n/reactor.wasm\n";
 const WATCHES: &str = r#"(module (import "mozaic:reactor/host@0.1.0" "watch" (func)))"#;
 const NOTIFIES: &str = r#"(module (import "mozaic:reactor/host@0.1.0" "notify" (func)))"#;
-const BEFORE_ITS_DONE: [Step; 5] = [
+pub const BEFORE_ITS_DONE: [Step; 5] = [
     Step::Kept,
     Step::Marked,
     Step::Reset,
@@ -22,21 +22,21 @@ const BEFORE_ITS_DONE: [Step; 5] = [
 const PUTTING_BACK: [Step; 3] = [Step::BackReset, Step::BackPlaced, Step::BackRecorded];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
+pub enum Kind {
     Crate,
     Panel,
 }
 
-struct Home {
+pub struct Home {
     dir: tempfile::TempDir,
-    paths: Paths,
-    theirs: PathBuf,
-    folder: PathBuf,
+    pub paths: Paths,
+    pub theirs: PathBuf,
+    pub folder: PathBuf,
 }
 
 #[derive(Debug, PartialEq)]
-struct Looks {
-    head: String,
+pub struct Looks {
+    pub head: String,
     config: Vec<Option<String>>,
     files: BTreeMap<PathBuf, Vec<u8>>,
 }
@@ -53,17 +53,17 @@ fn run(program: &str, folder: &Path, args: &[&str]) -> Option<String> {
     output.status.success().then_some(said)
 }
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub fn git(folder: &Path, args: &[&str]) -> String {
     run("git", folder, args).unwrap_or_else(|| panic!("git {args:?} failed"))
 }
 
-fn put(folder: &Path, name: &str, text: &str) {
+pub fn put(folder: &Path, name: &str, text: &str) {
     let path = folder.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
 }
 
-fn commit(folder: &Path, message: &str) -> String {
+pub fn commit(folder: &Path, message: &str) -> String {
     git(folder, &["add", "--all"]);
     let name = ["-c", "user.name=T", "-c", "user.email=t@localhost"];
     let args = [&name[..], &["commit", "--quiet", "--message", message]].concat();
@@ -155,7 +155,7 @@ fn added(kind: Kind, reactor: Option<&str>) -> Home {
     home
 }
 
-fn with_an_update(kind: Kind) -> Home {
+pub fn with_an_update(kind: Kind) -> Home {
     let home = added(kind, Some(WATCHES));
     source(&home.theirs, kind, "0.2.0");
     put(&home.theirs, "ABOUT.md", "New in this version.\n");
@@ -163,7 +163,7 @@ fn with_an_update(kind: Kind) -> Home {
     home
 }
 
-fn looks(home: &Home) -> Looks {
+pub fn looks(home: &Home) -> Looks {
     let keys = [COMMIT, ADDED, PINNED, pins::PINNED];
     let files = files_under(&home.folder)
         .unwrap()
@@ -214,7 +214,7 @@ fn updated(home: &Home, yes: bool) -> Result<ExitCode, String> {
     updated_with(home, None, |_, _| yes, &mut |_| Ok(()))
 }
 
-fn stopped_after(home: &Home, yes: bool, last: Step, failing: Option<Step>) {
+pub fn stopped_after(home: &Home, yes: bool, last: Step, failing: Option<Step>) {
     let reached = Cell::new(false);
     let stopped = catch_unwind(AssertUnwindSafe(|| {
         updated_with(home, None, |_, _| yes, &mut |step| {

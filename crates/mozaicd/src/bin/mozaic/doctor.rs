@@ -365,6 +365,11 @@ pub fn refused(paths: &Paths, needs: Needs) -> Option<ExitCode> {
     Some(ExitCode::from(LACKING))
 }
 
+pub fn git_runs(paths: &Paths) -> bool {
+    let found = Shell::beside_yours(paths).look_needed(Needs::GIT);
+    found.git.is_some()
+}
+
 fn git_on(path: &OsStr) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|folder| folder.join("git"))

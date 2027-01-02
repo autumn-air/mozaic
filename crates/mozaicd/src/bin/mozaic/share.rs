@@ -396,8 +396,9 @@ fn pin_of(folder: &Path) -> Option<String> {
         .filter(|pin| !pin.is_empty())
 }
 
-fn untouched(folder: &Path, name: &str) -> Result<(), String> {
-    let changed = !git::run(folder, &["status", "--porcelain"])?.is_empty();
+pub fn untouched(folder: &Path, name: &str) -> Result<(), String> {
+    let status = ["--no-optional-locks", "status", "--porcelain"];
+    let changed = !git::run(folder, &status)?.is_empty();
     let head = git::run(folder, &["rev-parse", "HEAD"])?;
     let committed = match git::run(folder, &["config", "--get", COMMIT]) {
         Ok(recorded) => head != recorded,

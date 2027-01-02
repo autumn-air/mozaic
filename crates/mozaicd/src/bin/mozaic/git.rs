@@ -1,6 +1,15 @@
 use std::path::Path;
 use std::process::Command;
 
+pub const GIT: &str = "git";
+const ASKING_NOBODY: [(&str, &str); 6] = [
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_ASKPASS", "/usr/bin/false"),
+    ("SSH_ASKPASS", "/usr/bin/false"),
+    ("SSH_ASKPASS_REQUIRE", "force"),
+    ("GCM_INTERACTIVE", "never"),
+    ("LC_ALL", "C"),
+];
 const REPOSITORY: [&str; 7] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -50,11 +59,23 @@ fn finished(mut git: Command, folder: &Path, args: &[&str]) -> Result<Vec<u8>, S
 }
 
 fn command(folder: &Path, args: &[&str], env: &[(&str, &Path)]) -> Command {
-    let mut git = Command::new("git");
+    let mut git = command_of(Path::new(GIT), folder, args);
+    git.envs(env.iter().copied());
+    git
+}
+
+fn command_of(program: &Path, folder: &Path, args: &[&str]) -> Command {
+    let mut git = Command::new(program);
     for name in REPOSITORY {
         git.env_remove(name);
     }
-    git.current_dir(folder).args(args).envs(env.iter().copied());
+    git.current_dir(folder).args(args);
+    git
+}
+
+pub fn asking_nobody(program: &Path, folder: &Path, args: &[&str]) -> Command {
+    let mut git = command_of(program, folder, args);
+    git.envs(ASKING_NOBODY);
     git
 }
 

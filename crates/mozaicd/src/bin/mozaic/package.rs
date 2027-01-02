@@ -6,6 +6,7 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compression, GzBuilder};
 use mozaicd::{Paths, installed};
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -291,9 +292,6 @@ fn hidden(one: char) -> bool {
 
 fn verified(builtins: &Path, asked: &Asked, files: &Files, into: &Path) -> Result<Release, String> {
     asked.checked()?;
-    if files.description.len() > MOST_DESCRIBED {
-        return Err(format!("its {DESCRIPTION} is over 256 KB"));
-    }
     if files.archive.len() > MOST_ARCHIVED {
         return Err(format!("its {ARCHIVE} is over 100 MB"));
     }
@@ -314,6 +312,9 @@ fn verified(builtins: &Path, asked: &Asked, files: &Files, into: &Path) -> Resul
 }
 
 pub fn described(text: &[u8]) -> Result<Release, String> {
+    if text.len() > MOST_DESCRIBED {
+        return Err(format!("its {DESCRIPTION} is over 256 KB"));
+    }
     let unreadable = |error: serde_json::Error| format!("its {DESCRIPTION} can't be read: {error}");
     let value: Value = serde_json::from_slice(text).map_err(unreadable)?;
     if value["format"]
@@ -332,6 +333,7 @@ pub fn described(text: &[u8]) -> Result<Release, String> {
     let wrong = [
         ("format", release.format == FORMAT),
         ("package", names_a_package(&release.package)),
+        ("version", Version::parse(&release.version).is_ok()),
         (
             "repo",
             address(&release.repo).as_deref() == Some(release.repo.as_str()),

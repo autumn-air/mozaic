@@ -1,11 +1,11 @@
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
+use crate::limited::{self, Ended, TOO_LONG};
 use crate::package::{self, ARCHIVE, Asked, DESCRIPTION, Files, GITHUB};
 
-const CURL: &str = "/usr/bin/curl";
+pub const CURL: &str = "/usr/bin/curl";
 const MOST_REDIRECTS: usize = 5;
 const SHORTEST: Duration = Duration::from_millis(100);
 const ANSWERED: &str = "mozaic-answered ";
@@ -25,6 +25,11 @@ const SAFELY: [&str; 9] = [
 ];
 const OK: u16 = 200;
 const MISSING: u16 = 404;
+const NO_ADDRESS: &[i32] = &[5, 6];
+const NO_CONNECTION: &[i32] = &[7, 52, 55, 56, 97];
+const TIMED_OUT: &[i32] = &[28];
+const NO_TLS: &[i32] = &[35, 51, 53, 54, 58, 59, 60, 66, 77, 80, 82, 83, 90, 91];
+const UNREACHED: [&[i32]; 4] = [NO_ADDRESS, NO_CONNECTION, TIMED_OUT, NO_TLS];
 
 #[derive(Clone, Copy)]
 pub struct Most {
@@ -41,6 +46,7 @@ pub struct Fetcher {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stopped {
     NoRelease,
+    Unreached(String),
     Failed(String),
 }
 
@@ -75,56 +81,14 @@ impl Default for Fetcher {
 impl Fetcher {
     pub fn release(&self, from: &str, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
         match package::address(from) {
-            Some(repo) => self.on_github(repo, rev),
+            Some(repo) => self.on_github(&repo, rev),
             None => self.in_folder(Path::new(from), rev),
         }
     }
 
     pub fn in_folder(&self, folder: &Path, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
-        let [description, archive] = [DESCRIPTION, ARCHIVE].map(|name| folder.join(name));
-        if !(description.is_file() && archive.is_file()) {
-            return Err(Stopped::NoRelease);
-        }
-        let failed = |error: std::io::Error| format!("{}: {error}", folder.display());
-        let folder = folder.canonicalize().map_err(failed)?;
-        if rev.is_some() {
-            return Err(Stopped::Failed(format!(
-                "{} is a folder, so there's no tag to choose there; leave out --rev",
-                folder.display()
-            )));
-        }
-        let read = |path: &Path, most: Most| {
-            std::fs::File::open(path)
-                .and_then(|file| up_to(file, most.bytes))
-                .map_err(failed)
-        };
-        let files = Files {
-            description: read(&description, self.description)?,
-            archive: read(&archive, self.archive)?,
-        };
-        Ok((Asked::Folder(folder), files))
-    }
-
-    pub fn on_github(&self, repo: String, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
-        let until = Instant::now() + self.description.time;
-        let tag = match rev {
-            Some(tag) => tag.to_owned(),
-            None => self.latest(&repo, until)?,
-        };
-        let asked = Asked::Release {
-            repo: repo.clone(),
-            tag: tag.clone(),
-        };
-        package::tagged(&tag).map_err(|reason| asked.refused(&reason))?;
-        let at = |name: &str| {
-            format!(
-                "{repo}/releases/download/{}/{name}",
-                tag.replace('+', "%2B")
-            )
-        };
-        let description = self.file(&at(DESCRIPTION), self.description.bytes, until)?;
-        let until = Instant::now() + self.archive.time;
-        let archive = self.file(&at(ARCHIVE), self.archive.bytes, until)?;
+        let (asked, description) = self.described_in(folder, rev)?;
+        let archive = held(&folder.join(ARCHIVE), self.archive)?;
         Ok((
             asked,
             Files {
@@ -132,6 +96,62 @@ impl Fetcher {
                 archive,
             },
         ))
+    }
+
+    pub fn described_in(
+        &self,
+        folder: &Path,
+        rev: Option<&str>,
+    ) -> Result<(Asked, Vec<u8>), Stopped> {
+        let [description, archive] = [DESCRIPTION, ARCHIVE].map(|name| folder.join(name));
+        if !(description.is_file() && archive.is_file()) {
+            return Err(Stopped::NoRelease);
+        }
+        let folder = folder
+            .canonicalize()
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+        if rev.is_some() {
+            return Err(Stopped::Failed(format!(
+                "{} is a folder, so there's no tag to choose there; leave out --rev",
+                folder.display()
+            )));
+        }
+        let description = held(&description, self.description)?;
+        Ok((Asked::Folder(folder), description))
+    }
+
+    pub fn on_github(&self, repo: &str, rev: Option<&str>) -> Result<(Asked, Files), Stopped> {
+        let (tag, description) = self.tag_described(repo, rev)?;
+        let until = Instant::now() + self.archive.time;
+        let archive = self.file(&file_at(repo, &tag, ARCHIVE), self.archive.bytes, until)?;
+        Ok((
+            release_of(repo, tag),
+            Files {
+                description,
+                archive,
+            },
+        ))
+    }
+
+    pub fn described_on_github(
+        &self,
+        repo: &str,
+        rev: Option<&str>,
+    ) -> Result<(Asked, Vec<u8>), Stopped> {
+        let (tag, description) = self.tag_described(repo, rev)?;
+        Ok((release_of(repo, tag), description))
+    }
+
+    fn tag_described(&self, repo: &str, rev: Option<&str>) -> Result<(String, Vec<u8>), Stopped> {
+        let until = Instant::now() + self.description.time;
+        let tag = match rev {
+            Some(tag) => tag.to_owned(),
+            None => self.latest(repo, until)?,
+        };
+        package::tagged(&tag).map_err(|reason| release_of(repo, tag.clone()).refused(&reason))?;
+        let url = file_at(repo, &tag, DESCRIPTION);
+        let description = self.file(&url, self.description.bytes, until)?;
+        Ok((tag, description))
     }
 
     fn latest(&self, repo: &str, until: Instant) -> Result<String, Stopped> {
@@ -167,40 +187,36 @@ impl Fetcher {
         let left = until
             .saturating_duration_since(Instant::now())
             .max(SHORTEST);
-        let failed = |why: &str| {
-            Stopped::Failed(package::printable(&format!("couldn't fetch {url}: {why}")))
-        };
-        let wrong = |error: std::io::Error| failed(&error.to_string());
-        let child = Command::new(&self.curl)
-            .args(SAFELY)
+        let why = |why: &str| package::printable(&format!("couldn't fetch {url}: {why}"));
+        let mut curl = Command::new(&self.curl);
+        curl.args(SAFELY)
             .args(how)
             .args(["--max-time", &format!("{:.1}", left.as_secs_f64())])
-            .args(["--write-out", WRITE_OUT, "--url", url])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(wrong)?;
-        let mut curl = Running(child);
-        let stdout = curl.0.stdout.take();
-        let body = stdout
-            .map_or_else(|| Ok(Vec::new()), |stdout| up_to(stdout, most))
-            .map_err(wrong)?;
-        if body.len() > most {
-            return Ok(Answer {
-                status: OK,
-                redirect: String::new(),
-                body,
-            });
-        }
-        let mut said = String::new();
-        if let Some(mut stderr) = curl.0.stderr.take() {
-            stderr.read_to_string(&mut said).map_err(wrong)?;
-        }
-        let done = curl.0.wait().map_err(wrong)?;
+            .args(["--write-out", WRITE_OUT, "--url", url]);
+        let ended = limited::run(&mut curl, most, until)
+            .map_err(|error| Stopped::Unreached(why(&error.to_string())))?;
+        let (curls, body, said) = match ended {
+            Ended::Done { status, out, said } => (status, out, said),
+            Ended::TooLong => return Err(Stopped::Unreached(why(TOO_LONG))),
+            Ended::TooMuch(body) => {
+                return Ok(Answer {
+                    status: OK,
+                    redirect: String::new(),
+                    body,
+                });
+            }
+        };
         let (status, redirect) = answered(&said);
-        if !done.success() && status < 400 {
-            return Err(failed(complaint(&said)));
+        if !curls.success() && status < 400 {
+            let why = why(complaint(&said));
+            let unreached = curls
+                .code()
+                .is_some_and(|code| UNREACHED.iter().any(|codes| codes.contains(&code)));
+            return Err(if unreached {
+                Stopped::Unreached(why)
+            } else {
+                Stopped::Failed(why)
+            });
         }
         Ok(Answer {
             status,
@@ -210,19 +226,24 @@ impl Fetcher {
     }
 }
 
-struct Running(Child);
+fn held(path: &Path, most: Most) -> Result<Vec<u8>, String> {
+    std::fs::File::open(path)
+        .and_then(|file| limited::up_to(file, most.bytes))
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
 
-impl Drop for Running {
-    fn drop(&mut self) {
-        drop(self.0.kill());
-        drop(self.0.wait());
+fn release_of(repo: &str, tag: String) -> Asked {
+    Asked::Release {
+        repo: repo.to_owned(),
+        tag,
     }
 }
 
-fn up_to(from: impl Read, most: usize) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    from.take(most as u64 + 1).read_to_end(&mut bytes)?;
-    Ok(bytes)
+fn file_at(repo: &str, tag: &str, name: &str) -> String {
+    format!(
+        "{repo}/releases/download/{}/{name}",
+        tag.replace('+', "%2B")
+    )
 }
 
 fn unexpected(url: &str, status: u16) -> Stopped {

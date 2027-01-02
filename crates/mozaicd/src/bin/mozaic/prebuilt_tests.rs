@@ -104,7 +104,7 @@ impl Home {
         let done = adding
             .add(wanted, answer, &mut out)
             .map_err(|stopped| match stopped {
-                Stopped::Failed(why) => why,
+                Stopped::Failed(why) | Stopped::Unreached(why) => why,
                 Stopped::NoRelease => "no release".to_owned(),
             });
         (done, String::from_utf8(out).unwrap())

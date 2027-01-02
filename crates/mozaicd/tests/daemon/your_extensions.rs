@@ -1575,6 +1575,75 @@ fn updated_and_taken_back(root: &Path, next: &Path) {
     }
 }
 
+#[test]
+fn a_newer_pack_where_a_theme_came_from_shows_without_git_or_rust_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let PackedTheme {
+        folder, release, ..
+    } = packed_theme(&root);
+    std::fs::rename(&folder, root.join("ocean")).unwrap();
+    let ext = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command.arg("ext").args(args);
+        let done = apart(without_tools(command, &root), &root);
+        assert_eq!(String::from_utf8_lossy(&done.stderr), "");
+        worked(&done)
+    };
+    assert_eq!(
+        ext(&["outdated"]),
+        "you haven't added anyone's extensions\n"
+    );
+    assert_eq!(
+        ext(&["outdated", "--json"]),
+        "{\"format\":1,\"extensions\":[]}\n"
+    );
+    let from = release.display().to_string();
+    ext(&["add", "--prebuilt", &from, "--yes"]);
+    assert_eq!(ext(&["outdated"]), "me:ocean 0.1.0: up to date\n");
+
+    let next = packed_next(&root, &root.join("ocean"));
+    for file in ["mozaic-extension.json", "mozaic-extension.tar.gz"] {
+        std::fs::copy(next.join(file), release.join(file)).unwrap();
+    }
+    let digest = |folder: &Path| {
+        let text = std::fs::read(folder.join("mozaic-extension.json")).unwrap();
+        let described: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        described["archive"]["sha256"].as_str().unwrap().to_owned()
+    };
+    let installed = root.join("data/installed");
+    let record = || std::fs::read_to_string(installed.join(".records/me-ocean.json")).unwrap();
+    let before = record();
+    let said = ext(&["outdated", "me:ocean", "--json"]);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+    let had: serde_json::Value = serde_json::from_str(&before).unwrap();
+    assert_eq!(
+        said["extensions"],
+        serde_json::json!([{
+            "name": "me:ocean",
+            "folder": installed.join("me-ocean"),
+            "from": release,
+            "have": {"id": had["archive"]["sha256"], "label": "0.1.0"},
+            "latest": {"id": digest(&release), "label": "0.2.0"},
+            "state": "ready",
+            "reached": null,
+            "said": null,
+        }])
+    );
+    assert_eq!(
+        ext(&["outdated"]),
+        "me:ocean 0.1.0 → 0.2.0: mozaic ext update me:ocean\n"
+    );
+    assert_eq!(
+        ext(&["outdated", "--local"]),
+        "me:ocean 0.1.0: not checked\n"
+    );
+    assert_eq!(record(), before);
+    ext(&["update", "me:ocean", "--yes"]);
+    assert_eq!(ext(&["outdated"]), "me:ocean 0.2.0: up to date\n");
+}
+
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
 async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
@@ -1859,6 +1928,42 @@ fn an_added_or_updated_crate_stops_before_it_builds_without_rust() {
     bare.refused(&["update", "jar", "--yes"], TOOLS);
     assert_eq!(clean_git(&folder, &["rev-parse", "HEAD"]), had);
     assert_eq!(clean_git(&folder, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_newer_commit_of_an_added_extension_shows_only_where_git_runs() {
+    let bare = Bare::with_git();
+    let source = theirs(bare.root(), false);
+    let url = source.display().to_string();
+    let added = bare.ext(&["add", &url, "--yes"]);
+    assert!(added.status.success(), "{added:?}");
+    let current = bare.ext(&["outdated"]);
+    assert_eq!(
+        String::from_utf8_lossy(&current.stdout),
+        "jar 0.1.0: up to date\n"
+    );
+    written(&source.join("wit/jar.wit"), "package kim:jar@0.2.0;\n");
+    saved(&source, "Second");
+    let newer = bare.ext(&["outdated"]);
+    assert_eq!(
+        String::from_utf8_lossy(&newer.stdout),
+        "jar 0.1.0 → 0.2.0: mozaic ext update jar\n"
+    );
+
+    std::fs::remove_file(bare.root().join("bin/git")).unwrap();
+    let plain = bare.ext(&["outdated"]);
+    assert!(plain.status.success(), "{plain:?}");
+    assert_eq!(String::from_utf8_lossy(&plain.stdout), "");
+    assert_eq!(
+        String::from_utf8_lossy(&plain.stderr),
+        "mozaic ext: git isn't installed, so any you added from source weren't checked; run mozaic doctor --building\n"
+    );
+    let json = bare.ext(&["outdated", "--json"]);
+    assert_eq!(String::from_utf8_lossy(&json.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&json.stdout),
+        "{\"format\":1,\"extensions\":[]}\n"
+    );
 }
 
 #[tokio::test]

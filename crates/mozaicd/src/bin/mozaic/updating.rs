@@ -8,14 +8,14 @@ use mozaicd::ADDED;
 use serde::{Deserialize, Serialize};
 
 use crate::ext::shell_word;
-use crate::share::{COMMIT, PINNED, unsaved};
+use crate::share::{COMMIT, PINNED, unsaved, untouched};
 use crate::source::short;
 use crate::{git, panel, pins};
 
 pub const WAIT: Duration = Duration::from_secs(10);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 const UPDATING: &str = "mozaic.updating";
-const LOCK: &str = ".git/mozaic-updating.lock";
+pub const LOCK: &str = ".git/mozaic-updating.lock";
 const KEPT: &str = ".git/mozaic-updating";
 const BEFORE: &str = "before.json";
 const PLACING: &str = ".git/mozaic-placing";
@@ -48,6 +48,19 @@ struct Before {
     added: Option<String>,
     pin: Option<String>,
     tools: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct Yours<'a> {
+    folder: &'a Path,
+    name: &'a str,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Look {
+    pub commit: String,
+    pub pin: Option<String>,
+    pub stays: Option<String>,
 }
 
 #[derive(Debug)]
@@ -197,8 +210,9 @@ pub fn alone<'a>(
         _lock: locked(folder, name, wait)?,
     };
     if let Some(next) = config(folder, UPDATING) {
-        let before = alone.before()?;
-        alone.unchanged_since(&before, &next)?;
+        let yours = Yours { folder, name };
+        let before = yours.before()?;
+        yours.unchanged_since(&before, &next)?;
         alone.put_back(&before, after)?;
         println!(
             "{name}'s last update was cut short, so {} was put back first",
@@ -206,6 +220,34 @@ pub fn alone<'a>(
         );
     }
     Ok(alone)
+}
+
+pub fn look(folder: &Path, name: &str) -> Result<Look, String> {
+    let yours = Yours { folder, name };
+    let lock = File::open(folder.join(LOCK)).ok();
+    let busy = lock
+        .as_ref()
+        .is_some_and(|lock| lock.try_lock_shared().is_err());
+    let head = git::run(folder, &["rev-parse", "HEAD"])?;
+    let pin = config(folder, PINNED);
+    let Some(next) = config(folder, UPDATING) else {
+        let stays = if busy { None } else { yours.kept_by_you()? };
+        return Ok(Look {
+            commit: head,
+            pin,
+            stays,
+        });
+    };
+    let (commit, pin, stays) = match yours.before() {
+        Ok(before) => {
+            let changed = || yours.unchanged_since(&before, &next).err();
+            let stays = if busy { None } else { changed() };
+            (before.commit, before.pin, stays)
+        }
+        Err(_) if busy => (head, pin, None),
+        Err(why) => (head, pin, Some(why)),
+    };
+    Ok(Look { commit, pin, stays })
 }
 
 impl Alone<'_> {
@@ -279,7 +321,7 @@ impl Alone<'_> {
     }
 
     fn put_back(&self, before: &Before, after: After<'_>) -> Result<(), String> {
-        for left in self.left_by_git()? {
+        for left in self.yours().left_by_git()? {
             std::fs::remove_file(&left).map_err(failed(&left))?;
         }
         let kept = self.folder.join(KEPT);
@@ -300,6 +342,20 @@ impl Alone<'_> {
         configure(self.folder, UPDATING, None)?;
         drop(std::fs::remove_dir_all(kept));
         Ok(())
+    }
+
+    fn yours(&self) -> Yours<'_> {
+        let Self { folder, name, .. } = *self;
+        Yours { folder, name }
+    }
+}
+
+impl Yours<'_> {
+    fn kept_by_you(&self) -> Result<Option<String>, String> {
+        match untouched(self.folder, self.name) {
+            Err(why) if why == unsaved(self.name) => Ok(Some(why)),
+            other => other.map(|()| None),
+        }
     }
 
     fn left_by_git(&self) -> Result<Vec<PathBuf>, String> {
@@ -331,7 +387,12 @@ impl Alone<'_> {
 
     fn unchanged_since(&self, before: &Before, next: &str) -> Result<(), String> {
         let head = git::run(self.folder, &["rev-parse", "HEAD"])?;
-        let status = ["status", "--porcelain", "--untracked-files=no"];
+        let status = [
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        ];
         let edited =
             !git::run(self.folder, &status)?.is_empty() || (head != before.commit && head != next);
         let others = ["ls-files", "-z", "--others", "--exclude-standard"];
@@ -370,4 +431,4 @@ impl Alone<'_> {
 
 #[cfg(test)]
 #[path = "updating_tests.rs"]
-mod tests;
+pub mod tests;

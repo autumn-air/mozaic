@@ -233,6 +233,8 @@ fn rule_3_the_description_matches_its_schema() {
         ("package", "Kim:x"),
         ("package", "kim:x/y"),
         ("package", "kim"),
+        ("version", "newest"),
+        ("version", "0.3.0\n"),
         ("repo", "https://gitlab.com/kim/x"),
         ("repo", "https://github.com/kim/x.git"),
         ("commit", "1a2b3c"),
