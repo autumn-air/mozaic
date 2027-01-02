@@ -90,8 +90,7 @@ fn installed_as(extension: &Extension) -> Installed {
     Installed {
         package: extension.pkg.clone(),
         folder: folder.to_owned(),
-        added: extension.source != Source::Shipped
-            && (mozaicd::downloaded(folder) || declares && mozaicd::added(folder)),
+        added: extension.source != Source::Shipped && (!declares || mozaicd::added(folder)),
     }
 }
 

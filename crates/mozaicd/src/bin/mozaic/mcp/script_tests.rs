@@ -215,11 +215,9 @@ fn with_escaped_engine(folder: &Path) -> Extension {
     .unwrap()
 }
 
-#[test]
-fn an_engine_from_outside_waits_however_its_manifest_spells_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let download = with_escaped_engine(&crate::downloads::folder_of(dir.path(), "kim:lines"));
-    let cloned = dir.path().join("extensions/lines");
+fn from_outside(dir: &Path) -> [Extension; 2] {
+    let download = with_escaped_engine(&crate::downloads::folder_of(dir, "kim:lines"));
+    let cloned = dir.join("extensions/lines");
     let added = with_escaped_engine(&cloned);
     for args in [
         ["init", "--quiet"].as_slice(),
@@ -227,19 +225,30 @@ fn an_engine_from_outside_waits_however_its_manifest_spells_it() {
     ] {
         crate::downloads::git(&cloned, args);
     }
-    for extension in [download, added] {
+    [download, added]
+}
+
+#[test]
+fn an_engine_from_outside_waits_however_its_manifest_spells_it() {
+    let dir = tempfile::tempdir().unwrap();
+    for extension in from_outside(dir.path()) {
         let why = engines::pick(&declared(&[extension]), "lines").unwrap_err();
         assert!(why.contains("isn't confirmed"), "{why}");
     }
 }
 
 #[test]
-fn a_download_is_from_outside_before_it_has_an_engine() {
+fn an_engine_from_outside_that_appears_between_two_looks_waits() {
     let dir = tempfile::tempdir().unwrap();
-    let folder = crate::downloads::folder_of(dir.path(), "kim:lines");
-    let download = with_escaped_engine(&folder);
-    std::fs::write(folder.join("mozaic.toml"), "").unwrap();
-    assert!(installed_as(&download).added);
+    for extension in from_outside(dir.path()) {
+        let manifest = Path::new(&extension.folder).join("mozaic.toml");
+        let engine = std::fs::read_to_string(&manifest).unwrap();
+        std::fs::write(&manifest, "").unwrap();
+        let found = installed_as(&extension);
+        std::fs::write(&manifest, engine).unwrap();
+        let why = engines::pick(&engines::declared(&[found]), "lines").unwrap_err();
+        assert!(why.contains("isn't confirmed"), "{why}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
