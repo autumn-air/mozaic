@@ -1,0 +1,10 @@
+package mozaic:fold@0.1.0;
+
+world fold {
+  export apply: func(strm: string, event: string) -> result<_, string>;
+  export query: func(strm: string, name: string, args: string) -> result<string, string>;
+  export snapshot: func(strm: string) -> result<list<u8>, string>;
+  export restore: func(strm: string, state: list<u8>) -> result<_, string>;
+  export close: func(strm: string);
+  export upcast: func(typ: string, version: string, payload: string) -> result<string, string>;
+}

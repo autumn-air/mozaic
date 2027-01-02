@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{Client, Daemon, answer_where, ask, built, watch};
+use common::{Client, Daemon, answer_where, ask, built, mozaic_command, watch};
 use mozaic_window::{ListContributions, PutContent, ReadContent, ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
@@ -258,13 +258,13 @@ async fn mozaic_open_in_a_terminal_asks_windows_to_show_the_file_beside_it() {
         json!({}),
     )
     .await;
-    let socket = daemon.paths.socket();
+    let data = daemon.paths.data.clone();
     let folder = scratch.path().to_owned();
     let opened = tokio::task::spawn_blocking(move || {
-        std::process::Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        mozaic_command(&data)
             .args(["open", "plan.md"])
             .current_dir(folder)
-            .env("MOZAIC_SOCKET", socket)
+            .env("MOZAIC_SOCKET", data.join("mozaicd.sock"))
             .env("MOZAIC_TERMINAL", "terminal:here")
             .output()
             .unwrap()

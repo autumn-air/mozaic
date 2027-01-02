@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, anyhow, bail};
 use mozaic_content::ContentRef;
 use mozaic_host::{
-    Asked, CorePackage, Launch, ProcessOutput, Processes, RunningProcess, WantedPanel,
+    Asked, CorePackage, Launch, ProcessOutput, Processes, ReactorNotice, RunningProcess,
+    WantedPanel,
 };
 use mozaic_log::Reader;
 use mozaic_wit_json::{Fact, Live, Query, Request};
@@ -156,7 +157,10 @@ impl Rig {
             processes: Arc::clone(&scripted) as Arc<dyn Processes>,
             answered,
         };
-        let (core, _) = runtime.block_on(Core::open(&paths, &settings, wiring))?;
+        let (core, notices) = runtime.block_on(Core::open(&paths, &settings, wiring))?;
+        if let Some(ReactorNotice::Failed { package, reason }) = notices.stopped.first() {
+            bail!("{package}: {reason}");
+        }
         core.set_environment(vec![("PATH".into(), "/usr/bin:/bin".into())]);
         let reader = core.reader()?;
         Ok(Rig {

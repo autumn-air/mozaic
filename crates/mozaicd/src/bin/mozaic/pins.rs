@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use mozaic_witgen::{Catalog, Entry, WitPackage};
+use mozaicd::{downloaded, installed};
 use serde_json::json;
 
 use crate::bump::{package_wit, read};
@@ -106,6 +107,11 @@ fn done(said: Option<String>) -> Result<String, String> {
 }
 
 pub fn pin(folder: &Path, definitions: &Definitions) -> Result<(), String> {
+    if downloaded(folder) {
+        let mut record = installed::record(folder)?;
+        record.tools.clone_from(definitions);
+        return installed::keep(folder, &record);
+    }
     let text = serde_json::to_string(definitions).map_err(|error| error.to_string())?;
     let kept = done(git(folder, &["hash-object", "-w", "--stdin"], Some(&text))?)?;
     done(git(folder, &["config", PINNED, &kept], None)?)?;
@@ -113,6 +119,12 @@ pub fn pin(folder: &Path, definitions: &Definitions) -> Result<(), String> {
 }
 
 pub fn pinned(folder: &Path) -> Result<Option<Definitions>, String> {
+    if downloaded(folder) {
+        return installed::record(folder).map(|record| Some(record.tools));
+    }
+    if !folder.is_dir() {
+        return Err(format!("{} is gone", folder.display()));
+    }
     let Some(kept) = git(folder, &["config", "--get", PINNED], None)? else {
         return Ok(None);
     };
