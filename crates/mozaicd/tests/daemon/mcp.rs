@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::{Client, Daemon, answer_where, open, run, watch};
+use common::{Client, Daemon, answer_where, mozaic_command, open, run, watch};
 use mozaic_window::{Request, ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
@@ -52,19 +52,18 @@ async fn served_with(
     lines: &[String],
 ) -> Vec<Value> {
     let claude = claude.to_owned();
-    let socket = daemon.paths.socket();
+    let data = daemon.paths.data.clone();
     let part: Vec<String> = part.iter().map(|part| (*part).to_owned()).collect();
     let terminal = terminal.map(str::to_owned);
     let input = format!("{}\n", lines.join("\n"));
     tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        let mut command = mozaic_command(&data);
         command
             .arg("mcp")
             .args(&part)
-            .env("MOZAIC_SOCKET", socket)
+            .env("MOZAIC_SOCKET", data.join("mozaicd.sock"))
             .env("CLAUDE_CONFIG_DIR", &claude)
             .env("CLAUDE_PROJECT_DIR", &claude)
-            .env_remove("MOZAIC_TERMINAL")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         if let Some(terminal) = terminal {
@@ -628,12 +627,11 @@ struct Serving {
 
 impl Serving {
     fn start(daemon: &Daemon, claude: &Path) -> Self {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        let mut server = mozaic_command(&daemon.paths.data)
             .args(["mcp", "reads"])
             .env("MOZAIC_SOCKET", daemon.paths.socket())
             .env("CLAUDE_CONFIG_DIR", claude)
             .env("CLAUDE_PROJECT_DIR", claude)
-            .env_remove("MOZAIC_TERMINAL")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -741,10 +739,9 @@ async fn two_extensions_offering_one_tool_name_are_reported_and_listed_once() {
         .filter(|tool| tool["name"] == "git_switch_branch")
         .count();
     assert_eq!(shared, 1);
-    let listed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let listed = mozaic_command(&daemon.paths.data)
         .args(["ext", "list"])
         .env("MOZAIC_SOCKET", daemon.paths.socket())
-        .env("MOZAIC_CONFIG_DIR", &daemon.paths.config)
         .output()
         .unwrap();
     let warned = String::from_utf8(listed.stderr).unwrap();

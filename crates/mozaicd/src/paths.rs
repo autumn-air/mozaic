@@ -82,6 +82,10 @@ impl Paths {
         self.data.join("mozaicd.sock")
     }
 
+    pub fn lock(&self) -> PathBuf {
+        self.data.join("daemon.lock")
+    }
+
     pub fn log(&self) -> PathBuf {
         self.data.join("log.sqlite")
     }

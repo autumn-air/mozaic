@@ -10,6 +10,7 @@ mod doctor;
 mod downloads;
 mod engines;
 mod ext;
+mod folders;
 mod forget;
 mod git;
 mod lint;

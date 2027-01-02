@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::fs::{File, TryLockError};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -20,6 +21,10 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{Mutex, Notify, broadcast, mpsc, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::handshake::server::{
+    ErrorResponse, Request as UpgradeRequest, Response as UpgradeResponse,
+};
+use tokio_tungstenite::tungstenite::http::HeaderValue;
 
 use crate::Paths;
 use crate::activity;
@@ -48,10 +53,30 @@ pub struct State {
     saving: Mutex<()>,
     saved: Notify,
     pub tagged: Tagged,
+    _held: Option<File>,
 }
+
+#[derive(Debug)]
+pub struct AlreadyRunning {
+    pub data: PathBuf,
+}
+
+impl std::fmt::Display for AlreadyRunning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "another mozaicd is already running or starting on {}",
+            self.data.display()
+        )
+    }
+}
+
+impl std::error::Error for AlreadyRunning {}
 
 pub async fn serve(paths: Paths) -> anyhow::Result<()> {
     prepare(&paths)?;
+    let held = hold(&paths)?;
+    clear_socket(&paths)?;
     match crate::naming::migrate(&paths) {
         Ok(notes) => notes.iter().for_each(|note| eprintln!("mozaicd: {note}")),
         Err(error) => eprintln!("mozaicd: naming settings by package: {error:#}"),
@@ -135,6 +160,7 @@ pub async fn serve(paths: Paths) -> anyhow::Result<()> {
         saving: Mutex::new(()),
         saved: Notify::new(),
         tagged,
+        _held: held,
     });
     forward(notices.folds, notices_out, notice_message);
     forward_reactors(Arc::downgrade(&state), notices.reactors);
@@ -458,18 +484,73 @@ fn broadcast_error(state: &State, error: &str) {
 fn prepare(paths: &Paths) -> anyhow::Result<()> {
     std::fs::create_dir_all(&paths.data)?;
     std::fs::set_permissions(&paths.data, std::fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+
+fn hold(paths: &Paths) -> anyhow::Result<Option<File>> {
+    match locked(&paths.lock()) {
+        Ok(file) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Err(already_running(paths)),
+        Err(TryLockError::Error(error)) => {
+            eprintln!(
+                "mozaicd: locking {}: {error}; starting without the lock",
+                paths.lock().display()
+            );
+            Ok(None)
+        }
+    }
+}
+
+fn locked(path: &Path) -> Result<File, TryLockError> {
+    let file = File::options()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(TryLockError::Error)?;
+    file.try_lock()?;
+    Ok(file)
+}
+
+fn already_running(paths: &Paths) -> anyhow::Error {
+    AlreadyRunning {
+        data: paths.data.clone(),
+    }
+    .into()
+}
+
+fn clear_socket(paths: &Paths) -> anyhow::Result<()> {
     let socket = paths.socket();
     if socket.exists() {
         if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
-            bail!("mozaicd is already running on {}", socket.display());
+            return Err(already_running(paths));
         }
         std::fs::remove_file(&socket)?;
     }
     Ok(())
 }
 
+const VERSION_HEADER: &str = "x-mozaic-version";
+
+static SAID_VERSION: HeaderValue = HeaderValue::from_static(crate::VERSION);
+
+#[expect(
+    clippy::result_large_err,
+    clippy::unnecessary_wraps,
+    reason = "accept_hdr_async takes a callback that may refuse"
+)]
+fn says_version(
+    _: &UpgradeRequest,
+    mut response: UpgradeResponse,
+) -> Result<UpgradeResponse, ErrorResponse> {
+    response
+        .headers_mut()
+        .insert(VERSION_HEADER, SAID_VERSION.clone());
+    Ok(response)
+}
+
 async fn connection(state: Arc<State>, stream: UnixStream) {
-    let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
+    let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, says_version).await else {
         return;
     };
     let (mut sink, mut source) = socket.split();

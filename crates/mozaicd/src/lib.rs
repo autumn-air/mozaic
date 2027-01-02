@@ -24,7 +24,7 @@ pub use core::{Core, Wiring};
 pub use extensions::{BUILDING, unoffered};
 pub use installed::downloaded;
 pub use paths::Paths;
-pub use server::serve;
+pub use server::{AlreadyRunning, serve};
 pub use settings::{Kept, Limits, Settings};
 pub use tools::{ADDED, READS_CONFIRMED, added, json_schema, short_name};
 pub use trash::trashed;

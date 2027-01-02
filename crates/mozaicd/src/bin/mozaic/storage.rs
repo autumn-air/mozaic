@@ -109,7 +109,7 @@ pub struct Sweep {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     match args {
         [] => report(&paths, false),
         [flag] if flag == "--json" => report(&paths, true),

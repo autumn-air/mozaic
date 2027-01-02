@@ -29,6 +29,13 @@ const PICTURE: &str = "picture";
 const CHANGE: &str = "change";
 const INSTALLED: &str = "installed";
 const STORE: &str = "store";
+const DEFAULT_CONFIG: &str = "~/.config/mozaic";
+const FORWARDED: [&str; 4] = [
+    "MOZAIC_SOCKET",
+    "MOZAIC_CONFIG_DIR",
+    "MOZAIC_CACHE_DIR",
+    "MOZAIC_SDK",
+];
 
 const SHOW_WITHIN: Duration = Duration::from_secs(60);
 const ASK_WITHIN: Duration = Duration::from_secs(12 * 60);
@@ -274,12 +281,14 @@ fn guide_index() -> Result<String, String> {
         .map(|template| template.name)
         .collect();
     let docs = docs_folder(sdk.as_deref());
+    let config = std::env::var("MOZAIC_CONFIG_DIR").unwrap_or_else(|_| DEFAULT_CONFIG.to_owned());
     let stores = stores_read()?;
     Ok(guide::index(
         &lines,
         &guide::Where {
             templates: &templates,
             docs: &docs,
+            config: &config,
             stores: stores.as_deref(),
         },
     ))
@@ -437,11 +446,17 @@ fn mozaic_command(args: &[&str]) -> Result<mozaic_reactor::Command, String> {
     let mozaic = format!("{}/mozaic", var("MOZAIC_BIN")?);
     let script = ["-c", "\"$0\" \"$@\" 2>&1", &mozaic];
     let mut command = mozaic_reactor::Command::new("/bin/sh", &[&script[..], args].concat(), "/");
-    command.env = ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+    command.env = forwarded(var)?;
+    Ok(command)
+}
+
+fn forwarded(
+    var: impl Fn(&str) -> Result<String, String>,
+) -> Result<Vec<(String, String)>, String> {
+    FORWARDED
         .iter()
         .map(|name| Ok(((*name).to_owned(), var(name)?)))
-        .collect::<Result<_, String>>()?;
-    Ok(command)
+        .collect()
 }
 
 fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
@@ -844,5 +859,30 @@ impl Restarted for Pages {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
+        let env = forwarded(|name| Ok(format!("its {name}"))).unwrap();
+        for name in [
+            "MOZAIC_SOCKET",
+            "MOZAIC_CONFIG_DIR",
+            "MOZAIC_CACHE_DIR",
+            "MOZAIC_SDK",
+        ] {
+            assert!(
+                env.contains(&(name.to_owned(), format!("its {name}"))),
+                "{name} is missing from {env:?}"
+            );
+        }
+        assert_eq!(
+            forwarded(|name| Err(format!("{name} isn't set"))),
+            Err("MOZAIC_SOCKET isn't set".to_owned())
+        );
     }
 }

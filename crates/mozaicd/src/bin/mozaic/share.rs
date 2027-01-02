@@ -74,7 +74,7 @@ fn given(args: &[String]) -> Result<Given<'_>, String> {
 }
 
 fn paths() -> Result<Paths, String> {
-    Paths::from_env().map_err(|error| format!("{error:#}"))
+    crate::folders::paths().map_err(|error| format!("{error:#}"))
 }
 
 fn repo_name(url: &str) -> String {

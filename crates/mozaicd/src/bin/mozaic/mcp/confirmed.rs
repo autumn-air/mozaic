@@ -1,7 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use mozaicd::Paths;
-
 use super::notices::Notice;
 use super::records;
 use crate::bump::wit_dirs;
@@ -13,7 +11,7 @@ use mozaic_window::OfferedTool;
 use mozaicd::installed;
 
 fn packages() -> Vec<PathBuf> {
-    Paths::from_env()
+    crate::folders::paths()
         .ok()
         .and_then(|paths| wit_dirs(&paths).ok())
         .unwrap_or_default()
