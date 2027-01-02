@@ -1529,6 +1529,7 @@ fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_
     );
     assert!(!folder.exists());
     updated_and_taken_back(&root, &packed_next(&root, &root.join("ocean")));
+    forked_and_removed(&root);
     worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
     assert!(!installed.exists());
     let kept = |folder: &str| {
@@ -1575,9 +1576,62 @@ fn updated_and_taken_back(root: &Path, next: &Path) {
     }
 }
 
+fn published_at(home: &Path, repo: &Path) {
+    written(
+        &home.join(".gitconfig"),
+        &format!(
+            "[url \"{}\"]\n\tinsteadOf = https://github.com/kim/ocean\n",
+            repo.display()
+        ),
+    );
+}
+
+fn forked_and_removed(root: &Path) {
+    published_at(&root.join("home"), &root.join("ocean"));
+    let ext = |args: &[&str]| mozaic_apart(root, &[&["ext"], args].concat());
+    let fork = root.join("config/extensions/ocean");
+    let asked = ext(&["fork", "me:ocean"]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.ends_with("Run mozaic ext fork me:ocean --yes to do it.\n"),
+        "{asked}"
+    );
+    assert!(!fork.exists());
+    let made = worked(&ext(&["fork", "ocean", "--yes", "--json"]));
+    let told: serde_json::Value = serde_json::from_str(made.lines().last().unwrap()).unwrap();
+    assert_eq!(told, json!({"name": "ocean", "folder": fork}));
+    assert!(!fork.join(".building").exists());
+    let list = worked(&ext(&["list"]));
+    for line in [
+        "me:ocean (downloaded, 0.2.0; your fork runs in its place): ",
+        "ocean (yours): ",
+    ] {
+        assert!(list.contains(line), "{list}");
+    }
+    let again = ext(&["fork", "me:ocean"]);
+    assert_eq!(
+        String::from_utf8_lossy(&again.stderr),
+        format!(
+            "mozaic ext: ocean is yours already, in {}\n",
+            fork.display()
+        )
+    );
+    let removed = worked(&ext(&["remove", "ocean", "--yours"]));
+    assert_eq!(
+        removed,
+        "removed ocean: it's in the Trash as ocean, and the downloaded me:ocean 0.2.0 loads again within a few seconds\n"
+    );
+    let kept = ext(&["remove", "ocean", "--yours"]);
+    assert_eq!(
+        String::from_utf8_lossy(&kept.stderr),
+        "mozaic ext: you have no folder of your own named ocean; me:ocean is a download, so it stays\n"
+    );
+}
+
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
-async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
+async fn a_prebuilt_theme_is_added_updated_taken_back_and_forked_while_mozaic_runs() {
     let packing = tempfile::tempdir().unwrap();
     let packing = packing.path().canonicalize().unwrap();
     let PackedTheme {
@@ -1591,13 +1645,17 @@ async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     assert_eq!(ocean(&mut client, 1).await, None);
-    let steps: [(&[&str], &str); 3] = [
+    published_at(&root.join("home"), &folder);
+    let fork = root.join("config/extensions/ocean/mozaic.toml");
+    let steps: [(&[&str], &str); 5] = [
         (&["add", "--prebuilt", "--yes", &release], "Ocean"),
         (
             &["update", "me:ocean", "--yes", "--from", &next],
             "Deep Ocean",
         ),
         (&["update", "me:ocean", "--back", "--yes"], "Ocean"),
+        (&["fork", "me:ocean", "--yes"], "My Ocean"),
+        (&["remove", "ocean"], "Ocean"),
     ];
     let mut id = 2;
     for (args, name) in steps {
@@ -1608,7 +1666,13 @@ async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
             .env("MOZAIC_BUILTINS", root.join("builtins"))
             .env("MOZAIC_SDK", repo())
             .env("MOZAIC_WIT", repo().join("wit"));
-        worked(&without_tools(ext, &root).output().unwrap());
+        if args[0] == "fork" {
+            worked(&ext.output().unwrap());
+            let text = std::fs::read_to_string(&fork).unwrap();
+            std::fs::write(&fork, text.replace("\"Ocean\"", "\"My Ocean\"")).unwrap();
+        } else {
+            worked(&without_tools(ext, &root).output().unwrap());
+        }
         let deadline = Instant::now() + Duration::from_secs(10);
         while ocean(&mut client, id).await.as_deref() != Some(name) {
             assert!(Instant::now() < deadline, "{name} never loaded");
@@ -1617,6 +1681,82 @@ async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
         }
         id += 1;
     }
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn the_add_page_adds_the_release_it_checked_into_its_own_mozaics_data_folder() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let next = packed_next(&packing, &folder);
+    let offered = packing.join("offered");
+    copy_dir(&release, &offered);
+    let offer = |from: &Path, file: &str| {
+        std::fs::copy(from.join(file), offered.join(file)).unwrap();
+    };
+    let [described, archive] = ["mozaic-extension.json", "mozaic-extension.tar.gz"];
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let installed = daemon.paths.data.join("installed/me-ocean");
+
+    let unchecked = sharing(&mut client, 1, "add-extension", &offered).await;
+    assert_eq!(unchecked, check_again());
+    let checked = sharing(&mut client, 2, "preview-extension", &offered).await;
+    assert_eq!(checked["_tag"], "ok", "{checked}");
+
+    offer(&next, described);
+    offer(&next, archive);
+    let changed = sharing(&mut client, 3, "add-extension", &offered).await;
+    assert_eq!(changed["_tag"], "err", "{changed}");
+    let changed = changed["value"].as_str().unwrap();
+    assert!(
+        changed.contains("ocean changed after you looked at it"),
+        "{changed}"
+    );
+
+    offer(&release, described);
+    let refused = sharing(&mut client, 4, "preview-extension", &offered).await;
+    assert_eq!(refused["_tag"], "ok", "{refused}");
+    offer(&release, archive);
+    let forgotten = sharing(&mut client, 5, "add-extension", &offered).await;
+    assert_eq!(forgotten, check_again());
+    assert!(!installed.exists());
+
+    sharing(&mut client, 6, "preview-extension", &folder).await;
+    sharing(&mut client, 7, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 8, "add-extension", &offered).await;
+    assert_eq!(
+        added,
+        json!({ "_tag": "ok", "value": "added me:ocean 0.1.0; Mozaic loads it within a few seconds" })
+    );
+    assert!(installed.join("mozaic.toml").is_file());
+    let from_source = sharing(&mut client, 9, "add-extension", &folder).await;
+    assert_eq!(
+        from_source,
+        json!({ "_tag": "err", "value": "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes" })
+    );
+    assert!(!daemon.paths.your_extensions().join("ocean").exists());
+}
+
+async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {
+    let request = format!("mozaic:devtools/{request}");
+    ask(
+        client,
+        id,
+        "mozaic:devtools",
+        &request,
+        json!({ "url": from }),
+    )
+    .await
+}
+
+fn check_again() -> serde_json::Value {
+    json!({ "_tag": "err", "value": "Check it again first" })
 }
 
 async fn ocean(client: &mut Client, id: u32) -> Option<String> {

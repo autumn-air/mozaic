@@ -585,6 +585,10 @@ fn read_crate(folder: &Path) -> Result<Crate, String> {
     })
 }
 
+pub fn crate_name(folder: &Path) -> Option<String> {
+    read_crate(folder).ok().map(|krate| krate.name)
+}
+
 fn metadata(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
     let output = tools::command("cargo")
         .stdin(Stdio::null())

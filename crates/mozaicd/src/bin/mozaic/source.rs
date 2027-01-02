@@ -88,8 +88,8 @@ fn locked_packages(folder: &Path) -> Option<usize> {
 pub fn inspect(folder: &Path, url: &str, requested: Option<&str>) -> Result<Source, String> {
     let mut source = Source {
         url: url.to_owned(),
-        sha: git::run(folder, &["rev-parse", "HEAD"])?,
-        subject: git::run(folder, &["log", "-1", "--format=%s"])?,
+        sha: git::run_outside_hooks(folder, &["rev-parse", "HEAD"])?,
+        subject: git::run_outside_hooks(folder, &["log", "-1", "--format=%s"])?,
         requested: requested.map(str::to_owned),
         locked: locked_packages(folder),
         ..Source::default()
@@ -187,7 +187,7 @@ mod tests {
                 "First look",
             ],
         ] {
-            git::run(dir.path(), &args).unwrap();
+            git::run_outside_hooks(dir.path(), &args).unwrap();
         }
         dir
     }

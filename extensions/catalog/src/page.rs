@@ -1027,7 +1027,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
         page_header(
             "Add an extension",
             "Someone else's, from a git URL",
-            "Mozaic clones it into its cache first and shows where it is from, its commit, and whether it has a build.rs or proc-macro crates and how many dependencies, without building it. Build and review then builds it and shows what it can do, and Add it adds it, so nothing of it runs until you say so.",
+            "Mozaic looks for a release its author built, checks the files, and shows what it can do. Nothing of it runs until you choose Add it. If there is no such release, it clones the source and shows its commit and build scripts first. Build and review then builds it.",
             "↓",
         ),
         Block::Form(Form {
@@ -3843,6 +3843,11 @@ mod tests {
             banner(add_page(Some(&reviewed), None)).map(|shown| shown.1),
             Some("Ready to add from https://github.com/kim/github-prs".to_owned())
         );
+        let prebuilt = Preview {
+            said: "kim:github-prs 0.3.0, from release v0.3.0 of https://github.com/kim/github-prs\n  Its author built these files. They say they used commit 1a2b3c4d5e6f.\n  Mozaic hasn't checked the files against that source.\n  6 files, 1.4 MB, sha256 5e55e55e\nkim:github-prs 0.3.0\nIt can\n  only keep its own records and answer what it's asked".into(),
+            ..preview(true, false)
+        };
+        assert_eq!(request(&prebuilt).as_deref(), Some(ADD_EXTENSION));
         assert_eq!(
             banner(add_page(Some(&preview(true, true)), None)),
             Some((
