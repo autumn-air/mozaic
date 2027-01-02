@@ -301,7 +301,7 @@ impl Needs {
     pub fn to_build(source: &Path) -> Needs {
         Needs {
             git: false,
-            tools: source.join("Cargo.toml").is_file() || crate::panel::is_panel(source),
+            tools: crate::source::compiles(source),
         }
     }
 

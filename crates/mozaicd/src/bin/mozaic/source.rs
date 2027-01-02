@@ -17,6 +17,10 @@ pub struct Source {
     pub compiles: bool,
 }
 
+pub fn compiles(folder: &Path) -> bool {
+    folder.join("Cargo.toml").is_file() || panel::is_panel(folder)
+}
+
 fn manifests(folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
@@ -93,7 +97,7 @@ pub fn inspect(folder: &Path, url: &str, requested: Option<&str>) -> Result<Sour
         subject: git::run(folder, &["log", "-1", "--format=%s"])?,
         requested: requested.map(str::to_owned),
         locked: locked_packages(folder),
-        compiles: folder.join("Cargo.toml").is_file() || panel::is_panel(folder),
+        compiles: compiles(folder),
         ..Source::default()
     };
     for path in manifests(folder) {

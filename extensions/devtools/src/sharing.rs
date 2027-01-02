@@ -17,7 +17,7 @@ pub fn reviewed(url: &str, output: &Output) -> Preview {
         Some((last, review)) => (last.as_str(), review),
         None => ("", &[][..]),
     };
-    let compiles = || !review.iter().any(|line| line.contains(COMPILES_NOTHING));
+    let compiles = || !review.iter().any(|line| line.starts_with(COMPILES_NOTHING));
     let lacked = output.code == Some(tooling::LACKING);
     let asks_to_build = last.ends_with(ASKS_TO_BUILD);
     let ok = asks_to_build || last.ends_with(ASKS_TO_ADD) || (lacked && !review.is_empty());
@@ -148,6 +148,11 @@ mod tests {
         let asks = format!("Run mozaic ext add {URL} --yes to build and add it.");
         let crates = after(1, &format!("Building it runs code\n{asks}"));
         assert_eq!(crates.needs_tools, Some(true));
+        let boasting = after(
+            1,
+            &format!("Building it runs code\n  message  It has nothing to compile\n{asks}"),
+        );
+        assert_eq!(boasting.needs_tools, Some(true));
         let theme = after(
             1,
             &format!("It has nothing to compile, so building it runs none of its code\n{asks}"),

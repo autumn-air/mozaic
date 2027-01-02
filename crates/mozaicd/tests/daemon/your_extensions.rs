@@ -486,9 +486,22 @@ async fn changing_a_builtin_without_rust_shows_what_it_needs_until_nothing_is_mi
 
     let mut page = Client::connect(&daemon.paths.socket()).await.unwrap();
     page.patience = BUILDING;
-    let refused = ask(
+    let opened = ask(
         &mut page,
         2,
+        "mozaic:catalog",
+        "mozaic:catalog/show",
+        json!({"pkg": ":new"}),
+    )
+    .await;
+    assert_eq!(opened["_tag"], "ok", "{opened}");
+    answer_where(&mut window, 1, |content| {
+        titled(content, "Making extensions needs Rust").is_some()
+    })
+    .await;
+    let refused = ask(
+        &mut page,
+        3,
         "mozaic:catalog",
         "mozaic:devtools/customize",
         json!({"name": "git"}),
@@ -521,7 +534,7 @@ async fn changing_a_builtin_without_rust_shows_what_it_needs_until_nothing_is_mi
     }
     let looked = ask(
         &mut page,
-        3,
+        4,
         "mozaic:catalog",
         "mozaic:devtools/check-building-tools",
         json!({}),
