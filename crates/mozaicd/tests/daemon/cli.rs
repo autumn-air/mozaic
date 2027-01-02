@@ -65,6 +65,105 @@ fn mozaic_doctor_says_what_to_install_without_running_it_when_no_one_can_answer(
     assert!(!dir.path().join(".cargo").exists());
 }
 
+fn stand_in(bin: &std::path::Path, name: &str, script: &str) {
+    let path = bin.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+fn doctor_with(root: &std::path::Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .arg("doctor")
+        .args(args)
+        .env("HOME", root)
+        .env("MOZAIC_CONFIG_DIR", root.join("config"))
+        .env("MOZAIC_DATA_DIR", root.join("data"))
+        .env("MOZAIC_CACHE_DIR", root.join("cache"))
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", root.join("bin").display()),
+        )
+        .env_remove("RUSTUP_AUTO_INSTALL")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn mozaic_doctor_building_lists_only_what_building_needs_and_never_runs_apples_git_without_its_tools()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    stand_in(&bin, "xcode-select", "exit 2");
+    stand_in(
+        &bin,
+        "node",
+        &format!("touch {}", dir.path().join("looked").display()),
+    );
+    let listed = doctor_with(dir.path(), &["--building", "--json"]);
+    assert!(listed.status.success(), "{listed:?}");
+    let checks: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let missing: Vec<&str> = checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|check| !check["problem"].is_null())
+        .map(|check| check["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        missing,
+        [
+            "Apple's command line tools",
+            "Rust",
+            "wasm32-unknown-unknown target",
+            "wasm32-wasip2 target",
+            "wasm-tools",
+            "git"
+        ]
+    );
+    assert_eq!(
+        checks[0],
+        serde_json::json!({
+            "name": "Apple's command line tools",
+            "problem": "aren't installed",
+            "fix": { "run": "xcode-select --install" },
+            "optional": false
+        })
+    );
+
+    let shown = doctor_with(dir.path(), &["--building"]);
+    let said = String::from_utf8_lossy(&shown.stdout);
+    assert_eq!(shown.status.code(), Some(1), "{said}");
+    assert!(
+        said.starts_with("Building extensions\n  ✗ Apple's command line tools aren't installed: xcode-select --install\n"),
+        "{said}"
+    );
+    assert!(!said.contains("Claude"), "{said}");
+    assert!(!dir.path().join("looked").exists());
+}
+
+#[test]
+fn mozaic_doctor_looks_for_rust_without_letting_rustup_download_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let downloaded = dir.path().join("downloaded");
+    for proxy in ["cargo", "rustc", "rustup"] {
+        stand_in(
+            &bin,
+            proxy,
+            &format!(
+                "[ \"$RUSTUP_AUTO_INSTALL\" = 0 ] || touch {}\necho {proxy} 1.99.1",
+                downloaded.display()
+            ),
+        );
+    }
+    let listed = doctor_with(dir.path(), &["--building", "--json"]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("Rust 1.99.1"));
+    assert!(!downloaded.exists());
+}
+
 #[test]
 #[ignore = "loads the built extensions, which the real tier builds"]
 fn mozaic_http_is_ask_and_runs_command_and_an_unknown_one_is_refused() {
