@@ -417,14 +417,11 @@ async fn a_template_asked_for_reaches_the_window_and_one_without_a_name_is_refus
     let template = |name: &str| {
         json!({
             "name": name,
-            "glyph": null,
-            "color": null,
-            "panels": [{"id": "here", "kind": "mozaic:terminal", "cwd": "/tmp", "run": null, "path": null, "view": null}],
+            "panels": [{"id": "here", "kind": "mozaic:terminal", "cwd": "/tmp"}],
             "groups": [],
             "places": [],
             "collapsed": [],
             "collapsedGroups": [],
-            "view": null,
         })
     };
     let refused = ask(

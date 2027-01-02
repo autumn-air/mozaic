@@ -433,12 +433,8 @@ mod tests {
                 "line": 4,
                 "resolved": false,
                 "comments": [{"author": "Autumn", "agent": false, "text": "Why?"}],
-                "agent": null,
-                "agentName": null,
-                "place": null,
                 "answering": false,
                 "unread": false,
-                "anchor": null,
             }])
         );
     }

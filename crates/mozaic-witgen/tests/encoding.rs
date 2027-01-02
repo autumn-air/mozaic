@@ -5,8 +5,16 @@ mod events {
     include!("generated/mozaic_terminal.rs");
 }
 
+#[allow(dead_code)]
+mod options {
+    include!("generated/mozaic_options.rs");
+}
+
 use events::*;
 use mozaic_wit_json::{Bytes, F32, F64, S64, U64, WitResult};
+use options::{Marks, Nested, Picked, Row, Rows};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 fn fixture() -> Fixture {
     let session = "s-1".to_owned();
@@ -139,6 +147,71 @@ fn rust_rejects_invalid_events_except_where_serde_is_lax() {
         .map(|c| c.case.as_str())
         .collect();
     assert_eq!(accepted, lax);
+}
+
+fn read<T: DeserializeOwned>(value: Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+fn unset_row() -> Row {
+    Row {
+        label: "x".into(),
+        note: None,
+        aliased: None,
+        marks: Marks { bold: true },
+    }
+}
+
+#[test]
+fn records_variants_and_flags_read_a_key_they_do_not_know() {
+    let row = json!({"label": "x", "marks": {"bold": true, "faint": true}, "extra": 1});
+    assert_eq!(read(row.clone()), Ok(unset_row()));
+
+    let mut picked = row;
+    picked["_tag"] = json!("row");
+    assert_eq!(read(picked), Ok(Picked::Row(unset_row())));
+    assert_eq!(
+        read(json!({"_tag": "note", "value": "n", "extra": 1})),
+        Ok(Picked::Note {
+            value: Some("n".into())
+        })
+    );
+}
+
+#[test]
+fn the_arguments_of_a_query_refuse_a_key_they_do_not_know() {
+    let error = read::<Rows>(json!({"after": 1, "nte": "n"})).unwrap_err();
+    assert!(error.starts_with("unknown field `nte`"), "{error}");
+}
+
+#[test]
+fn an_unset_option_is_left_out_of_a_record_and_of_a_querys_arguments() {
+    assert_eq!(
+        serde_json::to_value(unset_row()).unwrap(),
+        json!({"label": "x", "marks": {"bold": true}})
+    );
+    let rows = |after, note| serde_json::to_value(Rows { after, note }).unwrap();
+    assert_eq!(rows(None, None), json!({}));
+    assert_eq!(
+        rows(Some(3), Some("n".into())),
+        json!({"after": 3, "note": "n"})
+    );
+}
+
+#[test]
+fn an_option_in_a_list_a_tuple_or_a_variants_value_is_still_written_as_null() {
+    let nested = Nested {
+        notes: vec![None, Some("n".into())],
+        pair: (None, 2),
+        picked: Picked::Note { value: None },
+    };
+    let written = json!({
+        "notes": [null, "n"],
+        "pair": [null, 2],
+        "picked": {"_tag": "note", "value": null},
+    });
+    assert_eq!(serde_json::to_value(&nested).unwrap(), written);
+    assert_eq!(read(written), Ok(nested));
 }
 
 #[test]
