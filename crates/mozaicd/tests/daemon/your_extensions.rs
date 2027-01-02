@@ -1650,6 +1650,217 @@ fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
     );
 }
 
+struct Bare {
+    dir: tempfile::TempDir,
+}
+
+impl Bare {
+    fn new() -> Bare {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["home", "bin", "config/extensions"] {
+            std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        Bare { dir }
+    }
+
+    fn with_git() -> Bare {
+        let bare = Bare::new();
+        bare.stand_in("bin/git", "exec /usr/bin/git \"$@\"");
+        bare
+    }
+
+    fn stand_in(&self, file: &str, script: &str) {
+        let path = self.root().join(file);
+        written(&path, &format!("#!/bin/sh\n{script}\n"));
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+    }
+
+    fn root(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn yours(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.root().join("config/extensions"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn ext(&self, args: &[&str]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        for (name, _) in std::env::vars_os() {
+            let name = name.to_string_lossy().into_owned();
+            if name.starts_with("GIT_") || name.starts_with("MOZAIC_") {
+                command.env_remove(name);
+            }
+        }
+        command
+            .arg("ext")
+            .args(args)
+            .env("HOME", self.root().join("home"))
+            .env("MOZAIC_CONFIG_DIR", self.root().join("config"))
+            .env("MOZAIC_DATA_DIR", self.root().join("data"))
+            .env("MOZAIC_CACHE_DIR", self.root().join("cache"))
+            .env("MOZAIC_BUILTINS", self.root().join("builtins"))
+            .env("MOZAIC_SDK", repo())
+            .env("MOZAIC_WIT", repo().join("wit"))
+            .env("PATH", self.root().join("bin"))
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap()
+    }
+
+    fn refused(&self, args: &[&str], needs: &str) {
+        let before = self.yours();
+        let output = self.ext(args);
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(4), "{args:?}: {said}");
+        assert_eq!(
+            said,
+            format!("mozaic ext: this needs {needs} installed; run mozaic doctor --building\n"),
+            "{args:?}"
+        );
+        assert_eq!(self.yours(), before, "{args:?}");
+    }
+}
+
+fn clean_git(folder: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let output = command
+        .current_dir(folder)
+        .args([
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=tester@localhost",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn saved(folder: &Path, message: &str) -> String {
+    clean_git(folder, &["add", "--all"]);
+    clean_git(folder, &["commit", "--quiet", "--message", message]);
+    clean_git(folder, &["rev-parse", "HEAD"])
+}
+
+fn theirs(root: &Path, krate: bool) -> PathBuf {
+    let folder = root.join("theirs/jar");
+    written(&folder.join("mozaic.toml"), "");
+    written(
+        &folder.join("wit/jar.wit"),
+        "/// Keeps snippets.\npackage kim:jar@0.1.0;\n",
+    );
+    if krate {
+        written(
+            &folder.join("Cargo.toml"),
+            "[package]\nname = \"jar-extension\"\nversion = \"0.1.0\"\n",
+        );
+    }
+    clean_git(&folder, &["init", "--quiet"]);
+    saved(&folder, "First");
+    folder
+}
+
+fn taken_in(bare: &Bare, source: &Path) -> PathBuf {
+    let folder = bare.root().join("config/extensions/jar");
+    clean_git(
+        bare.root(),
+        &[
+            "clone",
+            "--quiet",
+            &source.display().to_string(),
+            &folder.display().to_string(),
+        ],
+    );
+    folder
+}
+
+const TOOLS: &str = "Apple's command line tools, Rust, and wasm-tools, which aren't";
+
+#[test]
+fn without_git_or_rust_nothing_is_made_and_each_command_says_what_it_needs() {
+    let bare = Bare::new();
+    let source = theirs(bare.root(), false);
+    taken_in(&bare, &source);
+    let all = "Apple's command line tools, Rust, wasm-tools, and git, which aren't";
+    bare.refused(&["customize", "git"], all);
+    bare.refused(&["new", "pr-watch"], all);
+    bare.refused(&["new", "tally", "--template", "panel"], all);
+    let git = "git, which isn't";
+    bare.refused(&["new", "ocean", "--template", "theme"], git);
+    bare.refused(&["add", &source.display().to_string(), "--yes"], git);
+    bare.refused(&["update", "jar", "--yes"], git);
+    assert!(!bare.root().join("cache/adding").exists());
+}
+
+#[test]
+fn with_git_alone_only_an_extension_with_nothing_to_compile_is_made() {
+    let bare = Bare::with_git();
+    bare.refused(&["new", "pr-watch"], TOOLS);
+    bare.refused(&["customize", "git"], TOOLS);
+    let made = bare.ext(&["new", "ocean", "--template", "theme"]);
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    assert!(bare.yours().contains(&"ocean".to_owned()));
+}
+
+#[test]
+fn a_build_runs_the_rust_in_your_home_that_mozaics_path_lacks() {
+    let bare = Bare::with_git();
+    let asked = bare.root().join("asked");
+    bare.stand_in("bin/xcode-select", "exit 0");
+    bare.stand_in("home/.cargo/bin/rustc", "echo rustc 1.99.1");
+    bare.stand_in("home/.cargo/bin/wasm-tools", "echo wasm-tools 1.240.0");
+    bare.stand_in(
+        "home/.cargo/bin/cargo",
+        &format!(
+            "echo \"$1\" >> '{}'\necho cargo 1.99.1\n[ \"$1\" = --version ]",
+            asked.display()
+        ),
+    );
+    let made = bare.ext(&["new", "pr-watch"]);
+    let said = String::from_utf8_lossy(&made.stderr);
+    assert_eq!(made.status.code(), Some(1), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&asked).unwrap(),
+        "--version\nmetadata\n",
+        "{said}"
+    );
+}
+
+#[test]
+fn an_added_or_updated_crate_stops_before_it_builds_without_rust() {
+    let bare = Bare::with_git();
+    let source = theirs(bare.root(), true);
+    let url = source.display().to_string();
+    bare.refused(&["add", &url, "--yes"], TOOLS);
+    let unanswered = bare.ext(&["add", &url]);
+    assert_eq!(unanswered.status.code(), Some(1));
+
+    let folder = taken_in(&bare, &source);
+    let had = clean_git(&folder, &["rev-parse", "HEAD"]);
+    written(&source.join("ABOUT.md"), "Keeps snippets.");
+    saved(&source, "Second");
+    bare.refused(&["update", "jar", "--yes"], TOOLS);
+    assert_eq!(clean_git(&folder, &["rev-parse", "HEAD"]), had);
+    assert_eq!(clean_git(&folder, &["status", "--porcelain"]), "");
+}
+
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
 async fn a_data_only_extension_of_yours_loads_its_theme_without_a_fold() {

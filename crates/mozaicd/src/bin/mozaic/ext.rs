@@ -5,8 +5,9 @@ use std::process::ExitCode;
 use mozaicd::Paths;
 use mozaicd::installed::{self, Download, Found};
 
+use crate::doctor::Needs;
 use crate::review::shown_for_link;
-use crate::{git, scaffold};
+use crate::{doctor, git, scaffold};
 
 const FOR_YOURS: [&str; 11] = [
     "customize",
@@ -257,6 +258,9 @@ fn customize(name: &str) -> Result<ExitCode, String> {
             "Mozaic ships no extension named {name} (looked in {})",
             shipped.display()
         ));
+    }
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_make(&shipped)) {
+        return Ok(stopped);
     }
     let folder = scaffold::fresh_folder(&paths, name, &format!("{name} is yours already"))?;
     scaffold::copy_tree(&shipped, &folder, &str::to_owned)?;

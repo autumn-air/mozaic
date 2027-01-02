@@ -34,13 +34,14 @@ mod staging;
 mod storage;
 mod store;
 mod swap;
+mod tools;
 mod update;
 mod upstream;
 mod watch;
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
@@ -48,7 +49,7 @@ use daemon::{Daemon, POOL, absolute_file, socket};
 use mozaic_window::{ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
-const USAGE: &str = "usage: mozaic stop | mozaic health | mozaic build [extension folder] [--into <folder>] [--watch] [--json] [--release] | mozaic build --prepare <extension folder>... [--release] | mozaic build --warm [--release] | mozaic ext list | mozaic ext link <extension folder> [--yes] | mozaic ext unlink <name> | mozaic ext customize <name> | mozaic ext diff <name> | mozaic ext shipped <name> [--tip] | mozaic ext catch-up <name> --start | --repair <key> | --test | --ready | --land | --show | --close | --drop | mozaic ext reset <name> | mozaic ext retire <name> | mozaic ext offer <name> --review <file> [--title <title>] [--update] | mozaic ext offered <name> [--url <url>] [--comments] [--store] | mozaic ext reply <name> --to <id> --body-file <file> [--store] | mozaic ext list-in-store <name> [--check] | mozaic ext listed <name> [--comments] | mozaic ext new <name> [--template <template>] | mozaic ext add <git url> [--rev <commit or tag>] [--build] [--yes] | mozaic ext add <GitHub link or folder> --prebuilt [--rev <tag>] [--expect <sha256>] [--yes] [--json] | mozaic ext update <name> [--rev <commit or tag>] [--yes] | mozaic ext update <download> [--rev <tag>] [--from <folder>] [--expect <sha256>] [--yes] [--json] | mozaic ext update <download> --back [--yes] | mozaic ext reads <name> [on | off] | mozaic ext tools <name> | mozaic ext remove <name> [--forget] [--yes] | mozaic ext bump [extension folder] [--to <version>] | mozaic ext pack [extension folder] [--into <folder>] | mozaic test [extension folder] | mozaic lint [extension folder] | mozaic doctor [--yes | --setup --json] | mozaic setting [<extension> <key> [<value>]] | mozaic storage [--json] | mozaic storage clear-caches [--build] [--yes] | mozaic open <file> | mozaic risk <request> | mozaic mcp [reads | acts] | mozaic <a command an extension adds, such as http> [args]";
+const USAGE: &str = "usage: mozaic stop | mozaic health | mozaic build [extension folder] [--into <folder>] [--watch] [--json] [--release] | mozaic build --prepare <extension folder>... [--release] | mozaic build --warm [--release] | mozaic ext list | mozaic ext link <extension folder> [--yes] | mozaic ext unlink <name> | mozaic ext customize <name> | mozaic ext diff <name> | mozaic ext shipped <name> [--tip] | mozaic ext catch-up <name> --start | --repair <key> | --test | --ready | --land | --show | --close | --drop | mozaic ext reset <name> | mozaic ext retire <name> | mozaic ext offer <name> --review <file> [--title <title>] [--update] | mozaic ext offered <name> [--url <url>] [--comments] [--store] | mozaic ext reply <name> --to <id> --body-file <file> [--store] | mozaic ext list-in-store <name> [--check] | mozaic ext listed <name> [--comments] | mozaic ext new <name> [--template <template>] | mozaic ext add <git url> [--rev <commit or tag>] [--build] [--yes] | mozaic ext add <GitHub link or folder> --prebuilt [--rev <tag>] [--expect <sha256>] [--yes] [--json] | mozaic ext update <name> [--rev <commit or tag>] [--yes] | mozaic ext update <download> [--rev <tag>] [--from <folder>] [--expect <sha256>] [--yes] [--json] | mozaic ext update <download> --back [--yes] | mozaic ext reads <name> [on | off] | mozaic ext tools <name> | mozaic ext remove <name> [--forget] [--yes] | mozaic ext bump [extension folder] [--to <version>] | mozaic ext pack [extension folder] [--into <folder>] | mozaic test [extension folder] | mozaic lint [extension folder] | mozaic doctor [--yes | --building [--json] | --setup --json] | mozaic setting [<extension> <key> [<value>]] | mozaic storage [--json] | mozaic storage clear-caches [--build] [--yes] | mozaic open <file> | mozaic risk <request> | mozaic mcp [reads | acts] | mozaic <a command an extension adds, such as http> [args]";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
@@ -200,7 +201,7 @@ fn extension(args: &[String]) -> Result<(PathBuf, Option<PathBuf>), String> {
 fn test(args: &[String]) -> Result<ExitCode, String> {
     let (folder, repo) = extension(args)?;
     let built = match repo {
-        Some(repo) => Command::new(repo.join("scripts/build-wasm"))
+        Some(repo) => tools::command(repo.join("scripts/build-wasm"))
             .stdin(Stdio::null())
             .current_dir(&repo)
             .status()
@@ -227,7 +228,7 @@ fn test(args: &[String]) -> Result<ExitCode, String> {
         );
         return Ok(ExitCode::SUCCESS);
     }
-    let tested = Command::new("cargo")
+    let tested = tools::command("cargo")
         .stdin(Stdio::null())
         .current_dir(&folder)
         .args(["test", "--quiet", "--manifest-path"])

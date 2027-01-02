@@ -6,7 +6,8 @@ use mozaicd::installed::{self, Download};
 use mozaicd::{BUILDING, Paths};
 
 use crate::bump::package_in;
-use crate::git;
+use crate::doctor::Needs;
+use crate::{doctor, git};
 
 pub const GUIDE: &str = "AGENTS.md";
 const LEFT_BEHIND: [&str; 5] = ["target", ".git", BUILDING, "folds.wasm", "reactor.wasm"];
@@ -33,6 +34,9 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
             source.display()
         )
     })?;
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_make(&source)) {
+        return Ok(stopped);
+    }
     let folder = fresh_folder(&paths, name, "pick another name")?;
     copy_tree(&source, &folder, &|text: &str| {
         renamed(text, &example, name)

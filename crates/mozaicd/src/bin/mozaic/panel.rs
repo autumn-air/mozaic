@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use mozaicd::{BUILDING, Paths, write_workspace_in};
 
@@ -448,7 +447,7 @@ pub fn tested(folder: &Path) -> Result<bool, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
-    Command::new("cargo")
+    crate::tools::command("cargo")
         .stdin(std::process::Stdio::null())
         .current_dir(&shim)
         .args(["test", "--quiet", "--manifest-path"])

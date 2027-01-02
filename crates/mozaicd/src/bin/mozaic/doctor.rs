@@ -1,5 +1,12 @@
+use std::ffi::{OsStr, OsString};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
+
+use mozaicd::Paths;
+
+use crate::clashes::listed;
 
 const YES: &str = "--yes";
 const TARGETS: [&str; 2] = ["wasm32-unknown-unknown", "wasm32-wasip2"];
@@ -11,9 +18,18 @@ const YOUR_AGENT: &str = "Claude in Mozaic";
 const OLDEST_CLAUDE: &str = "2.1.83";
 const SETUP: &str = "--setup";
 const JSON: &str = "--json";
+const ONLY_BUILDING: &str = "--building";
+const APPLES_TOOLS: &str = "Apple's command line tools";
+const INSTALL_APPLES_TOOLS: &str = "xcode-select --install";
+const APPLES_GIT: &str = "/usr/bin/git";
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+const LOOKS: u32 = 360;
+const LACKING: u8 = 4;
+const NO_DOWNLOADS: &str = "RUSTUP_AUTO_INSTALL";
 
 #[derive(Debug, Default)]
 pub struct Found {
+    pub apples_tools: bool,
     pub rustc: Option<String>,
     pub rustup: bool,
     pub targets: Vec<String>,
@@ -129,6 +145,16 @@ fn rust(found: &Found, wanted: &str) -> Check {
     }
 }
 
+fn apples_tools(found: &Found) -> Check {
+    let missing = !found.apples_tools;
+    Check {
+        group: BUILDING,
+        name: APPLES_TOOLS.to_owned(),
+        problem: missing.then(|| "aren't installed".to_owned()),
+        fix: missing.then(|| Fix::Run(INSTALL_APPLES_TOOLS.to_owned())),
+    }
+}
+
 fn targets(found: &Found) -> impl Iterator<Item = Check> + '_ {
     TARGETS.into_iter().map(|target| {
         let added = found.targets.iter().any(|have| have == target);
@@ -143,7 +169,7 @@ fn targets(found: &Found) -> impl Iterator<Item = Check> + '_ {
 
 pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
     let brew = found.brew;
-    let mut checks = vec![rust(found, wanted)];
+    let mut checks = vec![apples_tools(found), rust(found, wanted)];
     checks.extend(targets(found));
     checks.extend([
         Check::found(
@@ -160,7 +186,7 @@ pub fn checks(found: &Found, wanted: &str) -> Vec<Check> {
             BUILDING,
             "git",
             found.git.as_ref(),
-            Fix::Run("xcode-select --install".to_owned()),
+            Fix::Run(INSTALL_APPLES_TOOLS.to_owned()),
         ),
         Check::found(
             YOUR_AGENT,
@@ -260,32 +286,143 @@ fn signed_in(found: &Found) -> Option<Check> {
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct Needs {
+    git: bool,
+    tools: bool,
+}
+
+impl Needs {
+    pub const GIT: Needs = Needs {
+        git: true,
+        tools: false,
+    };
+
+    pub fn to_build(source: &Path) -> Needs {
+        Needs {
+            git: false,
+            tools: source.join("Cargo.toml").is_file() || crate::panel::is_panel(source),
+        }
+    }
+
+    pub fn to_make(source: &Path) -> Needs {
+        Needs {
+            git: true,
+            ..Needs::to_build(source)
+        }
+    }
+}
+
+fn missing(needs: Needs, found: &Found, wanted: &str) -> Vec<String> {
+    let mut missing = Vec::new();
+    if needs.tools {
+        if !found.apples_tools {
+            missing.push(APPLES_TOOLS.to_owned());
+        }
+        missing.extend(missing_rust(found, wanted));
+        if found.wasm_tools.is_none() {
+            missing.push("wasm-tools".to_owned());
+        }
+    }
+    if needs.git && found.git.is_none() {
+        missing.push("git".to_owned());
+    }
+    missing
+}
+
+fn missing_rust(found: &Found, wanted: &str) -> Vec<String> {
+    let Some(version) = &found.rustc else {
+        return vec!["Rust".to_owned()];
+    };
+    if !found.rustup {
+        return Vec::new();
+    }
+    let old = (!at_least(version, wanted)).then(|| format!("Rust {wanted} or newer"));
+    let could_list = !found.targets.is_empty();
+    let targets = TARGETS
+        .into_iter()
+        .filter(|target| could_list && !found.targets.iter().any(|have| have == target))
+        .map(|target| format!("the {target} target"));
+    old.into_iter().chain(targets).collect()
+}
+
+fn lacking(missing: &[String]) -> String {
+    let arent = missing.len() > 1 || missing.iter().any(|name| name == APPLES_TOOLS);
+    format!(
+        "this needs {}, which {} installed; run mozaic doctor {ONLY_BUILDING}",
+        listed(missing),
+        if arent { "aren't" } else { "isn't" }
+    )
+}
+
+pub fn refused(paths: &Paths, needs: Needs) -> Option<ExitCode> {
+    let found = Shell::beside_yours(paths).look_needed(needs);
+    let missing = missing(needs, &found, &wanted_rust(&paths.sdk));
+    if missing.is_empty() {
+        return None;
+    }
+    eprintln!("mozaic ext: {}", lacking(&missing));
+    Some(ExitCode::from(LACKING))
+}
+
+fn git_on(path: &OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .map(|folder| folder.join("git"))
+        .find(|git| {
+            std::fs::metadata(git)
+                .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+        })
+}
+
+fn may_run(git: &Path, apples_tools: bool) -> bool {
+    apples_tools || git != Path::new(APPLES_GIT)
+}
+
+fn waited(mut look: impl FnMut() -> bool, mut sleep: impl FnMut(Duration)) -> bool {
+    for _ in 0..LOOKS {
+        if look() {
+            return true;
+        }
+        sleep(LOOK_EVERY);
+    }
+    look()
+}
+
 struct Shell {
-    path: String,
+    path: OsString,
     dir: PathBuf,
 }
 
 impl Shell {
     fn new(home: &Path, dir: PathBuf) -> Shell {
-        let tools = [".cargo/bin", ".bun/bin", ".local/bin"]
-            .map(|tools| home.join(tools).display().to_string());
-        let path = std::env::var("PATH").unwrap_or_default();
+        let path = std::env::var_os("PATH").unwrap_or_default();
         Shell {
-            path: format!("{}:{path}", tools.join(":")),
+            path: crate::tools::path(home, &path),
             dir,
         }
     }
 
-    fn command(&self, program: &str) -> Command {
+    fn beside_yours(paths: &Paths) -> Shell {
+        let yours = paths.your_extensions();
+        let dir = if yours.is_dir() {
+            yours
+        } else {
+            paths.home.clone()
+        };
+        Shell::new(&paths.home, dir)
+    }
+
+    fn command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
         command.env("PATH", &self.path).current_dir(&self.dir);
         command
     }
 
-    fn said(&self, program: &str, args: &[&str]) -> Option<String> {
+    fn said(&self, program: impl AsRef<OsStr>, args: &[&str]) -> Option<String> {
         let output = self
             .command(program)
             .args(args)
+            .env(NO_DOWNLOADS, "0")
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output()
@@ -294,7 +431,7 @@ impl Shell {
         Some(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
-    fn version(&self, program: &str) -> Option<String> {
+    fn version(&self, program: impl AsRef<OsStr>) -> Option<String> {
         let said = self.said(program, &["--version"])?;
         let line = said.lines().next().unwrap_or_default();
         Some(
@@ -309,16 +446,54 @@ impl Shell {
         )
     }
 
-    fn look(&self) -> Found {
+    fn git(&self, apples_tools: bool) -> Option<String> {
+        let git = git_on(&std::env::var_os("PATH")?)?;
+        let real = git.canonicalize().unwrap_or_else(|_| git.clone());
+        may_run(&real, apples_tools)
+            .then(|| self.version(&git))
+            .flatten()
+    }
+
+    fn look_tools(&self) -> Found {
         Found {
-            rustc: self.version("rustc"),
+            apples_tools: self.apples_tools(),
+            rustc: self.version("cargo").and_then(|_| self.version("rustc")),
             rustup: self.said("rustup", &["--version"]).is_some(),
             targets: self
                 .said("rustup", &["target", "list", "--installed"])
                 .map(|listed| listed.lines().map(str::to_owned).collect())
                 .unwrap_or_default(),
             wasm_tools: self.version("wasm-tools"),
-            git: self.version("git"),
+            ..Found::default()
+        }
+    }
+
+    fn look_needed(&self, needs: Needs) -> Found {
+        let found = if needs.tools {
+            self.look_tools()
+        } else {
+            Found {
+                apples_tools: self.apples_tools(),
+                ..Found::default()
+            }
+        };
+        Found {
+            git: needs.git.then(|| self.git(found.apples_tools)).flatten(),
+            ..found
+        }
+    }
+
+    fn look_building(&self) -> Found {
+        let found = self.look_tools();
+        Found {
+            git: self.git(found.apples_tools),
+            brew: self.said("brew", &["--version"]).is_some(),
+            ..found
+        }
+    }
+
+    fn look(&self) -> Found {
+        Found {
             node: self.version("node"),
             npm: self.version("npm"),
             claude: self.version("claude"),
@@ -328,7 +503,7 @@ impl Shell {
             docker: self.version("docker"),
             container: self.version("container"),
             bun: self.version("bun"),
-            brew: self.said("brew", &["--version"]).is_some(),
+            ..self.look_building()
         }
     }
 
@@ -346,6 +521,10 @@ impl Shell {
             brew: self.said("brew", &["--version"]).is_some(),
             ..Found::default()
         }
+    }
+
+    fn apples_tools(&self) -> bool {
+        self.said("xcode-select", &["-p"]).is_some()
     }
 
     fn run(&self, line: &str) -> bool {
@@ -394,6 +573,18 @@ pub fn setup_json(found: &Found) -> String {
     serde_json::Value::Array(setup).to_string()
 }
 
+fn building(found: &Found, wanted: &str) -> Vec<Check> {
+    checks(found, wanted)
+        .into_iter()
+        .filter(Check::required)
+        .collect()
+}
+
+fn building_json(found: &Found, wanted: &str) -> String {
+    let building = building(found, wanted).iter().map(json_of).collect();
+    serde_json::Value::Array(building).to_string()
+}
+
 fn shown(checks: &[Check]) {
     let mut group = "";
     for check in checks {
@@ -416,9 +607,16 @@ fn shown(checks: &[Check]) {
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
-    let yes = match args {
-        [] => false,
-        [flag] if flag == YES => true,
+    let shell = Shell::beside_yours(&paths);
+    let wanted = wanted_rust(&paths.sdk);
+    let (only_building, yes) = match args {
+        [] => (false, false),
+        [flag] if flag == YES => (false, true),
+        [flag] if flag == ONLY_BUILDING => (true, false),
+        [only, json] if only == ONLY_BUILDING && json == JSON => {
+            println!("{}", building_json(&shell.look_building(), &wanted));
+            return Ok(ExitCode::SUCCESS);
+        }
         [setup, json] if setup == SETUP && json == JSON => {
             let shell = Shell::new(&paths.home, paths.home.clone());
             println!("{}", setup_json(&shell.look_setup()));
@@ -426,15 +624,14 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let yours = paths.your_extensions();
-    let dir = if yours.is_dir() {
-        yours
-    } else {
-        paths.home.clone()
+    let look = || {
+        if only_building {
+            building(&shell.look_building(), &wanted)
+        } else {
+            checks(&shell.look(), &wanted)
+        }
     };
-    let shell = Shell::new(&paths.home, dir);
-    let wanted = wanted_rust(&paths.sdk);
-    let first = checks(&shell.look(), &wanted);
+    let first = look();
     shown(&first);
     let offered: Vec<&String> = first
         .iter()
@@ -455,12 +652,17 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             ran = true;
             if !shell.run(line) {
                 println!("`{line}` didn't finish; its output above says why.");
+            } else if line == INSTALL_APPLES_TOOLS {
+                println!("Waiting for Apple's installer to finish. Press Ctrl-C to stop.");
+                if !waited(|| shell.apples_tools(), std::thread::sleep) {
+                    println!("Apple's installer hasn't finished after 30 minutes.");
+                }
             }
         }
     }
     let last = if ran {
         println!();
-        let again = checks(&shell.look(), &wanted);
+        let again = look();
         shown(&again);
         again
     } else {
@@ -486,6 +688,7 @@ mod tests {
     fn ready() -> Found {
         let have = |version: &str| Some(version.to_owned());
         Found {
+            apples_tools: true,
             rustc: have("1.99.1"),
             rustup: true,
             targets: TARGETS.map(str::to_owned).to_vec(),
@@ -541,6 +744,195 @@ mod tests {
             all.iter()
                 .filter(|check| check.problem.is_some())
                 .all(|check| !check.required())
+        );
+    }
+
+    #[test]
+    fn apples_tools_come_first_since_rusts_linker_needs_them() {
+        let found = Found {
+            apples_tools: false,
+            git: None,
+            ..ready()
+        };
+        let install = || Some(Fix::Run("xcode-select --install".to_owned()));
+        assert_eq!(
+            problems(&found),
+            [
+                ("Apple's command line tools".to_owned(), install()),
+                ("git".to_owned(), install()),
+            ]
+        );
+        assert_eq!(checks(&found, "1.99")[0].name, "Apple's command line tools");
+    }
+
+    #[test]
+    fn apples_git_runs_only_once_its_tools_are_there_and_another_git_always_does() {
+        assert!(!may_run(Path::new("/usr/bin/git"), false));
+        assert!(may_run(Path::new("/usr/bin/git"), true));
+        assert!(may_run(Path::new("/opt/homebrew/bin/git"), false));
+    }
+
+    #[test]
+    fn git_is_the_first_one_on_the_path_that_can_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = |folder: &str, mode: u32| {
+            let git = dir.path().join(folder).join("git");
+            std::fs::create_dir_all(git.parent().unwrap()).unwrap();
+            std::fs::write(&git, "").unwrap();
+            std::fs::set_permissions(&git, PermissionsExt::from_mode(mode)).unwrap();
+            git
+        };
+        git("plain", 0o644);
+        let first = git("first", 0o755);
+        git("second", 0o755);
+        let path = |folders: &[&str]| {
+            std::env::join_paths(folders.iter().map(|folder| dir.path().join(folder))).unwrap()
+        };
+        assert_eq!(
+            git_on(&path(&["missing", "plain", "first", "second"])),
+            Some(first)
+        );
+        assert_eq!(git_on(&path(&["missing", "plain"])), None);
+    }
+
+    #[test]
+    fn the_wait_for_apples_installer_looks_every_five_seconds_and_gives_up_after_half_an_hour() {
+        let mut looks = 0;
+        let mut slept = Duration::ZERO;
+        assert!(waited(
+            || {
+                looks += 1;
+                looks == 4
+            },
+            |time| slept += time
+        ));
+        assert_eq!(slept, Duration::from_secs(15));
+        let mut slept = Duration::ZERO;
+        assert!(!waited(|| false, |time| slept += time));
+        assert_eq!(slept, Duration::from_secs(30 * 60));
+    }
+
+    fn source(files: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        for file in files {
+            std::fs::write(dir.path().join(file), "").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn a_crate_and_a_panel_need_the_tools_and_data_alone_needs_only_git() {
+        let krate = source(&["mozaic.toml", "Cargo.toml", "src/lib.rs"]);
+        let panel = source(&["mozaic.toml", "panel.wit", "src/panel.rs"]);
+        let data = source(&["mozaic.toml"]);
+        let nothing = Found::default();
+        let all = ["Apple's command line tools", "Rust", "wasm-tools", "git"];
+        for compiled in [&krate, &panel] {
+            assert_eq!(
+                missing(Needs::to_make(compiled.path()), &nothing, "1.99"),
+                all
+            );
+            assert_eq!(
+                missing(Needs::to_build(compiled.path()), &nothing, "1.99"),
+                all[..3]
+            );
+            assert!(missing(Needs::to_make(compiled.path()), &ready(), "1.99").is_empty());
+        }
+        assert_eq!(
+            missing(Needs::to_make(data.path()), &nothing, "1.99"),
+            ["git"]
+        );
+        assert!(missing(Needs::to_build(data.path()), &nothing, "1.99").is_empty());
+        assert_eq!(missing(Needs::GIT, &nothing, "1.99"), ["git"]);
+    }
+
+    #[test]
+    fn rust_without_rustup_is_trusted_and_with_it_has_to_be_new_and_have_its_targets() {
+        let tools = Needs {
+            git: false,
+            tools: true,
+        };
+        let old = Found {
+            rustc: Some("1.85.0".to_owned()),
+            targets: vec!["wasm32-unknown-unknown".to_owned()],
+            ..ready()
+        };
+        assert_eq!(
+            missing(tools, &old, "1.99"),
+            ["Rust 1.99 or newer", "the wasm32-wasip2 target"]
+        );
+        let without_rustup = Found {
+            rustup: false,
+            targets: Vec::new(),
+            ..old
+        };
+        assert!(missing(tools, &without_rustup, "1.99").is_empty());
+        let unlisted = Found {
+            targets: Vec::new(),
+            ..ready()
+        };
+        assert!(missing(tools, &unlisted, "1.99").is_empty());
+    }
+
+    #[test]
+    fn what_a_command_lacks_is_one_sentence_that_points_to_doctor() {
+        let said = |names: &[&str]| {
+            lacking(
+                &names
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            said(&["Rust", "wasm-tools"]),
+            "this needs Rust and wasm-tools, which aren't installed; run mozaic doctor --building"
+        );
+        assert_eq!(
+            said(&["git"]),
+            "this needs git, which isn't installed; run mozaic doctor --building"
+        );
+        assert_eq!(
+            said(&["Apple's command line tools"]),
+            "this needs Apple's command line tools, which aren't installed; run mozaic doctor --building"
+        );
+    }
+
+    #[test]
+    fn the_building_list_is_json_of_that_group_alone() {
+        let found = Found {
+            wasm_tools: None,
+            node: None,
+            ..ready()
+        };
+        let listed: serde_json::Value =
+            serde_json::from_str(&building_json(&found, "1.99")).unwrap();
+        let names: Vec<&str> = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Apple's command line tools",
+                "Rust 1.99.1",
+                "wasm32-unknown-unknown target",
+                "wasm32-wasip2 target",
+                "wasm-tools",
+                "git 2.50.1"
+            ]
+        );
+        assert_eq!(
+            listed[4],
+            serde_json::json!({
+                "name": "wasm-tools",
+                "problem": "isn't installed",
+                "fix": { "run": "brew install wasm-tools" },
+                "optional": false
+            })
         );
     }
 

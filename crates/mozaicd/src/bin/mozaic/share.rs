@@ -6,11 +6,12 @@ use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
 use semver::Version;
 
 use crate::bump::{Package, package_in, package_of, package_wit, read, wit_dirs};
+use crate::doctor::Needs;
 use crate::forget;
 use crate::pins;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
-use crate::{git, prebuilt, prompt, staging, update};
+use crate::{doctor, git, prebuilt, prompt, staging, update};
 
 const YES: &str = "--yes";
 const REV: &str = "--rev";
@@ -299,6 +300,9 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         rev,
     } = given(args)?;
     let paths = paths()?;
+    if let Some(stopped) = doctor::refused(&paths, Needs::GIT) {
+        return Ok(stopped);
+    }
     let (staged, package, source) = staged(&paths, url, rev)?;
     let name = package.short.clone();
     let folder = paths.your_extensions().join(&name);
@@ -324,6 +328,9 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         ),
     ) {
         return Ok(ExitCode::from(1));
+    }
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_build(&staged.folder)) {
+        return Ok(stopped);
     }
     let review = built(&paths, &staged)?;
     print!("{}", shown(&review, None));
@@ -432,6 +439,9 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
     if metadata.file_type().is_symlink() {
         return Err(format!("{name} is linked, so it changes when you build it"));
     }
+    if let Some(stopped) = doctor::refused(&paths, Needs::GIT) {
+        return Ok(stopped);
+    }
     let url = git::run(&folder, &["remote", "get-url", "origin"]).map_err(|_| {
         format!("{name} wasn't added from a git URL, so there's nothing to update it from")
     })?;
@@ -466,6 +476,9 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
         ),
     ) {
         return Ok(ExitCode::from(1));
+    }
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_build(&staged.folder)) {
+        return Ok(stopped);
     }
     let before = reviewed(&paths, &folder)?;
     let after = built(&paths, &staged)?;
