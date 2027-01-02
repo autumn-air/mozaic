@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use mozaicd::{BUILDING, Paths, write_workspace_in};
 
 use crate::build::{
-    Cargo, Problems, Profile, REACTOR_BUILD, Report, built, copy_description, mark_building,
+    Cargo, Packing, Problems, Profile, REACTOR_BUILD, Report, built, copy_description,
+    mark_building,
 };
 
 pub const SOURCE: &str = "panel.wit";
@@ -188,6 +188,14 @@ pub fn installed(source: &str) -> Result<Installed, String> {
     })
 }
 
+pub fn wit_of(folder: &Path) -> Result<String, String> {
+    if is_panel(folder) {
+        let source = crate::bump::read(&folder.join(SOURCE))?;
+        return installed(&source).map(|made| made.text);
+    }
+    crate::bump::read(&crate::bump::package_wit(folder)?)
+}
+
 pub fn write_installed(folder: &Path) -> Result<Installed, String> {
     let source = crate::bump::read(&folder.join(SOURCE))?;
     let made = installed(&source)?;
@@ -291,18 +299,62 @@ fn write_shim(paths: &Paths, folder: &Path, made: &Installed) -> Result<PathBuf,
     Ok(shim)
 }
 
-fn prebuilt_reactor(paths: &Paths, report: Report, profile: Profile) -> Result<PathBuf, Problems> {
+fn reactor_cargo<'a>(
+    paths: &'a Paths,
+    krate: &'a Path,
+    report: Report,
+    profile: Profile,
+    packing: Option<&'a Packing>,
+) -> Cargo<'a> {
+    Cargo::new(
+        krate,
+        &paths.sdk,
+        reactor_target(paths, packing),
+        report,
+        profile,
+        packing,
+    )
+}
+
+fn reactor_target(paths: &Paths, packing: Option<&Packing>) -> PathBuf {
+    packing
+        .map_or_else(
+            || paths.cache.join("build"),
+            |packing| packing.target.clone(),
+        )
+        .join(REACTOR_BUILD)
+}
+
+fn prebuilt_reactor(
+    paths: &Paths,
+    report: Report,
+    profile: Profile,
+    packing: Option<&Packing>,
+) -> Result<PathBuf, Problems> {
     let krate = paths.sdk.join(REACTOR_CRATE);
-    let target = paths.cache.join("build").join(REACTOR_BUILD);
-    Cargo::new(&krate, &paths.sdk, target.clone(), report, profile).build(
+    let cargo = reactor_cargo(paths, &krate, report, profile, packing);
+    cargo.build(
+        cargo.command(REACTOR_TARGET_TRIPLE, &[], None),
         REACTOR_TARGET_TRIPLE,
-        &[],
-        None,
     )?;
-    Ok(target
+    Ok(reactor_target(paths, packing)
         .join(REACTOR_TARGET_TRIPLE)
         .join(profile.name())
         .join("mozaic_panel_reactor.wasm"))
+}
+
+fn working_in(paths: Paths, packing: Option<&Packing>) -> Paths {
+    match packing {
+        Some(packing) => Paths {
+            cache: packing.target.clone(),
+            ..paths
+        },
+        None => paths,
+    }
+}
+
+fn opens(first: bool, packing: Option<&Packing>) -> bool {
+    first && packing.is_none()
 }
 
 pub fn built_panel(
@@ -310,16 +362,34 @@ pub fn built_panel(
     into: &Path,
     report: Report,
     profile: Profile,
+    packing: Option<&Packing>,
 ) -> Result<(), Problems> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let first = !into.join("folds.wasm").is_file();
+    let made = built_unopened(folder, into, report, profile, packing)?;
+    if opens(first, packing) {
+        open_beside_terminal(&made.package);
+    }
+    Ok(())
+}
+
+pub fn built_unopened(
+    folder: &Path,
+    into: &Path,
+    report: Report,
+    profile: Profile,
+    packing: Option<&Packing>,
+) -> Result<Installed, Problems> {
+    let paths = working_in(
+        crate::folders::paths().map_err(|error| format!("{error:#}"))?,
+        packing,
+    );
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
     std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
-    let first = !into.join("folds.wasm").is_file();
     mark_building(into)?;
     let marker = Marker(into.join(BUILDING));
-    let reactor = prebuilt_reactor(&paths, report, profile)?;
-    built(&shim, &shim, report, profile)?;
+    let reactor = prebuilt_reactor(&paths, report, profile, packing)?;
+    built(&shim, &shim, report, profile, packing)?;
     let wit = into.join("wit");
     std::fs::create_dir_all(&wit).map_err(|error| format!("{}: {error}", wit.display()))?;
     let name = format!("{}.wit", made.short);
@@ -331,10 +401,7 @@ pub fn built_panel(
         copy_description(folder, into)?;
     }
     drop(marker);
-    if first {
-        open_beside_terminal(&made.package);
-    }
-    Ok(())
+    Ok(made)
 }
 
 fn blocking<T>(future: impl std::future::Future<Output = T>) -> Result<T, String> {
@@ -396,10 +463,10 @@ impl Drop for Marker {
 }
 
 pub fn tested(folder: &Path) -> Result<bool, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
-    Command::new("cargo")
+    crate::tools::command("cargo")
         .stdin(std::process::Stdio::null())
         .current_dir(&shim)
         .args(["test", "--quiet", "--manifest-path"])
@@ -415,6 +482,7 @@ mod tests {
     use mozaic_witgen::{Catalog, WitPackage};
 
     use super::*;
+    use crate::build::Folders;
 
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -486,6 +554,18 @@ mod tests {
     }
 
     #[test]
+    fn a_panels_wit_is_read_from_its_source_before_anything_is_built() {
+        let panel = repo().join("templates/panel");
+        assert!(!panel.join("wit").exists());
+        assert_eq!(
+            wit_of(&panel).unwrap(),
+            installed(&template()).unwrap().text
+        );
+        let theme = repo().join("templates/theme");
+        assert!(wit_of(&theme).unwrap().contains("package me:dusk@"));
+    }
+
+    #[test]
     fn a_folder_is_a_panel_when_it_has_panel_code_and_no_crate() {
         assert!(is_panel(&repo().join("templates/panel")));
         assert!(!is_panel(&repo().join("templates/data-panel")));
@@ -516,5 +596,52 @@ mod tests {
             .unwrap()
             .1;
         assert!(build.contains("\"wit/tally.wit\""), "{build}");
+    }
+
+    #[test]
+    fn packing_a_panel_replaces_this_macs_folders_in_its_reactor_and_builds_apart() {
+        let paths = Paths::under(Path::new("/Users/kim"), Path::new("/Apps/sdk"));
+        let packing = Packing {
+            target: PathBuf::from("/Users/kim/cache/packing"),
+            folders: Folders::new(vec![(PathBuf::from("/Users/kim"), "/home")]),
+        };
+        let krate = paths.sdk.join(REACTOR_CRATE);
+        let command = reactor_cargo(
+            &paths,
+            &krate,
+            Report::Human,
+            Profile::Release,
+            Some(&packing),
+        )
+        .command(REACTOR_TARGET_TRIPLE, &[], None);
+        let flags = command
+            .get_envs()
+            .find(|(name, _)| *name == "CARGO_ENCODED_RUSTFLAGS")
+            .and_then(|(_, flags)| flags?.to_str());
+        assert_eq!(flags, Some("--remap-path-prefix=/Users/kim=/home"));
+        let into = "/Users/kim/cache/packing/reactor/build";
+        assert!(command.get_args().any(|arg| arg == into), "{command:?}");
+
+        let shims = working_in(paths.clone(), Some(&packing));
+        assert_eq!(
+            shim_folder(&shims, Path::new("/yours/tally")),
+            Path::new("/Users/kim/cache/packing/panels/tally")
+        );
+        let usual = working_in(paths, None);
+        assert_eq!(
+            shim_folder(&usual, Path::new("/yours/tally")),
+            Path::new("/Users/kim/cache/panels/tally")
+        );
+    }
+
+    #[test]
+    fn a_panel_opens_after_its_first_build_and_never_when_its_packed() {
+        let packing = Packing {
+            target: PathBuf::from("/cache/packing"),
+            folders: Folders::new(Vec::new()),
+        };
+        assert!(opens(true, None));
+        assert!(!opens(false, None));
+        assert!(!opens(true, Some(&packing)));
     }
 }

@@ -13,6 +13,7 @@ license = "Apache-2.0"
 alacritty_terminal = "0.26.0"
 anyhow = "1.0.104"
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+flate2 = "1.1.9"
 futures = { version = "0.3.34", default-features = false, features = ["executor", "std"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 mozaic-agent = { path = "crates/mozaic-agent" }
@@ -60,6 +61,7 @@ semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sha2 = "0.10.9"
+tar = { version = "0.4.46", default-features = false }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-tungstenite = "0.30.0"

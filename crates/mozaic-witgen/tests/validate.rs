@@ -1,11 +1,27 @@
 mod common;
 
+#[allow(dead_code)]
+mod newer {
+    include!("generated/mozaic_options.rs");
+}
+
 use mozaic_witgen::{Invalid, Validator};
 use serde_json::Value;
 use wit_parser::{Resolve, Type};
 
 fn validator(name: &str) -> Validator {
     common::type_validator("tests/fixtures/terminal.wit", name)
+}
+
+fn validator_in(wit: &str, name: &str) -> anyhow::Result<Validator> {
+    let mut resolve = Resolve::default();
+    resolve.push_str("inline.wit", wit)?;
+    let (id, _) = resolve
+        .types
+        .iter()
+        .find(|(_, def)| def.name.as_deref() == Some(name))
+        .unwrap();
+    Validator::new(&resolve, Type::Id(id))
 }
 
 fn json(text: &str) -> Value {
@@ -60,18 +76,37 @@ fn a_list_item_is_named_by_its_index() {
 
 #[test]
 fn types_without_a_json_encoding_are_refused_up_front() {
-    let mut resolve = Resolve::default();
-    resolve
-        .push_str(
-            "nested.wit",
-            "package t:nested; interface i { record r { a: option<option<u8>> } }",
-        )
-        .unwrap();
-    let (id, _) = resolve
-        .types
-        .iter()
-        .find(|(_, def)| def.name.as_deref() == Some("r"))
-        .unwrap();
-    let error = Validator::new(&resolve, Type::Id(id)).err().unwrap();
+    let error = validator_in(
+        "package t:nested; interface i { record r { a: option<option<u8>> } }",
+        "r",
+    )
+    .err()
+    .unwrap();
     assert!(error.to_string().contains("option<option<T>>"), "{error}");
+}
+
+#[test]
+fn a_new_optional_field_passes_an_older_shape_until_it_has_a_value() {
+    let older = validator_in(
+        "package mozaic:options@0.1.0; interface types { flags marks { bold } record row { label: string, marks: marks } }",
+        "row",
+    )
+    .unwrap();
+    let written = |note| {
+        serde_json::to_value(newer::Row {
+            label: "x".into(),
+            note,
+            aliased: None,
+            marks: newer::Marks::default(),
+        })
+        .unwrap()
+    };
+    assert_eq!(older.validate(&written(None)), Ok(()));
+    assert_eq!(
+        older.validate(&written(Some("n".into()))),
+        Err(Invalid {
+            path: ".".into(),
+            reason: "unknown key `note`".into(),
+        })
+    );
 }

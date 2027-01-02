@@ -105,6 +105,10 @@ fn config(paths: &Paths) -> anyhow::Result<String> {
         "MOZAIC_EXTENSIONS".into(),
         Value::String(paths.your_extensions().display().to_string()),
     );
+    env.insert(
+        "MOZAIC_INSTALLED".into(),
+        Value::String(paths.installed().display().to_string()),
+    );
     let mut out = Table::new();
     out.insert("build".into(), Value::Table(build));
     out.insert("env".into(), Value::Table(env));
@@ -174,6 +178,10 @@ mod tests {
         assert_eq!(
             config["env"]["MOZAIC_EXTENSIONS"].as_str(),
             Some(yours.display().to_string().as_str())
+        );
+        assert_eq!(
+            config["env"]["MOZAIC_INSTALLED"].as_str(),
+            Some(paths.installed().display().to_string().as_str())
         );
         assert!(yours.join("Cargo.lock").is_file());
     }

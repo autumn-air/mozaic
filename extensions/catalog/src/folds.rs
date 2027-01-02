@@ -2,20 +2,22 @@ use crate::mozaic_catalog::{
     AboutRead, AboutReply, ChangeKeyReply, ChangeOpened, ChangePanelReply, ChangedFile, Checkout,
     CheckoutNoted, CommentsNoted, CoreChangesNoted, Extension, ExtensionRestarted,
     ExtensionStopped, ExtensionsLoaded, FeaturesRead, Fold, InstalledReply, KeptPanelsReply,
-    LoadProblemsReply, NoteProgress, Offered, Outcome, PanelFound, PanelKept, PanelLetGo, Preview,
-    PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted, SavedScript,
-    SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted, Shown, ShownMe,
-    ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead, StoresFetched,
-    Template, TemplatesFound, Upcasters, Upstream, Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0,
-    v0_6_0, v0_7_0,
+    LoadProblemsReply, NoteProgress, NotedUpdates, Offered, Outcome, PanelFound, PanelKept,
+    PanelLetGo, Preview, PreviewNoted, Progress, ProgressDropped, ProgressNoted, ReadsNoted,
+    SavedScript, SavedScriptsNoted, SectionReply, ShowMeAsked, ShowMeFailed, ShowMeInterrupted,
+    Shown, ShownMe, ShowsRead, Source, Stop, StoppedExtensionsReply, Store, StoreAboutRead,
+    StoresFetched, Template, TemplatesFound, Upcasters, UpdateNotesReply, UpdatesNoted, Upstream,
+    Used, v0_1_0, v0_2_0, v0_3_0, v0_4_0, v0_5_0, v0_6_0, v0_7_0,
 };
 use crate::showme::Kept;
 use mozaic_ui::Here;
 use mozaic_wit_json::Event;
 use serde::{Deserialize, Serialize};
 
+use crate::folder;
 use crate::page;
 use crate::store_page;
+use crate::updates::Noted;
 
 const KEPT_ABOUTS: usize = 20;
 
@@ -65,6 +67,8 @@ pub struct Catalog {
     panels: Vec<PanelFound>,
     #[serde(default)]
     kept_panels: Vec<String>,
+    #[serde(default)]
+    updates: Option<NotedUpdates>,
 }
 
 impl Fold for Catalog {
@@ -73,6 +77,11 @@ impl Fold for Catalog {
             extensions,
             problems,
         } = event.payload;
+        self.panels.retain(|panel| {
+            extensions
+                .iter()
+                .any(|each| each.pkg == panel.pkg && !folder::is_download(each))
+        });
         self.extensions = extensions;
         self.problems = problems.unwrap_or_default();
         Ok(())
@@ -229,6 +238,11 @@ impl Fold for Catalog {
         Ok(())
     }
 
+    fn updates_noted(&mut self, event: Event<UpdatesNoted>) -> Result<(), String> {
+        self.updates = Some(event.payload.noted_updates);
+        Ok(())
+    }
+
     fn panel_let_go(&mut self, event: Event<PanelLetGo>) -> Result<(), String> {
         let PanelLetGo { pkg } = event.payload;
         self.panels.retain(|each| each.pkg != pkg);
@@ -238,6 +252,13 @@ impl Fold for Catalog {
 
     fn kept_panels(&self) -> KeptPanelsReply {
         self.kept_panels.clone()
+    }
+
+    fn update_notes(&self) -> UpdateNotesReply {
+        self.updates.clone().unwrap_or_else(|| NotedUpdates {
+            checked: String::new(),
+            updates: Vec::new(),
+        })
     }
 
     fn installed(&self) -> InstalledReply {
@@ -297,6 +318,7 @@ impl Fold for Catalog {
             panels: &self.panels,
             kept_panels: &self.kept_panels,
             scripts: &self.scripts,
+            updates: self.updates.as_ref().map_or_else(Noted::default, Noted::of),
             store: store_page::Known {
                 stores: &self.stores,
                 fetched: self.fetched.as_deref(),
@@ -323,10 +345,8 @@ fn copy_panel(
 ) -> Option<Vec<mozaic_ui::Block>> {
     let progress = progress
         .iter()
-        .find(|each| crate::folder::name(&each.folder) == name)?;
-    let shipped = extensions.iter().find(|extension| {
-        page::name(&extension.pkg) == name || crate::folder::name(&extension.folder) == name
-    })?;
+        .find(|each| folder::name(&each.folder) == name)?;
+    let shipped = folder::changing(extensions, name)?;
     let made = shipped.source != Source::Shipped && !shipped.replaces_shipped;
     let shown = Extension {
         source: if made { shipped.source } else { Source::Yours },
@@ -731,6 +751,51 @@ mod tests {
         assert!(folded.state.load_problems().is_empty());
     }
 
+    fn update(name: &str, state: &str) -> Value {
+        json!({"name": name, "folder": "/data/installed/kim-git", "from": "https://github.com/kim/git", "have": "0.3.0", "haveId": "aa", "latest": "0.4.0", "id": "bb", "state": state})
+    }
+
+    #[test]
+    fn the_updates_noted_last_replace_the_ones_before_and_read_back_whole() {
+        let mut folded = folded();
+        assert_eq!(
+            folded.ask("update-notes", json!({})),
+            json!({"checked": "", "updates": []})
+        );
+        folded.fold(
+            "updates-noted",
+            json!({"notedUpdates": {"checked": "Jan 1, 09:12", "updates": [update("kim:git", "ready"), update("jar", "held")]}}),
+        );
+        let later = json!({"checked": "Jan 2, 09:12", "updates": [update("kim:git", "current")]});
+        folded.fold("updates-noted", json!({"notedUpdates": later}));
+        assert_eq!(folded.ask("update-notes", json!({})), later);
+    }
+
+    #[test]
+    fn the_list_is_drawn_with_the_updates_that_were_noted() {
+        let mut folded = folded();
+        let mut git = loaded("kim:git");
+        git["source"] = json!("yours");
+        git["folder"] = json!("/data/installed/kim-git");
+        folded.fold("extensions-loaded", json!({"extensions": [git]}));
+        folded.fold(
+            "updates-noted",
+            json!({"notedUpdates": {"checked": "Jan 1, 09:12", "updates": [update("kim:git", "ready")]}}),
+        );
+        let here =
+            json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/me"}});
+        let drawn = folded.ask("section", here).to_string();
+        assert!(drawn.contains("1 update · checked Jan 1, 09:12"), "{drawn}");
+    }
+
+    #[test]
+    fn a_state_from_before_updates_were_noted_still_reads() {
+        let mut state = serde_json::to_value(Catalog::default()).unwrap();
+        state.as_object_mut().unwrap().remove("updates").unwrap();
+        let read: Catalog = serde_json::from_value(state).unwrap();
+        assert!(read.update_notes().updates.is_empty());
+    }
+
     #[test]
     fn an_extension_stays_stopped_until_it_is_noted_running_again() {
         let mut folded = folded();
@@ -1066,6 +1131,66 @@ mod tests {
         let blocks = folded.ask("change-panel", json!({}));
         let blocks = blocks.as_array().unwrap();
         assert_eq!(blocks[0]["title"], "On its way to the store");
+    }
+
+    #[test]
+    fn the_your_change_panel_draws_a_fork_by_its_folders_name() {
+        let mut folded = folded();
+        let in_folder = |pkg: &str, folder: &str| {
+            let mut made = loaded(pkg);
+            made["source"] = json!("yours");
+            made["folder"] = json!(folder);
+            made
+        };
+        folded.fold(
+            "extensions-loaded",
+            json!({"extensions": [
+                loaded("mozaic:git"),
+                in_folder("kim:git", "/me/extensions/kim-git-fork"),
+                in_folder("kim:queue", "/data/installed/kim-queue"),
+                in_folder("me:tasks", "/me/extensions/queue"),
+            ]}),
+        );
+        for name in ["kim-git-fork", "queue"] {
+            let folder = format!("/me/extensions/{name}");
+            folded.fold("change-opened", json!({"name": name}));
+            let noted = json!({"progress": {"folder": folder, "building": false, "built": null, "tested": null, "changes": null, "newer": null, "upstream": null, "kept": null, "reviewed": false, "inStore": false}});
+            folded.fold("progress-noted", noted);
+            let blocks = folded.ask("change-panel", json!({}));
+            assert_eq!(blocks[0]["title"], "On its way to the store", "{name}");
+        }
+    }
+
+    #[test]
+    fn a_panel_you_removed_isnt_one_of_your_panels_when_its_package_is_downloaded_and_forked() {
+        let mut folded = folded();
+        let mut tally = loaded("kim:tally");
+        tally["source"] = json!("yours");
+        let mut load = |folder: &str, panel: bool| {
+            tally["folder"] = json!(folder);
+            folded.fold("extensions-loaded", json!({"extensions": [&tally]}));
+            if panel {
+                folded.fold("panel-found", json!({"pkg": "kim:tally", "changed": "1"}));
+            }
+            let here =
+                json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/me"}});
+            let listing = folded.ask("section", here);
+            let blocks = listing.as_array().unwrap();
+            let entry = blocks
+                .iter()
+                .find_map(|block| block["entries"].as_array()?.first())
+                .unwrap();
+            (entry["group"].clone(), entry["menu"].clone())
+        };
+        let (group, menu) = load("/me/extensions/tally", true);
+        assert_eq!(group, "Your panels");
+        assert_eq!(menu[0]["label"], "Let go");
+        for (folder, group) in [
+            ("/data/installed/kim-tally", "Downloaded"),
+            ("/me/extensions/tally", "Yours"),
+        ] {
+            assert_eq!(load(folder, false), (json!(group), json!([])), "{folder}");
+        }
     }
 
     #[test]

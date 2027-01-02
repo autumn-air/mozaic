@@ -12,7 +12,7 @@ const STREAM: &str = crate::mozaic_devtools::PACKAGE;
 const ATTENTION: &str = mozaic_attention::PACKAGE;
 const CATALOG: &str = mozaic_catalog::PACKAGE;
 const SHOW: &str = "mozaic:catalog/show";
-const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+pub const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS: u32 = 60 * 60 * 1000;
 
 pub fn now() -> u64 {

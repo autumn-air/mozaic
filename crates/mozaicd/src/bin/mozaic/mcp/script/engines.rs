@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use mozaicd::short_name;
+use mozaicd::installed;
 
 use crate::engines::{self, Row};
 use crate::pins;
@@ -32,7 +32,7 @@ impl Declared {
             .map_err(|why| format!("{} can't run: {why}", self.said()))?;
         let key = engines::key(&self.row.language);
         if *added && !pins::confirmed(folder, &key, &engines::defined(&self.row, Ok(&wasm))) {
-            let name = short_name(&self.found.package);
+            let name = installed::named(folder, &self.found.package);
             return Err(format!(
                 "{} isn't confirmed, so nothing runs on it. The person can read it and confirm it with `mozaic ext tools {name}` in a terminal of their own",
                 self.said()
@@ -46,14 +46,12 @@ pub fn declared(found: &[Found]) -> Vec<Declared> {
     found
         .iter()
         .flat_map(|found| {
-            let manifest = std::fs::read_to_string(found.folder.join("mozaic.toml"))
-                .ok()
-                .and_then(|text| text.parse::<toml::Table>().ok())
-                .unwrap_or_default();
-            engines::rows(&manifest).into_iter().map(|row| Declared {
-                found: found.clone(),
-                row,
-            })
+            engines::rows_in(&found.folder)
+                .into_iter()
+                .map(|row| Declared {
+                    found: found.clone(),
+                    row,
+                })
         })
         .collect()
 }

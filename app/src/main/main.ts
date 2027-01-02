@@ -21,7 +21,7 @@ import {
 } from "electron"
 import type { OpensOutside } from "../generated/mozaic_ui.ts"
 import { type Bounds, keepOnScreen, MIN_SIZE, readBounds, writeBounds } from "./bounds.ts"
-import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "./daemon.ts"
+import { ensureDaemon, mozaicBeside, place, reconnectWhenBack, type Starting, stopDaemon } from "./daemon.ts"
 import { isEdit } from "./edits.ts"
 import { type Fitted, fitted } from "./fitPicture.ts"
 import { type HelpItem, isHelpItems } from "./help.ts"
@@ -49,7 +49,9 @@ import { relay } from "./relay.ts"
 import { type Fingerprint, nextStep, readFingerprint, watchBuilds } from "./reload.ts"
 import { lookAtSetup } from "./setup.ts"
 import { isShortcuts, type Shortcuts } from "./shortcuts.ts"
+import { GETTING_READY, openStartingWindow, startingWindow } from "./startingWindow.ts"
 import {
+  daemonStopAttempts,
   daemonWaitAttempts,
   isTestWindow,
   leftBehind,
@@ -57,6 +59,7 @@ import {
   whenLauncherGone,
   windowVisibility,
 } from "./testWindow.ts"
+import { type Newer, newerDialog } from "./version.ts"
 import { isOutside, leaves, PAGE_TEXT, restoringKey, STEPPING, STEPPING_WORLD, WEB_SESSION } from "./web.ts"
 import { forgetOutside, recall, remember } from "./webHistory.ts"
 import { isTextFactor, isZoomWay, zoomedLevel } from "./zooming.ts"
@@ -175,12 +178,23 @@ const openWindow = () => {
   })
   let stop = () => {}
   let cancelReconnect = () => {}
+  const reload = () => {
+    if (!window.isDestroyed()) window.webContents.reload()
+  }
+  const lost = () => {
+    if (!window.isDestroyed()) window.webContents.send("daemon-lost")
+  }
+  const checkThenReload = () =>
+    started(reload, (error) => {
+      showNotStarted(error)
+      lost()
+    })
   const reconnecting = () => {
     cancelReconnect()
     window.webContents.send("daemon-restarting")
     cancelReconnect = reconnectWhenBack(daemon.socket, {
-      back: () => window.webContents.reload(),
-      gaveUp: () => window.webContents.send("daemon-lost"),
+      back: app.isPackaged ? checkThenReload : reload,
+      gaveUp: lost,
     })
   }
   window.webContents.on("did-finish-load", () => {
@@ -245,7 +259,7 @@ ipcMain.on("menu-lists", (_, chosen: unknown) => {
   buildMenu()
 })
 
-ipcMain.handle("setup-check", () => lookAtSetup(path.join(path.dirname(daemon.binary), "mozaic")))
+ipcMain.handle("setup-check", () => lookAtSetup(mozaicBeside(daemon.binary)))
 
 ipcMain.on("help-items", (_, items: unknown) => {
   if (!isHelpItems(items)) return
@@ -395,18 +409,45 @@ const restartRebuilt = Effect.promise(() =>
       }),
 ).pipe(Effect.map(({ response }) => response === 0))
 
-const started = (then: () => void) =>
+const openBesideNewer = (found: Newer) =>
+  Effect.promise(() =>
+    testWindow
+      ? Promise.resolve({ response: 1 })
+      : dialog.showMessageBox({
+          type: "warning",
+          ...newerDialog(found),
+          buttons: ["Quit", "Open Anyway"],
+          defaultId: 0,
+          cancelId: 0,
+        }),
+  ).pipe(Effect.map(({ response }) => response === 1))
+
+const showNotStarted = ({ message }: Error) => {
+  if (testWindow) console.error("Mozaic couldn't start its daemon", message)
+  else dialog.showErrorBox("Mozaic couldn't start its daemon", message)
+}
+
+const daemonWaits = { start: daemonWaitAttempts(testWindow), stop: daemonStopAttempts(testWindow) }
+
+const started = (then: () => void, failed: (error: Error) => void = showNotStarted, starting?: Starting) =>
   Effect.runPromise(
-    ensureDaemon(daemon, restartRebuilt, daemonWaitAttempts(testWindow)).pipe(
-      Effect.match({
-        onSuccess: then,
-        onFailure: (error) => {
-          if (testWindow) console.error("Mozaic couldn't start its daemon", error.message)
-          else dialog.showErrorBox("Mozaic couldn't start its daemon", error.message)
-        },
-      }),
+    ensureDaemon(daemon, { restart: restartRebuilt, newer: openBesideNewer }, daemonWaits, starting).pipe(
+      Effect.match({ onSuccess: (opening) => (opening === "quit" ? app.quit() : then()), onFailure: failed }),
     ),
   )
+
+const openWhenStarted = () => {
+  const starting = startingWindow({
+    open: () => openStartingWindow(dist, { title: app.name, ...GETTING_READY }),
+    anyOpen: () => BrowserWindow.getAllWindows().length > 0,
+    test: testWindow,
+  })
+  return started(
+    () => starting.ready(openWindow),
+    (error) => starting.failed(() => showNotStarted(error)),
+    starting,
+  )
+}
 
 ipcMain.on("reconnect", (event) => started(() => event.sender.reload()))
 
@@ -562,7 +603,7 @@ const limitPermissions = (target: Session, own: boolean) => {
 app.whenReady().then(() => {
   limitPermissions(session.defaultSession, true)
   limitPermissions(session.fromPartition(WEB_SESSION), false)
-  return started(openWindow).then(() => {
+  return openWhenStarted().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) app.quit()
   })
 })

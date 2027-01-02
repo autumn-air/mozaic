@@ -1,21 +1,28 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
+use mozaicd::installed::{self, Download, Found};
 use mozaicd::{Paths, write_extensions_workspace, write_workspace_in};
+use semver::Version;
 
-use crate::bump::{Package, package_of, package_wit, read, wit_dirs};
+use crate::bump::{Package, package_in, package_of, wit_dirs};
+use crate::doctor::Needs;
 use crate::forget;
 use crate::pins;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
-use crate::{git, prompt};
+use crate::updating::{self, After, Built};
+use crate::{doctor, git, panel, prebuilt, prompt, staging, update};
 
 const YES: &str = "--yes";
 const REV: &str = "--rev";
 const BUILD: &str = "--build";
 const FORGET: &str = "--forget";
-const COMMIT: &str = "mozaic.commit";
-const PINNED: &str = "mozaic.rev";
+const YOURS: &str = "--yours";
+const REMOVE: &str = "usage: mozaic ext remove <name> [--yours] [--forget] [--yes]";
+pub const COMMIT: &str = "mozaic.commit";
+pub const PINNED: &str = "mozaic.rev";
 const STAGING: &str = "adding";
 const HISTORY: &str = "history";
 pub use mozaicd::ADDED;
@@ -31,14 +38,14 @@ impl Drop for Staged {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Given<'a> {
-    what: &'a str,
-    yes: bool,
-    build: bool,
-    rev: Option<&'a str>,
+pub struct Given<'a> {
+    pub what: &'a str,
+    pub yes: bool,
+    pub build: bool,
+    pub rev: Option<&'a str>,
 }
 
-fn given(args: &[String]) -> Result<Given<'_>, String> {
+pub fn given(args: &[String]) -> Result<Given<'_>, String> {
     let mut what = None;
     let mut yes = false;
     let mut build = false;
@@ -74,7 +81,7 @@ fn given(args: &[String]) -> Result<Given<'_>, String> {
 }
 
 fn paths() -> Result<Paths, String> {
-    Paths::from_env().map_err(|error| format!("{error:#}"))
+    crate::folders::paths().map_err(|error| format!("{error:#}"))
 }
 
 fn repo_name(url: &str) -> String {
@@ -121,16 +128,20 @@ fn staged(
             "{url} has no mozaic.toml at its root, so it isn't an extension"
         ));
     }
-    let package = package_of(&read(&package_wit(&staged.folder)?)?)
+    let package = package_of(&panel::wit_of(&staged.folder)?)
         .ok_or_else(|| format!("{url}'s WIT has no versioned package line"))?;
     let source = source::inspect(&staged.folder, url, rev)?;
     Ok((staged, package, source))
 }
 
-fn built(paths: &Paths, staged: &Staged) -> Result<Review, String> {
+fn built(
+    paths: &Paths,
+    staged: &Staged,
+    build: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<Review, String> {
     let root = paths.cache.join(STAGING);
     write_workspace_in(paths, &root).map_err(|error| format!("{error:#}"))?;
-    crate::build::build(&staged.folder, &staged.folder)?;
+    build(&staged.folder)?;
     reviewed(paths, &staged.folder)
 }
 
@@ -140,47 +151,73 @@ pub fn reviewed(paths: &Paths, folder: &Path) -> Result<Review, String> {
     review(folder, &dirs)
 }
 
-fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
+pub fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
     let dirs = wit_dirs(paths)?;
     let dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     pins::definitions(folder, &dirs)
 }
 
-fn confirm_tools(paths: &Paths, folder: &Path, seen: bool) -> Result<(), String> {
-    let definitions = defined(paths, folder).unwrap_or_else(|problem| {
-        println!("your agent doesn't see these tools until you confirm them: {problem}");
-        pins::Definitions::new()
-    });
-    pins::pin(folder, &kept_engines(folder, definitions, seen)?)
+pub struct Confirmed {
+    pub tools: pins::Definitions,
+    pub notes: Vec<String>,
 }
 
-fn kept_engines(
-    folder: &Path,
-    now: pins::Definitions,
-    seen: bool,
-) -> Result<pins::Definitions, String> {
-    if seen {
-        return Ok(now);
+impl Confirmed {
+    pub fn of(
+        defined: Result<pins::Definitions, String>,
+        before: &pins::Definitions,
+        name: &str,
+        seen: bool,
+    ) -> Self {
+        let now = match defined {
+            Ok(now) => now,
+            Err(problem) => {
+                return Confirmed {
+                    tools: pins::Definitions::new(),
+                    notes: vec![format!(
+                        "your agent doesn't see these tools until you confirm them: {problem}"
+                    )],
+                };
+            }
+        };
+        if seen {
+            return Confirmed {
+                tools: now,
+                notes: Vec::new(),
+            };
+        }
+        let tools = pins::seen(before, now.clone());
+        let notes = now
+            .keys()
+            .filter(|key| !tools.contains_key(*key))
+            .filter_map(|key| pins::engine(key))
+            .map(|language| waiting(name, language))
+            .collect();
+        Confirmed { tools, notes }
     }
+}
+
+fn confirm_tools(paths: &Paths, folder: &Path, package: &str, seen: bool) -> Result<(), String> {
     let before = pins::pinned(folder).ok().flatten().unwrap_or_default();
-    let kept = pins::seen(&before, now.clone());
-    for language in now
-        .keys()
-        .filter(|key| !kept.contains_key(*key))
-        .filter_map(|key| pins::engine(key))
-    {
-        let name = folder.file_name().unwrap_or_default().to_string_lossy();
-        println!(
-            "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
-        );
+    let name = installed::named(folder, package);
+    let Confirmed { tools, notes } = Confirmed::of(defined(paths, folder), &before, name, seen);
+    for note in notes {
+        println!("{note}");
     }
-    Ok(kept)
+    pins::pin(folder, &tools)
+}
+
+fn waiting(name: &str, language: &str) -> String {
+    format!(
+        "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
+    )
 }
 
 fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, String> {
-    let before = match pins::pinned(folder)? {
-        Some(pinned) => pinned,
-        None => defined(paths, folder)?,
+    let before = match pins::pinned(folder) {
+        Ok(Some(pinned)) => pinned,
+        Ok(None) => defined(paths, folder).unwrap_or_default(),
+        Err(_) => pins::Definitions::new(),
     };
     Ok(pins::shown(&pins::changes(
         &before,
@@ -188,14 +225,21 @@ fn tool_changes(paths: &Paths, folder: &Path, staged: &Path) -> Result<String, S
     )))
 }
 
+fn pinned_by(paths: &Paths, name: &str) -> Result<(PathBuf, String), String> {
+    match staging::found(paths, name)? {
+        Some(Found::Download(download)) => Ok((download.folder, download.name)),
+        Some(Found::Yours(folder)) if git::run(&folder, &["config", "--get", ADDED]).is_ok() => {
+            Ok((folder, name.to_owned()))
+        }
+        _ => Err(format!(
+            "{name} isn't an extension you added from a git URL, so its tools aren't pinned"
+        )),
+    }
+}
+
 pub fn tools(name: &str) -> Result<ExitCode, String> {
     let paths = paths()?;
-    let folder = paths.your_extensions().join(name);
-    if git::run(&folder, &["config", "--get", ADDED]).is_err() {
-        return Err(format!(
-            "{name} isn't an extension you added from a git URL, so its tools aren't pinned"
-        ));
-    }
+    let (folder, name) = pinned_by(&paths, name)?;
     let now = defined(&paths, &folder)?;
     let changes = pins::changes(&pins::pinned(&folder)?.unwrap_or_default(), &now);
     if changes.is_empty() {
@@ -225,6 +269,10 @@ pub fn tools(name: &str) -> Result<ExitCode, String> {
 
 fn shipped_package(paths: &Paths, name: &str) -> Result<bool, String> {
     let dirs = mozaic_witgen::repo_wit_dirs(&paths.sdk).map_err(|error| format!("{error:#}"))?;
+    holds(&dirs, name)
+}
+
+pub fn holds(dirs: &[PathBuf], name: &str) -> Result<bool, String> {
     let current: Vec<&Path> = dirs
         .iter()
         .map(PathBuf::as_path)
@@ -246,11 +294,14 @@ pub fn agreed(yes: bool, question: &str, otherwise: &str) -> bool {
     false
 }
 
-fn rev_flag(rev: Option<&str>) -> String {
+pub fn rev_flag(rev: Option<&str>) -> String {
     rev.map_or_else(String::new, |rev| format!(" --rev {rev}"))
 }
 
 pub fn add(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == prebuilt::PREBUILT) {
+        return prebuilt::add(args);
+    }
     let Given {
         what: url,
         yes,
@@ -258,6 +309,9 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         rev,
     } = given(args)?;
     let paths = paths()?;
+    if let Some(stopped) = doctor::refused(&paths, Needs::GIT) {
+        return Ok(stopped);
+    }
     let (staged, package, source) = staged(&paths, url, rev)?;
     let name = package.short.clone();
     let folder = paths.your_extensions().join(&name);
@@ -272,6 +326,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
             package.name
         ));
     }
+    refuse_downloaded(&paths, &package.name)?;
     print!("{}", source::shown(&source));
     if !agreed(
         yes || build,
@@ -283,7 +338,10 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     ) {
         return Ok(ExitCode::from(1));
     }
-    let review = built(&paths, &staged)?;
+    if let Some(stopped) = doctor::refused(&paths, Needs::to_build(&staged.folder)) {
+        return Ok(stopped);
+    }
+    let review = built(&paths, &staged, crate::build::build_unopened)?;
     print!("{}", shown(&review, None));
     println!("from {url} at {}", source::short(&source.sha));
     if !agreed(
@@ -298,14 +356,24 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
     std::fs::rename(&staged.folder, &folder)
         .map_err(|error| format!("moving {name} into {}: {error}", folder.display()))?;
     recorded(&folder, url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
-    crate::reads::ask(&folder, &name, yes)?;
+    confirm_tools(&paths, &folder, &package.name, !yes && prompt::answerable())?;
+    crate::reads::ask(&folder, &package.name, yes)?;
     write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     println!(
         "added {name} at {}; Mozaic loads it within a few seconds",
         source::short(&source.sha)
     );
     Ok(ExitCode::SUCCESS)
+}
+
+pub fn refuse_downloaded(paths: &Paths, package: &str) -> Result<(), String> {
+    let all = installed::downloads(paths)?;
+    if all.iter().any(|download| download.name == package) {
+        return Err(format!(
+            "{package} is installed already; mozaic ext update {package} takes in its changes"
+        ));
+    }
+    Ok(())
 }
 
 fn marked_added(folder: &Path, url: &str) -> Result<(), String> {
@@ -330,25 +398,38 @@ fn pin_of(folder: &Path) -> Option<String> {
         .filter(|pin| !pin.is_empty())
 }
 
-fn untouched(folder: &Path, name: &str) -> Result<(), String> {
-    let changed = !git::run(folder, &["status", "--porcelain"])?.is_empty();
+pub fn untouched(folder: &Path, name: &str) -> Result<(), String> {
+    let status = ["--no-optional-locks", "status", "--porcelain"];
+    let changed = !git::run(folder, &status)?.is_empty();
     let head = git::run(folder, &["rev-parse", "HEAD"])?;
     let committed = match git::run(folder, &["config", "--get", COMMIT]) {
         Ok(recorded) => head != recorded,
         Err(_) => head != git::run(folder, &["rev-parse", "@{upstream}"])?,
     };
     if changed || committed {
-        return Err(format!(
-            "{name} has changes of yours that an update would lose; move them aside first"
-        ));
+        return Err(unsaved(name));
     }
     Ok(())
 }
 
-fn code_changes(folder: &Path, old: &str, new: &str) -> Result<(), String> {
+pub fn unsaved(name: &str) -> String {
+    format!("{name} has changes of yours that an update would lose; move them aside first")
+}
+
+fn update_shown(after: &Review, before: Result<Review, String>) -> String {
+    match before {
+        Ok(before) => shown(after, Some(&before)),
+        Err(_) => format!(
+            "The version you have can't be read, so nothing is marked new.\n{}",
+            shown(after, None)
+        ),
+    }
+}
+
+fn code_changes(folder: &Path, old: &str, new: &str, answerable: bool) -> Result<(), String> {
     git::run(folder, &["fetch", "--quiet", "--depth", "1", "origin", new])?;
     println!("{}", git::run(folder, &["diff", "--stat", old, new])?);
-    if prompt::answerable() {
+    if answerable {
         if prompt::confirmed("Read the whole code diff?", false) {
             let diff = git::output(folder, &["diff", old, new], &[])?;
             print!("{}", String::from_utf8_lossy(&diff));
@@ -363,31 +444,59 @@ fn code_changes(folder: &Path, old: &str, new: &str) -> Result<(), String> {
 }
 
 pub fn update(args: &[String]) -> Result<ExitCode, String> {
-    let Given {
+    let paths = paths()?;
+    if let Some(done) = update::of_a_download(&paths, args)? {
+        return Ok(done);
+    }
+    update_in(
+        &paths,
+        &given(args)?,
+        prompt::answerable(),
+        updating::WAIT,
+        crate::build::build_unopened,
+        |question, otherwise| agreed(false, question, otherwise),
+        &mut |_| Ok(()),
+    )
+}
+
+pub fn update_in(
+    paths: &Paths,
+    given: &Given<'_>,
+    answerable: bool,
+    wait: Duration,
+    build_in: impl FnOnce(&Path) -> Result<(), String>,
+    mut agree: impl FnMut(&str, &str) -> bool,
+    after_step: After<'_>,
+) -> Result<ExitCode, String> {
+    let &Given {
         what: name,
         yes,
         build,
         rev,
-    } = given(args)?;
+    } = given;
     let given_rev = rev;
-    let paths = paths()?;
     let folder = paths.your_extensions().join(name);
     let metadata = std::fs::symlink_metadata(&folder)
         .map_err(|_| format!("you have no extension named {name}"))?;
     if metadata.file_type().is_symlink() {
         return Err(format!("{name} is linked, so it changes when you build it"));
     }
+    if let Some(stopped) = doctor::refused(paths, Needs::GIT) {
+        return Ok(stopped);
+    }
     let url = git::run(&folder, &["remote", "get-url", "origin"]).map_err(|_| {
         format!("{name} wasn't added from a git URL, so there's nothing to update it from")
     })?;
+    let alone = updating::alone(&folder, name, wait, after_step)?;
     untouched(&folder, name)?;
+    let now = git::run(&folder, &["rev-parse", "HEAD"])?;
     let pin = pin_of(&folder);
+    drop(alone);
     let rev = rev.or(pin.as_deref());
     if let (Some(pin), None) = (&pin, given_rev) {
         println!("{name} is pinned at {pin}; pass --rev to move it");
     }
-    let (staged, package, source) = staged(&paths, &url, rev)?;
-    let now = git::run(&folder, &["rev-parse", "HEAD"])?;
+    let (staged, package, source) = staged(paths, &url, rev)?;
     if now == source.sha {
         println!("{name} is up to date at {}", source::short(&now));
         return Ok(ExitCode::SUCCESS);
@@ -400,37 +509,52 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
         source::short(&now),
         source::short(&source.sha)
     );
-    code_changes(&folder, &now, &source.sha)?;
+    code_changes(&folder, &now, &source.sha, answerable)?;
     print!("{}", source::shown(&source));
-    if !agreed(
-        yes || build,
-        &format!("Build the update of {name}?"),
-        &format!(
-            "Run mozaic ext update {name}{} --yes to build and update it.",
-            rev_flag(rev)
-        ),
-    ) {
+    let building = yes
+        || build
+        || agree(
+            &format!("Build the update of {name}?"),
+            &format!(
+                "Run mozaic ext update {name}{} --yes to build and update it.",
+                rev_flag(rev)
+            ),
+        );
+    if !building {
         return Ok(ExitCode::from(1));
     }
-    let before = reviewed(&paths, &folder)?;
-    let after = built(&paths, &staged)?;
-    print!("{}", shown(&after, Some(&before)));
-    print!("{}", tool_changes(&paths, &folder, &staged.folder)?);
+    if let Some(stopped) = doctor::refused(paths, Needs::to_build(&staged.folder)) {
+        return Ok(stopped);
+    }
+    let after = built(paths, &staged, build_in)?;
+    let files = Built::of(&staged.folder)?;
+    print!("{}", update_shown(&after, reviewed(paths, &folder)));
+    print!("{}", tool_changes(paths, &folder, &staged.folder)?);
     println!("from {url} at {}", source::short(&source.sha));
-    if !agreed(
-        yes,
-        &format!("Update {name}?"),
-        &format!(
-            "Run mozaic ext update {name}{} --yes to update it.",
-            rev_flag(rev)
-        ),
-    ) {
+    let taking_in = yes
+        || agree(
+            &format!("Update {name}?"),
+            &format!(
+                "Run mozaic ext update {name}{} --yes to update it.",
+                rev_flag(rev)
+            ),
+        );
+    if !taking_in {
         return Ok(ExitCode::from(1));
     }
-    git::run(&folder, &["reset", "--quiet", "--hard", &source.sha])?;
-    recorded(&folder, &url, &source.sha, rev)?;
-    confirm_tools(&paths, &folder, !yes && prompt::answerable())?;
-    crate::build::build(&folder, &folder)?;
+    let alone = updating::alone(&folder, name, wait, after_step)?;
+    untouched(&folder, name)?;
+    if git::run(&folder, &["rev-parse", "HEAD"])? != now {
+        return Err(format!(
+            "{name} changed while you were looking at it; run it again"
+        ));
+    }
+    let record = || {
+        recorded(&folder, &url, &source.sha, rev)?;
+        confirm_tools(paths, &folder, &package.name, !yes && answerable)
+    };
+    alone.take_in(&source.sha, &files, record, after_step)?;
+    write_extensions_workspace(paths).map_err(|error| format!("{error:#}"))?;
     println!(
         "updated {name} to {}; Mozaic loads the new build within a few seconds",
         source::short(&source.sha)
@@ -441,6 +565,7 @@ pub fn update(args: &[String]) -> Result<ExitCode, String> {
 #[derive(Debug, PartialEq, Eq)]
 struct Removal<'a> {
     name: &'a str,
+    yours: bool,
     forget: bool,
     yes: bool,
 }
@@ -448,66 +573,155 @@ struct Removal<'a> {
 fn removal(args: &[String]) -> Result<Removal<'_>, String> {
     let mut found = Removal {
         name: "",
+        yours: false,
         forget: false,
         yes: false,
     };
     for arg in args {
         match arg.as_str() {
+            YOURS => found.yours = true,
             FORGET => found.forget = true,
             YES => found.yes = true,
             other if other.starts_with("--") => {
                 return Err(format!("mozaic ext remove doesn't take {other}"));
             }
             _ if found.name.is_empty() => found.name = arg,
-            _ => return Err("usage: mozaic ext remove <name> [--forget] [--yes]".to_owned()),
+            _ => return Err(REMOVE.to_owned()),
         }
     }
     if found.name.is_empty() {
-        return Err("usage: mozaic ext remove <name> [--forget] [--yes]".to_owned());
+        return Err(REMOVE.to_owned());
     }
     Ok(found)
 }
 
 pub fn remove(args: &[String]) -> Result<ExitCode, String> {
-    let Removal { name, forget, yes } = removal(args)?;
+    let Removal {
+        name,
+        yours,
+        forget,
+        yes,
+    } = removal(args)?;
     let paths = paths()?;
-    let code = remove_in(&paths, name, forget, |question, otherwise| {
+    let found = sought(&paths, name, yours)?;
+    let code = remove_found(&paths, name, &found, forget, |question, otherwise| {
         agreed(yes, question, otherwise)
     })?;
-    if code == ExitCode::SUCCESS {
+    if code == ExitCode::SUCCESS && matches!(found, Found::Yours(_)) {
         write_extensions_workspace(&paths).map_err(|error| format!("{error:#}"))?;
     }
     Ok(code)
 }
 
-fn remove_in(
+fn sought(paths: &Paths, name: &str, yours: bool) -> Result<Found, String> {
+    match staging::found(paths, name)? {
+        Some(Found::Download(download)) if yours => Err(format!(
+            "you have no folder of your own named {name}; {} is a download, so it stays",
+            download.name
+        )),
+        found => found.ok_or_else(|| format!("you have no extension named {name}")),
+    }
+}
+
+fn download_of(paths: &Paths, package: &str) -> Result<Option<Download>, String> {
+    if installed::holding(&paths.builtins, package).is_some() {
+        return Ok(None);
+    }
+    Ok(installed::downloads(paths)?
+        .into_iter()
+        .find(|download| download.name == package))
+}
+
+fn after_removing(paths: &Paths, name: &str, found: &Found) -> String {
+    let stops = "Mozaic stops running it when it next starts";
+    match found {
+        Found::Download(Download { name, .. }) => {
+            if let Some(fork) = installed::holding(&paths.your_extensions(), name) {
+                format!("your fork in {} keeps running", fork.display())
+            } else if installed::holding(&paths.builtins, name).is_some() {
+                format!("the {name} that Mozaic ships keeps running")
+            } else {
+                stops.to_owned()
+            }
+        }
+        Found::Yours(folder) => match package_in(folder).and_then(|own| under(paths, &own)) {
+            Some(back) => back,
+            None if crate::shipped::ships(paths, name) => {
+                format!("the shipped {name} loads again within a few seconds")
+            }
+            None => stops.to_owned(),
+        },
+    }
+}
+
+fn under(paths: &Paths, own: &Package) -> Option<String> {
+    let Download { folder, name } = download_of(paths, &own.name).ok()??;
+    let theirs = package_in(&folder)?.version;
+    let back = format!("the downloaded {name} {theirs} loads again within a few seconds");
+    Some(if newer(&own.version, &theirs) {
+        format!("{back}. {}", facts_unread(&own.version, &theirs))
+    } else {
+        back
+    })
+}
+
+pub fn facts_unread(at: &str, by: &str) -> String {
+    format!(
+        "Facts it recorded at {at} can't be read by {by}, so it may stop until you update again."
+    )
+}
+
+pub fn newer(version: &str, than: &str) -> bool {
+    matches!(
+        (Version::parse(version), Version::parse(than)),
+        (Ok(version), Ok(than)) if version > than
+    )
+}
+
+fn forgettable(paths: &Paths, found: &Found) -> Result<forget::Plan, String> {
+    let plan = forget::plan(paths, found.folder())?;
+    let shares = match found {
+        Found::Download(_) => installed::holding(&paths.your_extensions(), &plan.package)
+            .map(|fork| {
+                format!(
+                    "your fork in {} uses the same data; remove it first",
+                    fork.display()
+                )
+            }),
+        Found::Yours(_) => download_of(paths, &plan.package)?.map(|Download { name, .. }| {
+            format!(
+                "the downloaded {name} uses the same data; remove it first with mozaic ext remove {name}"
+            )
+        }),
+    };
+    shares.map_or(Ok(plan), Err)
+}
+
+fn remove_found(
     paths: &Paths,
     name: &str,
+    found: &Found,
     forget: bool,
     agree: impl FnOnce(&str, &str) -> bool,
 ) -> Result<ExitCode, String> {
-    let folder = paths.your_extensions().join(name);
-    let metadata = std::fs::symlink_metadata(&folder)
-        .map_err(|_| format!("you have no extension named {name}"))?;
-    let shipped = paths
-        .sdk
-        .join("extensions")
-        .join(name)
-        .join("mozaic.toml")
-        .is_file();
-    let after = if shipped {
-        format!("the shipped {name} loads again within a few seconds")
-    } else {
-        "Mozaic stops running it when it next starts".to_owned()
+    let folder = found.folder();
+    let name = match found {
+        Found::Download(download) => &download.name,
+        Found::Yours(_) => name,
     };
-    let forgetting = if forget {
-        Some(forget::plan(paths, &folder)?)
-    } else {
-        None
-    };
+    let after = after_removing(paths, name, found);
+    let forgetting = forget.then(|| forgettable(paths, found)).transpose()?;
     if let Some(plan) = &forgetting {
-        println!("Removing {name} ({}) will:", plan.package);
+        let whole = if *name == plan.package {
+            String::new()
+        } else {
+            format!(" ({})", plan.package)
+        };
+        println!("Removing {name}{whole} will:");
         println!("  move its folder to the Trash: {}", folder.display());
+        if matches!(found, Found::Download(_)) {
+            println!("  delete its install record and the version before it");
+        }
         for line in plan.lines() {
             println!("{line}");
         }
@@ -518,13 +732,22 @@ fn remove_in(
             return Ok(ExitCode::from(1));
         }
     }
-    if metadata.file_type().is_symlink() {
-        std::fs::remove_file(&folder)
-            .map_err(|error| format!("unlinking {}: {error}", folder.display()))?;
-        println!("removed the link to {name}; {after}");
-    } else {
-        let into = mozaicd::trashed(paths, &folder, name)?;
-        println!("removed {name}: it's in the Trash as {into}, and {after}");
+    match found {
+        Found::Yours(folder) if folder.is_symlink() => {
+            std::fs::remove_file(folder)
+                .map_err(|error| format!("unlinking {}: {error}", folder.display()))?;
+            println!("removed the link to {name}; {after}");
+        }
+        _ => {
+            let into = match found {
+                Found::Yours(folder) => mozaicd::trashed(paths, folder, name)?,
+                Found::Download(download) => {
+                    let _alone = staging::alone_with(&download.folder, staging::WAIT)?;
+                    download.trash(paths)?
+                }
+            };
+            println!("removed {name}: it's in the Trash as {into}, and {after}");
+        }
     }
     if let Some(plan) = forgetting {
         for line in plan.apply(paths)? {
@@ -538,6 +761,16 @@ fn remove_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
+
+    #[test]
+    fn an_engine_that_waits_is_named_for_the_command_that_reaches_it() {
+        let named = |folder: &str| waiting(installed::named(Path::new(folder), "kim:git"), "lines");
+        let yours = named("/c/extensions/git");
+        assert!(yours.contains("mozaic ext tools git in"), "{yours}");
+        let theirs = named("/d/installed/kim-git");
+        assert!(theirs.contains("mozaic ext tools kim:git in"), "{theirs}");
+    }
 
     #[test]
     fn a_repo_is_named_for_its_last_part() {
@@ -697,7 +930,7 @@ mod tests {
         )
         .unwrap();
         let second = commit(&theirs, "a", "two");
-        code_changes(&mine, &first, &second).unwrap();
+        code_changes(&mine, &first, &second, false).unwrap();
         assert!(
             git::run(&mine, &["diff", "--stat", &first, &second])
                 .unwrap()
@@ -756,11 +989,13 @@ mod tests {
         assert_eq!(
             removal(&args(&["--yes", "pr-watch", "--forget"])).unwrap(),
             Removal {
+                yours: false,
                 name: "pr-watch",
                 forget: true,
                 yes: true
             }
         );
+        assert!(removal(&args(&["tally", "--yours"])).unwrap().yours);
         assert!(removal(&args(&["--forget"])).is_err());
         assert!(removal(&args(&["a", "b"])).is_err());
         assert!(removal(&args(&["a", "--other"])).is_err());
@@ -849,6 +1084,267 @@ mod tests {
         assert!(home.paths.extension_cache("acme:pr-watch").exists());
     }
 
+    fn remove_in(
+        paths: &Paths,
+        name: &str,
+        forget: bool,
+        agree: impl FnOnce(&str, &str) -> bool,
+    ) -> Result<ExitCode, String> {
+        remove_found(paths, name, &sought(paths, name, false)?, forget, agree)
+    }
+
+    fn after(home: &Home, name: &str) -> String {
+        after_removing(
+            &home.paths,
+            name,
+            &sought(&home.paths, name, false).unwrap(),
+        )
+    }
+
+    #[test]
+    fn removing_a_download_moves_it_to_the_trash_and_drops_its_record() {
+        let home = home();
+        let folder = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let data = home.paths.extension_data("kim:queue");
+        std::fs::create_dir_all(&data).unwrap();
+        assert_eq!(
+            after(&home, "queue"),
+            "Mozaic stops running it when it next starts"
+        );
+        remove_in(&home.paths, "queue", false, |_, _| panic!("no question")).unwrap();
+        assert_eq!(trash(&home), ["kim-queue"]);
+        assert!(!folder.exists());
+        assert!(
+            !home
+                .paths
+                .installed()
+                .join(".records/kim-queue.json")
+                .exists()
+        );
+        assert!(data.exists());
+    }
+
+    #[test]
+    fn a_removal_of_only_yours_never_reaches_a_download_with_that_name() {
+        let home = home();
+        let download = downloads::installed(&home.paths.data, "kim:tally", "0.3.0");
+        for name in ["tally", "kim-tally", "kim:tally"] {
+            assert_eq!(
+                sought(&home.paths, name, true).unwrap_err(),
+                format!(
+                    "you have no folder of your own named {name}; kim:tally is a download, so it stays"
+                )
+            );
+        }
+        assert_eq!(
+            sought(&home.paths, "nothing", true).unwrap_err(),
+            "you have no extension named nothing"
+        );
+        let mine = home.paths.your_extensions().join("tally");
+        downloads::holding(&mine, "me:tally", "0.1.0");
+        assert_eq!(
+            sought(&home.paths, "tally", true),
+            Ok(Found::Yours(mine.clone()))
+        );
+        assert!(download.is_dir());
+    }
+
+    #[test]
+    fn removing_a_download_waits_for_another_command_to_finish_changing_downloads() {
+        let home = home();
+        let folder = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        downloads::waits_its_turn(&home.paths.data, || {
+            remove_in(&home.paths, "queue", false, |_, _| true).unwrap();
+        });
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn what_is_downloaded_already_isnt_added_from_source() {
+        let home = home();
+        downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        assert_eq!(
+            refuse_downloaded(&home.paths, "kim:queue").unwrap_err(),
+            "kim:queue is installed already; mozaic ext update kim:queue takes in its changes"
+        );
+        assert_eq!(refuse_downloaded(&home.paths, "me:queue"), Ok(()));
+    }
+
+    #[test]
+    fn removing_a_download_under_a_fork_or_a_shipped_extension_says_what_keeps_running() {
+        let home = home();
+        downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let shipped = home.paths.builtins.join("queue");
+        downloads::holding(&shipped, "kim:queue", "0.5.0");
+        assert_eq!(
+            after(&home, "kim:queue"),
+            "the kim:queue that Mozaic ships keeps running"
+        );
+        std::fs::remove_dir_all(shipped).unwrap();
+        let fork = home.paths.your_extensions().join("queue");
+        downloads::holding(&fork, "kim:queue", "0.4.0");
+        assert_eq!(
+            after(&home, "kim:queue"),
+            format!("your fork in {} keeps running", fork.display())
+        );
+        remove_in(&home.paths, "kim:queue", false, always).unwrap();
+        assert!(fork.is_dir());
+        assert_eq!(trash(&home), ["kim-queue"]);
+    }
+
+    #[test]
+    fn removing_a_fork_says_its_download_loads_again_and_when_that_is_older() {
+        let home = home();
+        let fork = home.paths.your_extensions().join("queue");
+        let theirs = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let back = "the downloaded kim:queue 0.3.0 loads again within a few seconds";
+        for version in ["0.3.0", "0.2.9"] {
+            downloads::holding(&fork, "kim:queue", version);
+            assert_eq!(after(&home, "queue"), back, "{version}");
+        }
+        for version in ["0.3.1", "0.10.0"] {
+            downloads::holding(&fork, "kim:queue", version);
+            assert_eq!(
+                after(&home, "queue"),
+                format!(
+                    "{back}. Facts it recorded at {version} can't be read by 0.3.0, so it may stop until you update again."
+                )
+            );
+        }
+        downloads::holding(
+            &home.paths.sdk.join("extensions/queue"),
+            "mozaic:queue",
+            "1.0.0",
+        );
+        assert!(after(&home, "queue").starts_with(back));
+        remove_in(&home.paths, "queue", false, always).unwrap();
+        assert!(theirs.is_dir());
+        assert_eq!(trash(&home), ["queue"]);
+        assert!(!after(&home, "pr-watch").contains("download"));
+    }
+
+    #[test]
+    fn removing_a_linked_fork_takes_only_the_link_and_its_download_loads_again() {
+        let home = home();
+        let source = downloads::holding(&home.dir.path().join("src/queue"), "kim:queue", "0.3.0");
+        let link = home.paths.your_extensions().join("queue");
+        std::os::unix::fs::symlink(&source, &link).unwrap();
+        let theirs = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        assert_eq!(
+            after(&home, "queue"),
+            "the downloaded kim:queue 0.3.0 loads again within a few seconds"
+        );
+        remove_in(&home.paths, "queue", false, always).unwrap();
+        assert!(std::fs::symlink_metadata(link).is_err());
+        assert!(source.join("mozaic.toml").is_file());
+        assert!(theirs.is_dir());
+        assert!(!home.dir.path().join(".Trash").exists());
+    }
+
+    #[test]
+    fn a_download_mozaic_ships_now_doesnt_come_back_when_your_copy_goes() {
+        let home = home();
+        downloads::holding(&home.paths.builtins.join("queue"), "kim:queue", "0.5.0");
+        let source = home.paths.sdk.join("extensions/queue");
+        downloads::holding(&source, "kim:queue", "0.5.0");
+        downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let yours = home.paths.your_extensions().join("queue");
+        downloads::holding(&yours, "kim:queue", "0.5.0");
+        assert_eq!(
+            after(&home, "queue"),
+            "the shipped queue loads again within a few seconds"
+        );
+        remove_in(&home.paths, "queue", true, always).unwrap();
+        assert_eq!(trash(&home), ["queue"]);
+    }
+
+    #[test]
+    fn forget_refuses_while_a_fork_and_its_download_share_their_data() {
+        let home = home();
+        let fork = home.paths.your_extensions().join("queue");
+        downloads::holding(&fork, "kim:queue", "0.3.0");
+        downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let data = home.paths.extension_data("kim:queue");
+        std::fs::create_dir_all(&data).unwrap();
+        let before = downloads::snapshot(home.dir.path());
+        assert_eq!(
+            remove_in(&home.paths, "kim:queue", true, always).unwrap_err(),
+            format!(
+                "your fork in {} uses the same data; remove it first",
+                fork.display()
+            )
+        );
+        assert_eq!(
+            remove_in(&home.paths, "queue", true, always).unwrap_err(),
+            "the downloaded kim:queue uses the same data; remove it first with mozaic ext remove kim:queue"
+        );
+        assert_eq!(downloads::snapshot(home.dir.path()), before);
+        remove_in(&home.paths, "queue", false, always).unwrap();
+        let mut asked = Vec::new();
+        remove_in(&home.paths, "queue", true, |question, otherwise| {
+            asked.push((question.to_owned(), otherwise.to_owned()));
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            asked,
+            [(
+                "Remove kim:queue and move all of this to the Trash?".to_owned(),
+                "Run mozaic ext remove kim:queue --forget --yes to do it.".to_owned()
+            )]
+        );
+        assert!(!data.exists());
+    }
+
+    #[test]
+    fn forgetting_a_download_keeps_its_folder_data_and_cache_apart_in_the_trash() {
+        let home = home();
+        let theirs = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        let folders = [
+            theirs,
+            home.paths.extension_data("kim:queue"),
+            home.paths.extension_cache("kim:queue"),
+            home.paths.your_presets("kim:queue"),
+        ];
+        for (at, folder) in folders.iter().enumerate() {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join(format!("note-{at}")), "x").unwrap();
+        }
+        remove_in(&home.paths, "kim:queue", true, always).unwrap();
+        let trashed = trash(&home);
+        assert_eq!(trashed.len(), folders.len(), "{trashed:?}");
+        for (at, folder) in folders.iter().enumerate() {
+            let note = format!("note-{at}");
+            assert!(!folder.exists());
+            assert!(trashed.iter().any(|name| {
+                home.dir
+                    .path()
+                    .join(".Trash")
+                    .join(name)
+                    .join(&note)
+                    .is_file()
+            }));
+        }
+    }
+
+    #[test]
+    fn a_downloads_tools_are_shown_by_its_whole_name_and_only_what_was_added_has_any() {
+        let home = home();
+        let theirs = downloads::installed(&home.paths.data, "kim:pr-watch", "0.3.0");
+        assert_eq!(
+            pinned_by(&home.paths, "kim:pr-watch"),
+            Ok((theirs, "kim:pr-watch".to_owned()))
+        );
+        for name in ["pr-watch", "nothing"] {
+            assert_eq!(
+                pinned_by(&home.paths, name),
+                Err(format!(
+                    "{name} isn't an extension you added from a git URL, so its tools aren't pinned"
+                ))
+            );
+        }
+    }
+
     #[test]
     fn yes_answers_the_question_without_a_terminal() {
         assert!(agreed(true, "Remove?", "Run it with --yes."));
@@ -859,5 +1355,46 @@ mod tests {
         let home = home();
         let said = remove_in(&home.paths, "nothing", true, always).unwrap_err();
         assert_eq!(said, "you have no extension named nothing");
+    }
+
+    fn looking(folder: &Path, wit: &str) {
+        std::fs::create_dir_all(folder.join("wit")).unwrap();
+        std::fs::write(folder.join("wit/queue.wit"), wit).unwrap();
+        std::fs::write(
+            folder.join("mozaic.toml"),
+            "[[tool]]\nfunction = \"look\"\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn an_update_of_a_version_that_cant_be_read_marks_nothing_new_and_every_tool_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        std::fs::create_dir_all(paths.sdk.join("wit")).unwrap();
+        let (mine, staged) = (dir.path().join("mine"), dir.path().join("staged"));
+        let good = "package acme:queue@0.2.0;\n\ninterface requests {\n  /// Looks.\n  look: func() -> result<_, string>;\n}\n";
+        looking(&mine, "package acme:queue@0.1.0;\n\ninterface {");
+        looking(&staged, good);
+        let after = reviewed(&paths, &staged).unwrap();
+        let said = update_shown(&after, reviewed(&paths, &mine));
+        assert!(
+            said.starts_with(
+                "The version you have can't be read, so nothing is marked new.\nacme:queue 0.2.0\n"
+            ),
+            "{said}"
+        );
+        assert!(!said.contains("new: "), "{said}");
+        let marked = update_shown(&after, Ok(Review::default()));
+        assert!(marked.contains("  new: a tool"), "{marked}");
+
+        let tools = |said: &str| said.lines().next().map(str::to_owned);
+        let new = Some("The tool look is new".to_owned());
+        assert_eq!(tools(&tool_changes(&paths, &mine, &staged).unwrap()), new);
+        git::run(&mine, &["init", "--quiet"]).unwrap();
+        git::run(&mine, &["config", pins::PINNED, "0000"]).unwrap();
+        assert_eq!(tools(&tool_changes(&paths, &mine, &staged).unwrap()), new);
+        pins::pin(&mine, &defined(&paths, &staged).unwrap()).unwrap();
+        assert_eq!(tool_changes(&paths, &mine, &staged).unwrap(), "");
     }
 }

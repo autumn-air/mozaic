@@ -65,7 +65,7 @@ struct Staged {
 }
 
 fn stage(name: &str, title: Option<&str>, branch: &str) -> Result<Staged, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let shipped = shipped(&copy, name)?;
     let changes = changes(&copy, &shipped.base, &["--binary"])?;
@@ -316,7 +316,7 @@ pub fn offered(args: &[String]) -> Result<ExitCode, String> {
             _ => return Err(crate::USAGE.to_owned()),
         };
     }
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let url = match given {
         Some(url) => url,

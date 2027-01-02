@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+flate2.workspace = true
 futures-util.workspace = true
 libc.workspace = true
 libproc.workspace = true
@@ -28,9 +29,11 @@ mozaic-witgen.workspace = true
 notify.workspace = true
 portable-pty.workspace = true
 rusqlite.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-std", "io-util"] }
 tokio-tungstenite.workspace = true

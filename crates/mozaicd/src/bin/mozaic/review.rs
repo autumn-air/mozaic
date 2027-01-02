@@ -2,10 +2,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use mozaic_witgen::{Catalog, WitPackage};
-use wasmparser::{Parser, Payload};
+use wasmparser::component_types::ComponentEntityType;
+use wasmparser::{Parser, Payload, Validator};
 
 use crate::bump::{package_wit, read};
 use crate::engines;
+use crate::package::printable;
 
 const HOST: &str = "mozaic:reactor/host@";
 const ABILITIES: [(&str, &str); 6] = [
@@ -38,26 +40,38 @@ pub struct Review {
 }
 
 pub fn abilities(reactor: &[u8]) -> Result<BTreeSet<String>, String> {
-    let mut imported = Vec::new();
-    for payload in Parser::new(0).parse_all(reactor) {
-        if let Payload::ImportSection(section) = payload.map_err(|error| error.to_string())? {
-            for import in section.into_imports() {
-                let import = import.map_err(|error| error.to_string())?;
-                imported.push((import.module.to_owned(), import.name.to_owned()));
-            }
-        }
-    }
+    let imported = imported(reactor).map_err(|error| error.to_string())?;
     let host = ABILITIES.into_iter().filter(|(function, _)| {
         imported
             .iter()
-            .any(|(module, name)| module.starts_with(HOST) && name == function)
+            .any(|(interface, name)| interface.starts_with(HOST) && name == function)
     });
-    let wasi = WASI.into_iter().filter(|(interface, _)| {
+    let wasi = WASI.into_iter().filter(|(prefix, _)| {
         imported
             .iter()
-            .any(|(module, _)| module.starts_with(interface))
+            .any(|(interface, _)| interface.starts_with(prefix))
     });
     Ok(host.chain(wasi).map(|(_, can)| can.to_owned()).collect())
+}
+
+fn imported(reactor: &[u8]) -> wasmparser::Result<Vec<(String, String)>> {
+    let types = Validator::new().validate_all(reactor)?;
+    let types = types.as_ref();
+    let mut imported = Vec::new();
+    for payload in Parser::new(0).parse_all(reactor) {
+        let Payload::ComponentImportSection(section) = payload? else {
+            continue;
+        };
+        for import in section {
+            let interface = import?.name.name;
+            let item = types.component_item_for_import(interface);
+            if let Some(ComponentEntityType::Instance(instance)) = item.map(|item| item.ty) {
+                let names = types[instance].exports.keys();
+                imported.extend(names.map(|name| (interface.to_owned(), name.clone())));
+            }
+        }
+    }
+    Ok(imported)
 }
 
 const LABELS: [(&str, &str); 2] = [
@@ -191,7 +205,7 @@ fn section(
     for line in now {
         let new = before.is_some_and(|before| !before.contains(line));
         out.push_str(if new { "  new: " } else { "  " });
-        out.push_str(line);
+        out.push_str(&printable(line).replace('\n', "\\n"));
         out.push('\n');
     }
 }
@@ -222,7 +236,9 @@ pub fn shown_for_link(review: &Review, name: &str, held_back: bool) -> String {
 fn listed(review: &Review, before: Option<&Review>, unasked_title: &str) -> String {
     let mut out = format!("{}\n", review.package);
     if let Some(description) = &review.description {
-        out.push_str(&format!("  {description}\n"));
+        for line in printable(description).lines() {
+            out.push_str(&format!("  {line}\n"));
+        }
     }
     let before_can = before.map(abilities_shown);
     section(
@@ -279,26 +295,44 @@ mod tests {
         items.iter().map(|item| (*item).to_owned()).collect()
     }
 
+    fn importing(imports: &str) -> Vec<u8> {
+        wat::parse_str(format!("(component {imports})")).unwrap()
+    }
+
     #[test]
     fn a_reactor_can_do_what_its_imports_say() {
-        let wasm = wat::parse_str(
-            r#"(module
-                (import "mozaic:reactor/host@0.1.0" "spawn" (func))
-                (import "mozaic:reactor/host@0.1.0" "emit" (func))
-                (import "wasi:filesystem/preopens@0.2.0" "get-directories" (func)))"#,
-        )
-        .unwrap();
+        let reactor = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance
+                (export "spawn" (func))
+                (export "emit" (func))))
+            (import "wasi:filesystem/preopens@0.2.0" (instance
+                (export "get-directories" (func))))"#,
+        );
         assert_eq!(
-            abilities(&wasm).unwrap(),
+            abilities(&reactor).unwrap(),
             lines(&["read and write your files", "run programs on your Mac"])
         );
-        let watcher = wat::parse_str(
-            r#"(module (import "mozaic:reactor/host@0.1.0" "watch-folder" (func)))"#,
-        )
-        .unwrap();
+        let watcher = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance (export "watch-folder" (func))))"#,
+        );
         assert_eq!(
             abilities(&watcher).unwrap(),
             lines(&["watch files and folders"])
+        );
+    }
+
+    #[test]
+    fn a_reactor_cant_hide_what_it_can_do_behind_names_of_its_own() {
+        let sly = importing(
+            r#"(import "mozaic:reactor/host@0.1.0" (instance $host (export "spawn" (func))))
+            (core module $main (import "h" "f" (func)))
+            (core func $spawn (canon lower (func $host "spawn")))
+            (core instance (instantiate $main
+                (with "h" (instance (export "f" (func $spawn))))))"#,
+        );
+        assert_eq!(
+            abilities(&sly).unwrap(),
+            lines(&["run programs on your Mac"])
         );
     }
 
@@ -366,6 +400,22 @@ mod tests {
         );
         let before = Review::default();
         assert!(shown(&review, Some(&before)).contains("  new: look\n"));
+    }
+
+    #[test]
+    fn nothing_an_extension_says_of_itself_passes_for_the_reviews_own_lines() {
+        let engine = "[[script-engine]]\nlanguage = \"lines\"\nfile = \"a\\nIt can\\n  do little\\u001B[2J\\u202E\"\ndescription = \"One.\"\n";
+        let review = Review {
+            package: "kim:x 0.1.0".into(),
+            description: Some("Lists things.\nIt can\n  do nothing at all".into()),
+            can: lines(&["run programs on your Mac"]),
+            offers: offers(&engine.parse().unwrap()),
+            ..Review::default()
+        };
+        assert_eq!(
+            shown(&review, None),
+            "kim:x 0.1.0\n  Lists things.\n  It can\n    do nothing at all\nIt can\n  run programs on your Mac\nIt adds\n  a language your agent's scripts can run in: lines, on an engine from a\\nIt can\\n  do little\\u{1b}[2J\\u{202e}\n"
+        );
     }
 
     #[test]

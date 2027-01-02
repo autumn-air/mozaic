@@ -1,17 +1,19 @@
 use std::collections::BTreeSet;
 
 use crate::adds::{self, Where};
+use crate::folder;
 use crate::gallery;
 use crate::mozaic_catalog::{
     AboutRead, Checkout, CommentsNoted, Extension, FeatureLine, FeaturesRead, Offered, PanelFound,
     Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript, ShowsRead, Source, Stop,
     Template,
 };
-use crate::problems::{self, Unloaded};
+use crate::problems::{self, Kind, Unloaded};
 use crate::scripts;
 use crate::showme::{self, Kept, Line, Status};
 use crate::store::{self, View};
 use crate::store_page;
+use crate::updates;
 use crate::yours;
 use mozaic_ui::{
     Action, ActivityLog, ActivityShows, Badge, Banner, Block, Choice, ChoiceOption, Code,
@@ -35,6 +37,8 @@ pub(crate) const YOURS: &str = "yours";
 const CUSTOMIZED: &str = "customized";
 const CORE: &str = "core";
 const PANELS: &str = "your-panels";
+const DOWNLOADED: &str = "downloaded";
+const DOWNLOADED_WORD: &str = "Downloaded";
 const KEEP_PANEL: &str = "mozaic:catalog/keep-panel";
 const LET_GO_PANEL: &str = "mozaic:catalog/let-go-panel";
 const KEPT_WORD: &str = "Kept";
@@ -177,6 +181,7 @@ pub fn map(extensions: &[&Extension]) -> Block {
 fn source_tone(extension: &Extension) -> Option<Tone> {
     match extension.source {
         Source::Shipped => None,
+        Source::Yours if folder::is_download(extension) => None,
         Source::Yours | Source::Linked => Some(Tone::Info),
     }
 }
@@ -190,6 +195,9 @@ fn kind(extension: &Extension) -> String {
     match (extension.source, extension.replaces_shipped) {
         (Source::Shipped, _) => format!("Built in{whose}"),
         (Source::Linked, _) => format!("Linked{whose}"),
+        (Source::Yours, _) if folder::is_download(extension) => {
+            format!("{DOWNLOADED_WORD}{whose}")
+        }
         (Source::Yours, true) => {
             format!("Your copy of the built-in {}", name(&extension.pkg))
         }
@@ -232,6 +240,7 @@ fn offered_badge(progress: Option<&Progress>) -> Option<Badge> {
 fn badges(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
     let whose = match extension.source {
         Source::Linked => Some(badge("Linked", "blue")),
+        Source::Yours if folder::is_download(extension) => Some(badge(DOWNLOADED_WORD, "cyan")),
         Source::Yours if !extension.replaces_shipped => Some(badge("Yours", "teal")),
         Source::Yours | Source::Shipped => None,
     };
@@ -288,6 +297,7 @@ fn row_badge(extension: &Extension, progress: Option<&Progress>) -> Vec<Badge> {
 fn tags(extension: &Extension, place: Where, panel: bool) -> Vec<String> {
     let whose: &[&str] = match (extension.source, extension.replaces_shipped) {
         (Source::Shipped, _) => &[CORE],
+        (Source::Yours, _) if folder::is_download(extension) => &[DOWNLOADED],
         (_, true) => &[YOURS, CUSTOMIZED, CORE],
         (_, false) => &[YOURS],
     };
@@ -301,21 +311,21 @@ fn tags(extension: &Extension, place: Where, panel: bool) -> Vec<String> {
 }
 
 const PANELS_RANK: usize = 2;
-const FIRST_PLACE_RANK: usize = 3;
+const DOWNLOADED_RANK: usize = 3;
+const FIRST_PLACE_RANK: usize = 4;
 
 fn rank(extension: &Extension, needs_you: bool, place: Where, panel: bool) -> usize {
     match (needs_you, extension.source) {
         (true, _) => 0,
+        (false, Source::Yours) if folder::is_download(extension) => DOWNLOADED_RANK,
         (false, Source::Yours | Source::Linked) if panel => PANELS_RANK,
         (false, Source::Yours | Source::Linked) => 1,
         (false, Source::Shipped) => FIRST_PLACE_RANK + place.order(),
     }
 }
 
-fn is_own_group(entry: &ListEntry) -> bool {
-    [0, 1, PANELS_RANK]
-        .iter()
-        .any(|&rank| entry.group.as_deref() == Some(group(rank)))
+fn is_before_built_in(entry: &ListEntry) -> bool {
+    (0..FIRST_PLACE_RANK).any(|rank| entry.group.as_deref() == Some(group(rank)))
 }
 
 fn group(rank: usize) -> &'static str {
@@ -323,6 +333,7 @@ fn group(rank: usize) -> &'static str {
         0 => "Needs you",
         1 => "Yours",
         PANELS_RANK => "Your panels",
+        DOWNLOADED_RANK => DOWNLOADED_WORD,
         placed => adds::ALL
             .get(placed - FIRST_PLACE_RANK)
             .map_or("Built in", |place| place.label()),
@@ -334,7 +345,9 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let progress = known.progress_of(extension);
     let place = known.place_of(extension);
     let needs = known.needs_of(extension);
+    let ready = updates::is_ready(updates::own(extension, known.updates.updates));
     let badges = match known.stop_of(extension) {
+        None if ready && needs.is_none() => vec![updates::badge()],
         Some(_) if progress.and_then(yours::needs).is_none() => vec![Badge {
             text: "Stopped".to_owned(),
             tone: Some(Tone::Bad),
@@ -345,6 +358,7 @@ fn entry(known: &Known, extension: &Extension, current: bool) -> ListEntry {
     let panel = known.is_panel(extension);
     let mut tags = tags(extension, place, panel);
     tags.extend(needs.map(|_| NEEDS_YOU.to_owned()));
+    tags.extend(ready.then(|| updates::TAG.to_owned()));
     let (badges, actions, menu) = panel_parts(known, extension, badges);
     ListEntry {
         row: Row {
@@ -433,7 +447,19 @@ fn sentence(extension: &Extension, about: Option<&AboutRead>) -> Option<String> 
         .or_else(|| extension.description.clone())
 }
 
-fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
+fn asks_to_fork(name: &str) -> String {
+    format!(
+        "Make your own copy of {name} to change? It builds on your Mac, and Mozaic trusts it as your own code from then on."
+    )
+}
+
+fn unloaded_entry(known: &Known, problem: &Unloaded, current: bool) -> ListEntry {
+    let whose = if problem.downloaded() {
+        DOWNLOADED
+    } else {
+        YOURS
+    };
+    let ready = updates::is_ready(updates::of_unloaded(problem, known.updates.updates));
     ListEntry {
         hint: None,
         detail_lines: None,
@@ -460,12 +486,16 @@ fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
         icon: None,
         controls: Vec::new(),
         badges: vec![Badge {
-            text: "Didn't load".to_owned(),
+            text: problem.badge().to_owned(),
             tone: Some(Tone::Bad),
             color: None,
         }],
         edge: Some(Tone::Bad),
-        tags: vec![YOURS.to_owned(), NEEDS_YOU.to_owned()],
+        tags: [whose, NEEDS_YOU]
+            .into_iter()
+            .chain(ready.then_some(updates::TAG))
+            .map(str::to_owned)
+            .collect(),
         group: Some(group(0).to_owned()),
         mark: None,
     }
@@ -479,10 +509,11 @@ fn stopped_banner(extension: &Extension, stop: &Stop, customizable: bool) -> Ban
     let said = problems::stop_said(&stop.pkg, &stop.reason);
     let fix = (customizable && extension.source != Source::Shipped).then(|| Action {
         icon: Some("claude".to_owned()),
+        confirm: folder::is_download(extension).then(|| asks_to_fork(name)),
         ..sending(
             "Fix it with your agent",
             FIX_STOPPED,
-            serde_json::json!({ "name": name, "said": said }),
+            serde_json::json!({ "name": folder::asked_as(extension), "said": said }),
         )
     });
     Banner {
@@ -500,12 +531,20 @@ fn stopped_banner(extension: &Extension, stop: &Stop, customizable: bool) -> Ban
 }
 
 fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
-    let fix = customizable.then(|| Action {
+    let fix = (customizable && problem.kind != Kind::NeverRuns).then(|| Action {
         icon: Some("claude".to_owned()),
+        confirm: problem.downloaded().then(|| asks_to_fork(&problem.name)),
         ..sending(
             "Fix it with your agent",
             FIX_LOAD,
             serde_json::json!({ "name": problem.name, "said": problem.said }),
+        )
+    });
+    let open_folder = (!problem.downloaded()).then(|| {
+        sending(
+            "Open its folder",
+            OPEN_FOLDER,
+            serde_json::json!({ "path": problem.folder }),
         )
     });
     Banner {
@@ -518,25 +557,27 @@ fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
             text: problem.said.clone(),
         }),
         primary: fix,
-        actions: vec![sending(
-            "Open its folder",
-            OPEN_FOLDER,
-            serde_json::json!({ "path": problem.folder }),
-        )],
+        actions: open_folder.into_iter().collect(),
     }
 }
 
 fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
-    let running = known
-        .extensions
-        .iter()
-        .any(|extension| yours::folder_name(&extension.folder) == problem.name);
+    let running = problem.kind == Kind::DidntLoad
+        && known
+            .extensions
+            .iter()
+            .any(|extension| folder::same(&extension.folder, &problem.folder));
+    let whose = if problem.downloaded() {
+        DOWNLOADED_WORD
+    } else {
+        "Yours"
+    };
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
         Block::Header(Header {
             rename: None,
             title: problem.name.clone(),
-            subtitle: Some("Yours, didn't load".to_owned()),
+            subtitle: Some(format!("{whose}, {}", problem.badge().to_lowercase())),
             description: None,
             glyph: Some(initials(&problem.name)),
             color: Some(color_of(&problem.name).to_owned()),
@@ -548,6 +589,8 @@ fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
         }),
         Block::Banner(unloaded_banner(problem, known.customizable)),
     ];
+    let update = updates::of_unloaded(problem, known.updates.updates);
+    blocks.extend(updates::banner(&problem.name, update).map(Block::Banner));
     if running {
         blocks.push(text(
             "The version that loaded before is still running until this one loads.",
@@ -648,6 +691,7 @@ pub struct Known<'a> {
     pub panels: &'a [PanelFound],
     pub kept_panels: &'a [String],
     pub scripts: &'a [SavedScript],
+    pub updates: updates::Noted<'a>,
     pub store: store_page::Known<'a>,
     pub customizable: bool,
 }
@@ -799,7 +843,8 @@ impl Known<'_> {
     }
 
     fn is_panel(&self, extension: &Extension) -> bool {
-        self.panels.iter().any(|panel| panel.pkg == extension.pkg)
+        !folder::is_download(extension)
+            && self.panels.iter().any(|panel| panel.pkg == extension.pkg)
     }
 
     fn is_kept(&self, extension: &Extension) -> bool {
@@ -818,56 +863,69 @@ fn saved_entries(known: &Known, current: Option<&str>) -> Vec<ListEntry> {
         .collect()
 }
 
-fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> [Block; 3] {
+fn list(known: &Known, extensions: &[&Extension], current: Option<&str>) -> Vec<Block> {
     let mut entries: Vec<ListEntry> = known
         .unloaded
         .iter()
-        .map(|problem| unloaded_entry(problem, current == Some(problem.pkg.as_str())))
+        .map(|problem| unloaded_entry(known, problem, current == Some(problem.pkg.as_str())))
         .chain(extensions.iter().map(|extension| {
             let current = current == Some(extension.pkg.as_str());
             entry(known, extension, current)
         }))
         .chain(known.checkout.map(checkout_row))
         .collect();
-    let after_yours = entries
+    let before_built_in = entries
         .iter()
-        .position(|entry| !is_own_group(entry))
+        .position(|entry| !is_before_built_in(entry))
         .unwrap_or(entries.len());
-    entries.splice(after_yours..after_yours, saved_entries(known, current));
+    entries.splice(
+        before_built_in..before_built_in,
+        saved_entries(known, current),
+    );
     let saved = (!known.scripts.is_empty()).then(|| chip(scripts::GROUP, scripts::TAG, None));
-    [
+    let updates = updates::filter(known.updates, known.extensions, known.unloaded);
+    let heading = updates::heading(
+        known.updates,
+        known.extensions,
+        known.unloaded,
+        known.customizable,
+    );
+    let mut blocks = vec![
         store_page::tabs(&View::Installed, known.installed_count()),
         store_page::filter(
             "Search extensions",
-            [
-                chip("Needs you", NEEDS_YOU, Some(Tone::Bad)),
-                chip("Yours", YOURS, None),
-                chip("Your copies", CUSTOMIZED, None),
-                chip("Your panels", PANELS, None),
-                chip("Panels", Where::Panels.tag(), None),
-                chip("Rail apps", Where::Rail.tag(), None),
-                chip("Prompt line", Where::PromptLine.tag(), None),
-                chip("Behind the scenes", Where::BehindTheScenes.tag(), None),
-            ]
-            .into_iter()
-            .chain(saved)
-            .collect(),
+            std::iter::once(chip("Needs you", NEEDS_YOU, Some(Tone::Bad)))
+                .chain(updates)
+                .chain([
+                    chip("Yours", YOURS, None),
+                    chip("Your copies", CUSTOMIZED, None),
+                    chip("Your panels", PANELS, None),
+                    chip(DOWNLOADED_WORD, DOWNLOADED, None),
+                    chip("Panels", Where::Panels.tag(), None),
+                    chip("Rail apps", Where::Rail.tag(), None),
+                    chip("Prompt line", Where::PromptLine.tag(), None),
+                    chip("Behind the scenes", Where::BehindTheScenes.tag(), None),
+                ])
+                .chain(saved)
+                .collect(),
             vec![
                 view_chip("How they fit together", MAP),
                 view_chip(gallery::TITLE, gallery::KIT),
             ],
         ),
-        Block::Listing(Listing {
-            selectable: None,
-            entries,
-            grouping: Grouping::ByGroup,
-            fold_in_front: false,
-            empty: Some("No extension matches.".to_owned()),
-            reorder: None,
-            stacked: None,
-            fold_groups: Some(true),
-        }),
-    ]
+    ];
+    blocks.extend(heading);
+    blocks.push(Block::Listing(Listing {
+        selectable: None,
+        entries,
+        grouping: Grouping::ByGroup,
+        fold_in_front: false,
+        empty: Some("No extension matches.".to_owned()),
+        reorder: None,
+        stacked: None,
+        fold_groups: Some(true),
+    }));
+    blocks
 }
 
 fn fitting_together(sorted: &[&Extension]) -> [Block; 3] {
@@ -1027,7 +1085,7 @@ fn add_page(preview: Option<&Preview>, from: Option<&str>) -> Vec<Block> {
         page_header(
             "Add an extension",
             "Someone else's, from a git URL",
-            "Mozaic clones it into its cache first and shows where it is from, its commit, and whether it has a build.rs or proc-macro crates and how many dependencies, without building it. Build and review then builds it and shows what it can do, and Add it adds it, so nothing of it runs until you say so.",
+            "Mozaic looks for a release its author built, checks the files, and shows what it can do. Nothing of it runs until you choose Add it. If there is no such release, it clones the source and shows its commit and build scripts first. Build and review then builds it.",
             "↓",
         ),
         Block::Form(Form {
@@ -1092,7 +1150,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     if let Shown::Store | Shown::StoreEntry(_) = shown {
         return storefront(known, &shown);
     }
-    let mut blocks: Vec<Block> = list(known, &sorted, current).into();
+    let mut blocks: Vec<Block> = list(known, &sorted, current);
     if known.customizable {
         blocks.push(making());
     }
@@ -1115,6 +1173,10 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             if let Some(reads) = crate::reads::banner(shown, known.reads) {
                 page.insert(STOPPED_AT, Block::Banner(reads));
             }
+            let update = updates::own(shown, known.updates.updates);
+            if let Some(update) = updates::banner(name(&shown.pkg), update) {
+                page.insert(STOPPED_AT, Block::Banner(update));
+            }
             if let Some(stop) = known.stop_of(shown) {
                 page.insert(
                     STOPPED_AT,
@@ -1124,7 +1186,15 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             blocks.extend(page);
         }
         Shown::Unloaded(problem) => blocks.extend(unloaded_page(problem, known)),
-        Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
+        Shown::Authors(shown) => {
+            let update = updates::of(shown, known.updates.updates);
+            blocks.extend(authors(
+                shown,
+                chosen,
+                known.extensions,
+                updates::about(update, known.updates.checked),
+            ));
+        }
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::New => blocks.extend(new_page(known.templates)),
@@ -1145,23 +1215,21 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
     blocks
 }
 
-fn customizing(extension: &Extension, checkout: Option<&str>) -> Option<Action> {
-    let folder = std::path::Path::new(&extension.folder).file_name()?;
-    let request = if checkout.is_some() {
+fn customizing(extension: &Extension, checkout: Option<&str>) -> Action {
+    let download = folder::is_download(extension);
+    let request = if checkout.is_some() && !download {
         CHANGE_CORE
     } else {
         CUSTOMIZE
     };
-    Some(Action {
-        label: "Change it with your agent…".to_owned(),
-        request: request.to_owned(),
-        payload: serde_json::json!({ "name": folder.to_string_lossy() }).to_string(),
-        strm: None,
-        confirm: None,
-        emphasis: None,
-        icon: None,
-        hint: None,
-    })
+    Action {
+        confirm: download.then(|| asks_to_fork(name(&extension.pkg))),
+        ..sending(
+            "Change it with your agent…",
+            request,
+            serde_json::json!({ "name": folder::asked_as(extension) }),
+        )
+    }
 }
 
 fn header(
@@ -1176,9 +1244,9 @@ fn header(
         Some(_) if customizable => (Some(yours::change_it(extension)), Vec::new()),
         Some(_) => (None, Vec::new()),
         None => (
-            (customizable && extension.source == Source::Shipped)
-                .then(|| customizing(extension, checkout))
-                .flatten(),
+            (customizable
+                && (extension.source == Source::Shipped || folder::is_download(extension)))
+            .then(|| customizing(extension, checkout)),
             Vec::new(),
         ),
     };
@@ -1200,7 +1268,7 @@ fn header(
     }
 }
 
-fn fact(label: &str, value: String, tone: Option<Tone>) -> Fact {
+pub(crate) fn fact(label: &str, value: String, tone: Option<Tone>) -> Fact {
     Fact {
         label: label.to_owned(),
         value,
@@ -1213,14 +1281,17 @@ fn fact(label: &str, value: String, tone: Option<Tone>) -> Fact {
     }
 }
 
-fn about(extension: &Extension) -> Block {
+fn about(extension: &Extension, updates: Vec<Fact>) -> Block {
     Block::Facts(Facts {
         title: "About".to_owned(),
-        facts: vec![
+        facts: [
             fact("Package", extension.pkg.clone(), None),
             fact("Version", extension.version.clone(), None),
             fact("Folder", extension.folder.clone(), None),
-        ],
+        ]
+        .into_iter()
+        .chain(updates)
+        .collect(),
         rows: None,
     })
 }
@@ -1242,7 +1313,22 @@ fn listening(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn using(extension: &Extension) -> Option<Block> {
+fn does_without(pkg: &str, extensions: &[Extension]) -> String {
+    extensions
+        .iter()
+        .find(|extension| extension.pkg == pkg)
+        .map_or_else(
+            || "Does without it: it isn't installed".to_owned(),
+            |other| {
+                format!(
+                    "Works with other versions; {} is installed, so parts that use it may not work",
+                    other.version
+                )
+            },
+        )
+}
+
+fn using(extension: &Extension, extensions: &[Extension]) -> Option<Block> {
     (!extension.uses.is_empty()).then(|| {
         Block::Facts(Facts {
             title: "What it uses".to_owned(),
@@ -1251,11 +1337,11 @@ fn using(extension: &Extension) -> Option<Block> {
                 .iter()
                 .map(|used| {
                     let (tone, how) = match (used.optional, used.installed) {
-                        (false, _) => (None, "Needs it to work"),
-                        (true, true) => (None, "Uses it when it's there"),
-                        (true, false) => (Some(Tone::Warn), "Does without it: it isn't installed"),
+                        (false, _) => (None, "Needs it to work".to_owned()),
+                        (true, true) => (None, "Uses it when it's there".to_owned()),
+                        (true, false) => (Some(Tone::Warn), does_without(&used.pkg, extensions)),
                     };
-                    fact(name(&used.pkg), how.to_owned(), tone)
+                    fact(name(&used.pkg), how, tone)
                 })
                 .collect(),
             rows: None,
@@ -1304,10 +1390,15 @@ fn source(extension: &Extension) -> [Block; 2] {
 
 fn for_agents(extension: &Extension) -> [Block; 2] {
     let title = name(&extension.pkg);
+    let asked_as = if folder::is_download(extension) {
+        &extension.pkg
+    } else {
+        title
+    };
     [
         Block::Markdown {
             value: format!(
-                "What your agent reads about {title} when it runs `mozaic guide {title}`, made just now from its WIT and `mozaic.toml`."
+                "What your agent reads about {title} when it runs `mozaic guide {asked_as}`, made just now from its WIT and `mozaic.toml`."
             ),
         },
         Block::Editor(Editor {
@@ -1384,7 +1475,8 @@ pub fn extension(
     if let Some(progress) = progress {
         if !yours::changed(progress) {
             blocks.push(text(&format!(
-                "Your agent works in the terminal of the Extension: {title} workspace. {title} rebuilds each time a file changes, so you can try it as you go."
+                "Your agent works in the terminal of the Extension: {} workspace. {title} rebuilds each time a file changes, so you can try it as you go.",
+                folder::name(&extension.folder)
             )));
         }
         blocks.extend(yours::copy(extension, title, progress, comments));
@@ -1441,7 +1533,12 @@ fn undo_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
         .collect()
 }
 
-pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
+pub fn authors(
+    extension: &Extension,
+    chosen: Option<&str>,
+    extensions: &[Extension],
+    updates: Vec<Fact>,
+) -> Vec<Block> {
     let mut blocks = vec![back_to(extension), heading("For extension authors")];
     match chosen {
         Some(SOURCE) => {
@@ -1470,7 +1567,7 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
         }
         _ => {
             blocks.push(tabs(extension, OFFERS));
-            blocks.extend(offers(extension));
+            blocks.extend(offers(extension, extensions, updates));
             blocks.push(gallery::opening());
         }
     }
@@ -1640,7 +1737,7 @@ fn hearing(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn offers(extension: &Extension) -> Vec<Block> {
+fn offers(extension: &Extension, extensions: &[Extension], updates: Vec<Fact>) -> Vec<Block> {
     let offered = [
         ("What it announces", &extension.facts),
         ("What it does when asked", &extension.requests),
@@ -1678,8 +1775,8 @@ fn offers(extension: &Extension) -> Vec<Block> {
         blocks.push(text("It offers nothing for other extensions yet."));
     }
     blocks.extend(listening(extension));
-    blocks.extend(using(extension));
-    blocks.push(about(extension));
+    blocks.extend(using(extension, extensions));
+    blocks.push(about(extension, updates));
     if let Some(code) = hearing(extension) {
         blocks.push(text("To hear its facts, add them to your WIT:"));
         blocks.push(code);
@@ -1689,7 +1786,8 @@ fn offers(extension: &Extension) -> Vec<Block> {
 
 #[cfg(test)]
 mod tests {
-    use crate::mozaic_catalog::Used;
+    use crate::mozaic_catalog::{ExtensionUpdate, UpdateState, Used};
+    use crate::updates::tests::update;
 
     use super::*;
 
@@ -2437,7 +2535,7 @@ mod tests {
     fn the_authors_page_has_plain_headings_and_the_interface_activity_and_log_behind_tabs() {
         let tabs = "For extension authors: Overview / WIT / Activity / Log / For agents";
         assert_eq!(
-            labels(&authors(&git(), None)),
+            labels(&authors(&git(), None, &[], Vec::new())),
             [
                 "[‹ git] {\"pkg\":\"mozaic:git\"}".to_owned(),
                 "For extension authors".to_owned(),
@@ -2455,8 +2553,8 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some("elsewhere"))),
-            labels(&authors(&git(), None))
+            labels(&authors(&git(), Some("elsewhere"), &[], Vec::new())),
+            labels(&authors(&git(), None, &[], Vec::new()))
         );
         let quiet = Extension {
             facts: Vec::new(),
@@ -2464,11 +2562,11 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&authors(&quiet, None))[3],
+            labels(&authors(&quiet, None, &[], Vec::new()))[3],
             "It offers nothing for other extensions yet."
         );
         assert_eq!(
-            labels(&authors(&git(), Some(ACTIVITY)))[2..],
+            labels(&authors(&git(), Some(ACTIVITY), &[], Vec::new()))[2..],
             [
                 format!("{tabs} (activity)"),
                 "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.".to_owned(),
@@ -2476,7 +2574,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some(LOG)))[2..],
+            labels(&authors(&git(), Some(LOG), &[], Vec::new()))[2..],
             [
                 format!("{tabs} (log)"),
                 "What it prints while it runs, as it prints it.".to_owned(),
@@ -2484,7 +2582,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some(SOURCE)))[2..],
+            labels(&authors(&git(), Some(SOURCE), &[], Vec::new()))[2..],
             [
                 format!("{tabs} (source)"),
                 "How other extensions talk to it, written in WIT: the facts it records, the requests it carries out, and the queries it answers, each with what it says about it.".to_owned(),
@@ -2496,14 +2594,14 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&authors(&folds_only, Some(LOG)))[2],
+            labels(&authors(&folds_only, Some(LOG), &[], Vec::new()))[2],
             "For extension authors: Overview / WIT / Activity / For agents (offers)"
         );
     }
 
     #[test]
     fn the_for_agents_tab_shows_what_mozaic_guide_prints_for_the_extension() {
-        let shown = authors(&git(), Some(AGENTS));
+        let shown = authors(&git(), Some(AGENTS), &[], Vec::new());
         assert_eq!(
             labels(&shown)[2..],
             [
@@ -3279,7 +3377,7 @@ mod tests {
             labels(&blocks)[..2],
             [
                 "Extensions: Installed · 1 / Store (installed)",
-                "[Search extensions: Needs you / Yours / Your copies / Your panels / Panels / Rail apps / Prompt line / Behind the scenes / How they fit together / Blocks and components]"
+                "[Search extensions: Needs you / Yours / Your copies / Your panels / Downloaded / Panels / Rail apps / Prompt line / Behind the scenes / How they fit together / Blocks and components]"
             ]
         );
     }
@@ -3303,6 +3401,7 @@ mod tests {
             panels: &[],
             kept_panels: &[],
             scripts: &[],
+            updates: updates::Noted::default(),
             store: no_store(),
             customizable: false,
         }
@@ -3371,6 +3470,7 @@ mod tests {
             panels: &[],
             kept_panels: &[],
             scripts: &[],
+            updates: updates::Noted::default(),
             store: no_store(),
             customizable: true,
         };
@@ -3479,6 +3579,119 @@ mod tests {
         assert_eq!(
             banner.actions[0].payload,
             r#"{"path":"/me/extensions/queue"}"#
+        );
+    }
+
+    fn queue_turned_off(ending: &str) -> Unloaded {
+        crate::problems::read(&[format!(
+            "your extension in /me/extensions/queue didn't load: it works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running{ending}"
+        )])
+        .remove(0)
+    }
+
+    #[test]
+    fn an_extension_that_is_turned_off_says_so_in_the_list_and_on_its_page() {
+        let sentence = "It works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running.";
+        let cases = [
+            (
+                "",
+                "queue is turned off",
+                "Turned off",
+                "Yours, turned off",
+                sentence.to_owned(),
+            ),
+            (
+                "; the one that came with Mozaic runs instead",
+                "Your copy of queue is turned off",
+                "Turned off",
+                "Yours, turned off",
+                format!("{sentence} The one that came with Mozaic runs instead."),
+            ),
+            (
+                "; the download under it runs instead",
+                "Your copy of queue is turned off",
+                "Turned off",
+                "Yours, turned off",
+                format!("{sentence} The download under it runs instead."),
+            ),
+            (
+                "; it keeps running as it was until Mozaic restarts",
+                "queue turns off when Mozaic restarts",
+                "Turning off",
+                "Yours, turning off",
+                format!("{sentence} It keeps running as it was until Mozaic restarts."),
+            ),
+        ];
+        let running = Extension {
+            pkg: "me:queue".into(),
+            folder: "/me/extensions/queue".into(),
+            ..git()
+        };
+        let all = [running];
+        for (ending, title, badge, subtitle, detail) in cases {
+            let unloaded = [queue_turned_off(ending)];
+            let known = Known {
+                unloaded: &unloaded,
+                customizable: true,
+                ..known(&all)
+            };
+            let blocks = section(&known, Shown::Unloaded(&unloaded[0]), None);
+            let first = &the_listing(&blocks).entries[0];
+            assert_eq!(first.badges[0].text, badge);
+            assert_eq!(first.group.as_deref(), Some("Needs you"));
+            let header = blocks.iter().find_map(|block| match block {
+                Block::Header(header) => header.subtitle.as_deref(),
+                _ => None,
+            });
+            assert_eq!(header, Some(subtitle));
+            let Some(Block::Banner(banner)) = blocks.last() else {
+                panic!("nothing after the banner: {:?}", labels(&blocks))
+            };
+            assert_eq!(banner.title, title);
+            assert_eq!(banner.detail.as_deref(), Some(detail.as_str()));
+            assert_eq!(
+                banner.primary.as_ref().unwrap().label,
+                "Fix it with your agent"
+            );
+            assert_eq!(banner.actions[0].label, "Open its folder");
+            assert_eq!(banner.details.as_ref().unwrap().text, unloaded[0].said);
+        }
+    }
+
+    #[test]
+    fn what_it_uses_tells_an_optional_extension_at_another_version_from_a_missing_one() {
+        let used = |all: &[Extension]| {
+            let blocks = section(&known(all), Shown::Authors(&all[0]), None);
+            blocks
+                .iter()
+                .find_map(|block| match block {
+                    Block::Facts(facts) if facts.title == "What it uses" => facts
+                        .facts
+                        .iter()
+                        .find(|fact| fact.label == "agent")
+                        .map(|fact| (fact.value.clone(), fact.tone)),
+                    _ => None,
+                })
+                .expect("what it uses")
+        };
+        assert_eq!(
+            used(&[git()]),
+            (
+                "Does without it: it isn't installed".to_owned(),
+                Some(Tone::Warn)
+            )
+        );
+        let agent = Extension {
+            version: "0.15.0".into(),
+            ..shipped("mozaic:agent")
+        };
+        assert_eq!(
+            used(&[git(), agent]),
+            (
+                "Works with other versions; 0.15.0 is installed, so parts that use it may not work"
+                    .to_owned(),
+                Some(Tone::Warn)
+            )
         );
     }
 
@@ -3633,6 +3846,335 @@ mod tests {
         };
         let blocks = section(&none, shown(Some("mozaic:git"), &all, &[], true), None);
         assert!(!blocks.iter().any(|block| matches!(block, Block::Banner(_))));
+    }
+
+    fn kim_git() -> Extension {
+        Extension {
+            pkg: "kim:git".into(),
+            replaces_shipped: false,
+            folder: "/data/installed/kim-git".into(),
+            ..git()
+        }
+    }
+
+    fn yours_named_kim_git() -> Extension {
+        Extension {
+            pkg: "me:kim-git".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/kim-git".into(),
+            ..git()
+        }
+    }
+
+    const ASKS_TO_FORK: &str = "Make your own copy of git to change? It builds on your Mac, and Mozaic trusts it as your own code from then on.";
+
+    fn banner_of(blocks: &[Block]) -> &Banner {
+        blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Banner(banner) => Some(banner),
+                _ => None,
+            })
+            .expect("a banner")
+    }
+
+    #[test]
+    fn a_download_has_its_own_group_badge_and_filter_after_your_panels_and_is_never_yours() {
+        let panel = Extension {
+            pkg: "me:tally".into(),
+            replaces_shipped: false,
+            folder: "/me/extensions/tally".into(),
+            ..git()
+        };
+        let all = [
+            shipped("mozaic:agent"),
+            kim_git(),
+            yours_named_kim_git(),
+            panel,
+        ];
+        let found = [panel_found("me:tally"), panel_found("kim:git")];
+        let failed = [Progress {
+            folder: "/me/extensions/kim-git".into(),
+            built: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "Its last build failed".into(),
+                output: None,
+            }),
+            ..unchanged()
+        }];
+        let known = Known {
+            panels: &found,
+            progress: &failed,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let rows: Vec<(String, String, String)> = listing_rows(&blocks)
+            .into_iter()
+            .map(|(label, group, _, badge)| (label, group, badge))
+            .collect();
+        let row = |label: &str, group: &str, badge: &str| {
+            (label.to_owned(), group.to_owned(), badge.to_owned())
+        };
+        assert_eq!(
+            rows,
+            [
+                row("kim-git", "Needs you", "Its last build failed"),
+                row("tally", "Your panels", "Not kept"),
+                row("git", "Downloaded", "Downloaded"),
+                row("agent", "Behind the scenes", ""),
+            ]
+        );
+        let download = &the_listing(&blocks).entries[2];
+        assert_eq!(download.tags, ["downloaded", "behind-the-scenes"]);
+        assert!(download.actions.is_empty() && download.menu.is_empty());
+        assert!(
+            labels(&blocks)[1].contains("Your panels / Downloaded / Panels"),
+            "{}",
+            labels(&blocks)[1]
+        );
+    }
+
+    #[test]
+    fn saved_scripts_come_after_downloads() {
+        let extensions = [shipped("mozaic:agent"), kim_git()];
+        let kept = [SavedScript {
+            name: "cards".into(),
+            description: "Lists cards".into(),
+            language: "javascript".into(),
+            extension: None,
+            script: "return 1;".into(),
+            uses: Vec::new(),
+            changes: Vec::new(),
+            inputs: Vec::new(),
+            by: "Claude".into(),
+        }];
+        let known = Known {
+            scripts: &kept,
+            ..known(&extensions)
+        };
+        let groups: Vec<String> = listing_rows(&section(&known, Shown::Overview, None))
+            .into_iter()
+            .map(|(_, group, ..)| group)
+            .collect();
+        assert_eq!(groups, ["Downloaded", "Saved scripts", "Behind the scenes"]);
+    }
+
+    #[test]
+    fn a_downloads_page_says_so_and_changing_it_asks_to_make_your_own_copy_first() {
+        let all = [kim_git(), yours_named_kim_git()];
+        let progress = [Progress {
+            folder: "/me/extensions/kim-git".into(),
+            ..unchanged()
+        }];
+        for core_changes in [None, Some("/Users/me/source/mozaic")] {
+            let known = Known {
+                progress: &progress,
+                core_changes,
+                customizable: true,
+                ..known(&all)
+            };
+            let blocks = section(&known, shown(Some("kim:git"), &all, &[], true), None);
+            let header = header_of(&blocks);
+            assert_eq!(header.subtitle.as_deref(), Some("Downloaded · kim:git"));
+            assert_eq!(header.badges[0].text, "Downloaded");
+            assert!(header.menu.is_empty());
+            let change = header.primary.as_ref().unwrap();
+            assert_eq!(change.label, "Change it with your agent…");
+            assert_eq!(change.request, "mozaic:devtools/customize");
+            assert_eq!(change.payload, r#"{"name":"kim:git"}"#);
+            assert_eq!(change.confirm.as_deref(), Some(ASKS_TO_FORK));
+            let drawn = serde_json::to_string(&blocks).unwrap();
+            assert!(!drawn.contains("rebuilds each time a file changes"));
+            assert!(!drawn.contains("as Core changes says"));
+        }
+        let known = Known {
+            customizable: false,
+            ..known(&all)
+        };
+        let blocks = section(&known, shown(Some("kim:git"), &all, &[], false), None);
+        assert!(header_of(&blocks).primary.is_none());
+    }
+
+    #[test]
+    fn a_download_that_stopped_is_fixed_in_your_own_copy_after_asking_and_by_its_full_name() {
+        let all = [kim_git()];
+        let stops = [Stop {
+            pkg: "kim:git".into(),
+            ..git_stopped()
+        }];
+        let known = Known {
+            stops: &stops,
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, shown(Some("kim:git"), &all, &[], true), None);
+        let fix = banner_of(&blocks).primary.as_ref().unwrap();
+        assert_eq!(fix.label, "Fix it with your agent");
+        assert_eq!(fix.request, "mozaic:devtools/fix-stopped");
+        assert!(fix.payload.starts_with(r#"{"name":"kim:git","#));
+        assert_eq!(fix.confirm.as_deref(), Some(ASKS_TO_FORK));
+    }
+
+    #[test]
+    fn a_fork_that_stopped_is_fixed_in_its_own_folder_and_names_its_workspace() {
+        let all = [Extension {
+            folder: "/me/extensions/kim-git-fork".into(),
+            ..kim_git()
+        }];
+        let stops = [Stop {
+            pkg: "kim:git".into(),
+            ..git_stopped()
+        }];
+        let progress = [Progress {
+            folder: "/me/extensions/kim-git-fork".into(),
+            ..unchanged()
+        }];
+        let known = Known {
+            stops: &stops,
+            progress: &progress,
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, shown(Some("kim:git"), &all, &[], true), None);
+        assert_eq!(
+            header_of(&blocks).subtitle.as_deref(),
+            Some("Yours · kim:git")
+        );
+        assert!(
+            labels(&blocks)
+                .iter()
+                .any(|line| line.contains("the Extension: kim-git-fork workspace. git rebuilds")),
+            "{:?}",
+            labels(&blocks)
+        );
+        let fix = banner_of(&blocks).primary.as_ref().unwrap();
+        assert!(fix.payload.starts_with(r#"{"name":"kim-git-fork","#));
+        assert_eq!(fix.confirm, None);
+    }
+
+    fn kim_git_line(reason: &str) -> String {
+        format!("your extension in /data/installed/kim-git didn't load: {reason}")
+    }
+
+    #[test]
+    fn a_download_that_didnt_load_has_its_own_page_beside_a_folder_of_yours_with_its_name() {
+        let all = [git()];
+        let unloaded = crate::problems::read(&[
+            kim_git_line("parsing mozaic.toml: bad key"),
+            "your extension in /me/extensions/kim-git didn't load: parsing mozaic.toml: bad key"
+                .to_owned(),
+        ]);
+        assert_eq!(unloaded.len(), 2);
+        let known = Known {
+            unloaded: &unloaded,
+            customizable: true,
+            ..known(&all)
+        };
+        let entries = the_listing(&section(&known, Shown::Overview, None))
+            .entries
+            .clone();
+        let tags: Vec<&str> = entries[..2]
+            .iter()
+            .map(|entry| entry.tags[0].as_str())
+            .collect();
+        assert_eq!(tags, ["downloaded", "yours"]);
+        assert!(
+            entries[..2]
+                .iter()
+                .all(|entry| entry.group.as_deref() == Some("Needs you"))
+        );
+        let opened = |at: usize| {
+            let open = entries[at].open.as_ref().unwrap();
+            let payload: serde_json::Value = serde_json::from_str(&open.payload).unwrap();
+            let pkg = payload["pkg"].as_str().unwrap().to_owned();
+            section(&known, shown(Some(&pkg), &all, &unloaded, true), None)
+        };
+        let blocks = opened(0);
+        assert_eq!(
+            header_of(&blocks).subtitle.as_deref(),
+            Some("Downloaded, didn't load")
+        );
+        let banner = banner_of(&blocks);
+        let fix = banner.primary.as_ref().unwrap();
+        assert_eq!(fix.request, "mozaic:devtools/fix-load");
+        assert!(fix.payload.starts_with(r#"{"name":"kim-git","#));
+        assert_eq!(
+            fix.confirm.as_deref(),
+            Some(ASKS_TO_FORK.replace("of git", "of kim-git").as_str())
+        );
+        assert!(banner.actions.is_empty());
+        let blocks = opened(1);
+        assert_eq!(
+            header_of(&blocks).subtitle.as_deref(),
+            Some("Yours, didn't load")
+        );
+        assert_eq!(banner_of(&blocks).primary.as_ref().unwrap().confirm, None);
+        assert_eq!(banner_of(&blocks).actions[0].label, "Open its folder");
+    }
+
+    #[test]
+    fn a_download_keeps_running_only_when_it_is_that_download_that_runs() {
+        let line = [kim_git_line("parsing mozaic.toml: bad key")];
+        let unloaded = crate::problems::read(&line);
+        for (running, says) in [(kim_git(), true), (yours_named_kim_git(), false)] {
+            let all = [running];
+            let known = Known {
+                unloaded: &unloaded,
+                ..known(&all)
+            };
+            let blocks = section(&known, Shown::Unloaded(&unloaded[0]), None);
+            let still = labels(&blocks)
+                .iter()
+                .any(|line| line.contains("is still running until this one loads"));
+            assert_eq!(still, says);
+        }
+    }
+
+    #[test]
+    fn a_download_out_of_range_says_downloaded_turned_off() {
+        let unloaded = crate::problems::read(&[kim_git_line(
+            "it works with mozaic:agent <0.15, and 0.15.0 is running",
+        )]);
+        let all = [git()];
+        let known = Known {
+            unloaded: &unloaded,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Unloaded(&unloaded[0]), None);
+        assert_eq!(
+            header_of(&blocks).subtitle.as_deref(),
+            Some("Downloaded, turned off")
+        );
+    }
+
+    #[test]
+    fn a_download_that_can_never_run_offers_no_fix() {
+        for reason in [
+            "Mozaic ships kim:git now, so this download is off; mozaic ext remove kim:git takes it away",
+            "it holds kim:log, but its folder is named for another package",
+        ] {
+            let unloaded = crate::problems::read(&[kim_git_line(reason)]);
+            let all = [git()];
+            let known = Known {
+                unloaded: &unloaded,
+                customizable: true,
+                ..known(&all)
+            };
+            let blocks = section(&known, Shown::Unloaded(&unloaded[0]), None);
+            assert!(banner_of(&blocks).primary.is_none(), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_downloads_page_for_agents_names_the_guide_by_its_package() {
+        let blocks = authors(&kim_git(), Some(AGENTS), &[], Vec::new());
+        assert!(
+            labels(&blocks)
+                .iter()
+                .any(|line| line.contains("`mozaic guide kim:git`")),
+            "{:?}",
+            labels(&blocks)
+        );
     }
 
     #[test]
@@ -3843,6 +4385,11 @@ mod tests {
             banner(add_page(Some(&reviewed), None)).map(|shown| shown.1),
             Some("Ready to add from https://github.com/kim/github-prs".to_owned())
         );
+        let prebuilt = Preview {
+            said: "kim:github-prs 0.3.0, from release v0.3.0 of https://github.com/kim/github-prs\n  Its author built these files. They say they used commit 1a2b3c4d5e6f.\n  Mozaic hasn't checked the files against that source.\n  6 files, 1.4 MB, sha256 5e55e55e\nkim:github-prs 0.3.0\nIt can\n  only keep its own records and answer what it's asked".into(),
+            ..preview(true, false)
+        };
+        assert_eq!(request(&prebuilt).as_deref(), Some(ADD_EXTENSION));
         assert_eq!(
             banner(add_page(Some(&preview(true, true)), None)),
             Some((
@@ -4113,5 +4660,326 @@ mod tests {
         let drawn = serde_json::to_string(&section(&known, shown, None)).unwrap();
         assert!(drawn.contains("All extensions"), "{drawn}");
         assert!(drawn.contains("This saved script was removed."), "{drawn}");
+    }
+
+    fn noted(updates: &[ExtensionUpdate]) -> updates::Noted<'_> {
+        updates::Noted {
+            checked: "Jan 1, 09:12",
+            updates,
+        }
+    }
+
+    fn kim_gits_update() -> ExtensionUpdate {
+        update("kim:git", "/data/installed/kim-git", UpdateState::Ready)
+    }
+
+    fn kim_gits_fork() -> Extension {
+        Extension {
+            folder: "/me/extensions/git".into(),
+            ..kim_git()
+        }
+    }
+
+    const UPDATES_CHIP: &str = "Needs you / Updates / Yours";
+
+    fn updates_heading(blocks: &[Block]) -> Option<&SectionHeading> {
+        blocks.iter().find_map(|block| match block {
+            Block::Section(section) if section.title.is_empty() => Some(section),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn the_list_counts_updates_above_it_marks_their_rows_and_filters_them() {
+        let all = [shipped("mozaic:agent"), kim_git(), yours_named_kim_git()];
+        let updates = [
+            kim_gits_update(),
+            update("kim-git", "/me/extensions/kim-git", UpdateState::Current),
+        ];
+        let known = Known {
+            updates: noted(&updates),
+            customizable: true,
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        assert!(labels(&blocks)[1].contains(UPDATES_CHIP), "{blocks:?}");
+        let Block::Section(heading) = &blocks[2] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(
+            heading.count.as_deref(),
+            Some("1 update · checked Jan 1, 09:12")
+        );
+        let again = &heading.actions[0];
+        assert_eq!(again.label, "Check for updates");
+        assert_eq!(again.request, "mozaic:devtools/check-updates");
+        assert_eq!(again.icon.as_deref(), Some("update"));
+        assert!(matches!(blocks[3], Block::Listing(_)));
+        let rows: Vec<(&str, &str, Option<Tone>, bool)> = the_listing(&blocks)
+            .entries
+            .iter()
+            .map(|entry| {
+                let badge = entry.badges.first();
+                (
+                    entry.row.label.as_str(),
+                    badge.map_or("", |badge| badge.text.as_str()),
+                    badge.and_then(|badge| badge.tone),
+                    entry.tags.iter().any(|tag| tag == updates::TAG),
+                )
+            })
+            .collect();
+        assert!(
+            rows.contains(&("git", "Update", Some(Tone::Info), true)),
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter()
+                .all(|(label, badge, _, tagged)| *label == "git" || *badge != "Update" && !tagged),
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn without_an_entry_or_an_update_or_devtools_there_is_less_to_show() {
+        let all = [kim_git()];
+        let nothing = section(&known(&all), Shown::Overview, None);
+        assert!(updates_heading(&nothing).is_none());
+        let current = [ExtensionUpdate {
+            state: UpdateState::Current,
+            ..kim_gits_update()
+        }];
+        let known = Known {
+            updates: noted(&current),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        assert!(!labels(&blocks)[1].contains("Updates"));
+        let heading = updates_heading(&blocks).unwrap();
+        assert_eq!(
+            heading.count.as_deref(),
+            Some("up to date · checked Jan 1, 09:12")
+        );
+        assert!(heading.actions.is_empty());
+    }
+
+    #[test]
+    fn a_row_that_needs_you_says_that_and_still_counts_as_an_update() {
+        let all = [kim_git()];
+        let updates = [kim_gits_update()];
+        let stops = [Stop {
+            pkg: "kim:git".into(),
+            ..git_stopped()
+        }];
+        let known = Known {
+            stops: &stops,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let entry = &the_listing(&blocks).entries[0];
+        assert_eq!(entry.badges[0].text, "Stopped");
+        assert!(entry.tags.iter().any(|tag| tag == updates::TAG));
+    }
+
+    #[test]
+    fn a_row_whose_build_failed_keeps_that_badge_when_an_update_is_out() {
+        let all = [yours_named_kim_git()];
+        let updates = [update(
+            "kim-git",
+            "/me/extensions/kim-git",
+            UpdateState::Ready,
+        )];
+        let failing = [Progress {
+            folder: "/me/extensions/kim-git".into(),
+            built: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "error[E0308]".into(),
+                output: None,
+            }),
+            ..unchanged()
+        }];
+        let known = Known {
+            progress: &failing,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let entry = &the_listing(&blocks).entries[0];
+        assert!(
+            entry.badges.iter().all(|badge| badge.text != "Update"),
+            "{:?}",
+            entry.badges
+        );
+        assert!(entry.tags.iter().any(|tag| tag == updates::TAG));
+    }
+
+    #[test]
+    fn a_shipped_or_linked_extension_in_a_folder_of_the_same_name_has_no_update() {
+        let yours = [update("git", "/me/extensions/git", UpdateState::Ready)];
+        let linked = Extension {
+            source: Source::Linked,
+            folder: "/code/git".into(),
+            ..shipped("me:git")
+        };
+        let shipped = Extension {
+            folder: "/app/extensions/git".into(),
+            ..shipped("mozaic:git")
+        };
+        for other in [shipped, linked] {
+            assert_eq!(updates::own(&other, &yours), None);
+            assert_eq!(updates::of(&other, &yours), None);
+        }
+        let added = kim_gits_fork();
+        assert_eq!(updates::own(&added, &yours), Some(&yours[0]));
+    }
+
+    #[test]
+    fn a_page_says_an_update_is_out_below_that_it_stopped_and_above_what_your_agent_can_read() {
+        let all = [kim_git()];
+        let updates = [kim_gits_update()];
+        let stops = [Stop {
+            pkg: "kim:git".into(),
+            ..git_stopped()
+        }];
+        let reads = [ReadsNoted {
+            folder: "/data/installed/kim-git".into(),
+            tools: 2,
+            confirmed: false,
+        }];
+        let known = Known {
+            stops: &stops,
+            reads: &reads,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Extension(&all[0]), None);
+        let header = blocks
+            .iter()
+            .position(|block| matches!(block, Block::Header(_)))
+            .unwrap();
+        let titles: Vec<&str> = blocks[header + 1..]
+            .iter()
+            .map_while(|block| match block {
+                Block::Banner(banner) => Some(banner.title.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titles[..2], ["git stopped", "git 0.4.0 is out"]);
+        assert_eq!(titles.len(), 3, "{titles:?}");
+    }
+
+    #[test]
+    fn a_forks_page_tells_of_the_download_under_it_only_in_about_and_it_isnt_counted() {
+        let all = [kim_gits_fork()];
+        let updates = [kim_gits_update()];
+        let known = Known {
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let list = section(&known, Shown::Overview, None);
+        assert_eq!(
+            updates_heading(&list).unwrap().count.as_deref(),
+            Some("up to date · checked Jan 1, 09:12")
+        );
+        assert!(!labels(&list)[1].contains("Updates"));
+        assert!(
+            the_listing(&list).entries[0]
+                .tags
+                .iter()
+                .all(|tag| tag != updates::TAG)
+        );
+        let page = labels(&section(&known, Shown::Extension(&all[0]), None));
+        assert!(
+            !page.iter().any(|label| label.contains("is out")),
+            "{page:?}"
+        );
+        let authors = labels(&section(&known, Shown::Authors(&all[0]), None));
+        assert!(
+            authors.iter().any(|label| label.ends_with(
+                "From https://github.com/kim/github-prs, Updates 0.4.0 of the download under it is out]"
+            )),
+            "{authors:?}"
+        );
+    }
+
+    #[test]
+    fn a_download_that_loaded_because_your_fork_didnt_has_the_whole_page() {
+        let all = [kim_git()];
+        let unloaded = problems::read(&[
+            "your extension in /me/extensions/git didn't load: its reactor couldn't start"
+                .to_owned(),
+        ]);
+        let updates = [kim_gits_update()];
+        let known = Known {
+            unloaded: &unloaded,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let list = section(&known, Shown::Overview, None);
+        assert_eq!(
+            updates_heading(&list).unwrap().count.as_deref(),
+            Some("1 update · checked Jan 1, 09:12")
+        );
+        let tagged: Vec<bool> = the_listing(&list)
+            .entries
+            .iter()
+            .map(|entry| entry.tags.iter().any(|tag| tag == updates::TAG))
+            .collect();
+        assert_eq!(tagged, [false, true]);
+        let page = section(&known, Shown::Extension(&all[0]), None);
+        assert_eq!(banner_of(&page).title, "git 0.4.0 is out");
+        let broken = labels(&section(&known, Shown::Unloaded(&unloaded[0]), None));
+        assert!(
+            !broken.iter().any(|label| label.contains("is out")),
+            "{broken:?}"
+        );
+    }
+
+    #[test]
+    fn a_download_that_is_off_says_an_update_is_out_below_why_it_is_off() {
+        let all = [shipped("mozaic:agent")];
+        let unloaded = problems::read(&[
+            "your extension in /data/installed/kim-git didn't load: it works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running".to_owned(),
+        ]);
+        let updates = [kim_gits_update()];
+        let known = Known {
+            unloaded: &unloaded,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let list = section(&known, Shown::Overview, None);
+        assert!(labels(&list)[1].contains(UPDATES_CHIP));
+        assert!(
+            the_listing(&list).entries[0]
+                .tags
+                .iter()
+                .any(|tag| tag == updates::TAG)
+        );
+        let page = section(&known, Shown::Unloaded(&unloaded[0]), None);
+        let titles: Vec<&str> = page
+            .iter()
+            .filter_map(|block| match block {
+                Block::Banner(banner) => Some(banner.title.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert!(titles[1].ends_with(" 0.4.0 is out"), "{titles:?}");
+    }
+
+    #[test]
+    fn an_update_of_an_extension_that_is_nowhere_isnt_drawn_or_counted() {
+        let all = [shipped("mozaic:agent")];
+        let updates = [kim_gits_update()];
+        let known = Known {
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        assert!(!labels(&blocks)[1].contains("Updates"));
+        assert_eq!(
+            updates_heading(&blocks).unwrap().count.as_deref(),
+            Some("up to date · checked Jan 1, 09:12")
+        );
     }
 }

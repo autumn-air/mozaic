@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { type StandIns, standInOf, standInSelectionActions, standInTabs } from "../src/renderer/standIns.ts"
+import {
+  decodeStandIns,
+  type StandIns,
+  standInOf,
+  standInSelectionActions,
+  standInTabs,
+} from "../src/renderer/standIns.ts"
 
 const ports: StandIns = {
   path: "/s/ports.sketch.json",
@@ -35,6 +41,13 @@ const polling: StandIns = {
   ...ports,
   settings: [{ label: "Poll every", detail: "seconds between checks", value: "5", kind: null, options: [] }],
 }
+
+describe("what a prototype stands in for", () => {
+  it("is read when the extension leaves out what an entry doesn't have", () => {
+    const written = { ...ports, selection: [{ label: "Stop port", options: [] }] }
+    expect(decodeStandIns(JSON.stringify([written]))).toEqual([{ ...ports, selection: ports.selection.slice(1) }])
+  })
+})
 
 describe("a prototype's settings", () => {
   it("are one tab named for the prototype, after the real ones, only for a prototype that lists some", () => {

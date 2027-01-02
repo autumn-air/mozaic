@@ -333,6 +333,18 @@ impl Rig {
         last_turn_where(&mut self.client, TURNS, found).await
     }
 
+    fn last_heard(&self) -> Value {
+        self.api
+            .requests()
+            .into_iter()
+            .rfind(|body| {
+                body["tools"]
+                    .as_array()
+                    .is_some_and(|tools| !tools.is_empty())
+            })
+            .unwrap()
+    }
+
     async fn finished_hearing(&mut self) -> (Value, Vec<Value>) {
         let mut heard = Vec::new();
         let turn = self
@@ -752,10 +764,7 @@ async fn claudes_questions_wait_in_the_inbox_one_each_and_go_back_once_all_are_s
             ))
             .collect::<Vec<_>>(),
         [
-            (
-                key(0),
-                json!({"_tag": "answered", "picked": ["Postgres"], "other": null})
-            ),
+            (key(0), json!({"_tag": "answered", "picked": ["Postgres"]})),
             (key(1), json!({"_tag": "skipped"})),
         ]
     );
@@ -1041,6 +1050,49 @@ async fn a_session_that_fails_to_start_retries_with_the_providers_fallback() {
         provided == &json!(["first claude", "fallback claude"])
     })
     .await;
+}
+
+#[tokio::test]
+#[ignore = "loads the built agent extension and the fetched Claude, so it runs in the real tier after scripts/fetch-agent"]
+async fn your_agent_starts_with_its_mozaics_folders_and_without_its_socket() {
+    let mut rig = Rig::start(read_then_answer).await;
+    let (saying, said) = (rig.work.join("saying"), rig.work.join("said"));
+    let agent = rig.work.join("agent");
+    script(
+        &agent,
+        &format!(
+            "/usr/bin/env | /usr/bin/grep '^MOZAIC_' > '{}'\nmv '{}' '{}'",
+            saying.display(),
+            saying.display(),
+            said.display()
+        ),
+    );
+    let provider = rig.provider(&agent, false);
+    rig.provide(provider, None).await;
+    assert_eq!(rig.prompt("hello").await, "queued");
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !said.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the agent never started"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let said = std::fs::read_to_string(said).unwrap();
+    let paths = &rig._daemon.paths;
+    for (name, folder) in [
+        ("MOZAIC_BIN", &paths.bin),
+        ("MOZAIC_DATA_DIR", &paths.data),
+        ("MOZAIC_CONFIG_DIR", &paths.config),
+        ("MOZAIC_CACHE_DIR", &paths.cache),
+    ] {
+        let told = format!("{name}={}", folder.display());
+        assert!(
+            said.lines().any(|line| line == told),
+            "{told} isn't in {said}"
+        );
+    }
+    assert!(!said.contains("MOZAIC_SOCKET="), "{said}");
 }
 
 #[tokio::test]
@@ -1414,7 +1466,7 @@ async fn a_fooled_agent_asks_before_it_sends_out_even_when_nothing_else_asks() {
         assert_eq!(answered["_tag"], "ok", "{answered}");
     }
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Mozaic didn't send this: You said not to send it"),
         "{heard}"
@@ -1452,7 +1504,7 @@ async fn a_session_that_read_only_private_data_sends_without_asking() {
     rig.prompt("Look around.").await;
     let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
     assert_eq!(turn["asking"], json!([]));
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(!heard.contains("Mozaic didn't send this"), "{heard}");
     let stream = rig.stream.clone();
     watch(
@@ -1626,7 +1678,7 @@ async fn a_scripts_changes_wait_for_one_answer_after_untrusted_text_was_read() {
         assert_eq!(again["_tag"], "err", "{again}");
     }
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Nothing was changed: You said not to make these changes"),
         "{heard}"
@@ -1658,7 +1710,7 @@ async fn auto_mode_runs_a_clean_scripts_list_and_a_failure_stops_the_rest() {
     let mut rig = scripting(changes_without_asking).await;
     let turn = rig.turn_where(|turn| turn["status"] == "finished").await;
     assert_eq!(turn["asking"], json!([]));
-    let heard = rig.api.requests().last().unwrap().to_string();
+    let heard = rig.last_heard().to_string();
     assert!(
         heard.contains("Made 1 of 3 changes, then stopped."),
         "{heard}"
@@ -1738,15 +1790,14 @@ fn asked_to_save(turn: &Value, nth: usize) -> Option<&Value> {
 
 impl Rig {
     async fn listed_tools(&self) -> Vec<String> {
-        let socket = self._daemon.paths.socket();
+        let data = self._daemon.paths.data.clone();
         let home = self.claude_home.clone();
         tokio::task::spawn_blocking(move || {
-            let mut server = std::process::Command::new(env!("CARGO_BIN_EXE_mozaic"))
+            let mut server = common::mozaic_command(&data)
                 .args(["mcp", "reads"])
-                .env("MOZAIC_SOCKET", socket)
+                .env("MOZAIC_SOCKET", data.join("mozaicd.sock"))
                 .env("CLAUDE_CONFIG_DIR", &home)
                 .env("CLAUDE_PROJECT_DIR", &home)
-                .env_remove("MOZAIC_TERMINAL")
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
                 .spawn()
@@ -1839,7 +1890,7 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
         .turn_where(|turn| asked_to_save(turn, 2).is_some())
         .await;
     let ask = asked_to_save(&turn, 2).unwrap().clone();
-    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    let results = tool_result_texts(&rig.last_heard());
     assert!(
         results
             .iter()
@@ -1851,7 +1902,7 @@ async fn a_script_is_saved_only_by_your_answer_and_a_change_waits_for_another() 
     let answer = json!({"ask": ask["ask"], "chosen": "dont"});
     rig.ask("mozaic:agent/answer-ask", answer).await;
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let last = rig.api.requests().last().unwrap().clone();
+    let last = rig.last_heard();
     let heard = last.to_string();
     assert!(
         heard.contains("Nothing was saved: You said not to save it"),
@@ -1926,7 +1977,7 @@ async fn your_agent_reads_one_saved_script_by_name_and_no_script_can_take_that_t
     let answer = json!({"ask": ask["ask"], "chosen": "save"});
     rig.ask("mozaic:agent/answer-ask", answer).await;
     rig.turn_where(|turn| turn["status"] == "finished").await;
-    let results = tool_result_texts(rig.api.requests().last().unwrap());
+    let results = tool_result_texts(&rig.last_heard());
     let [.., read, unknown, taken] = results.as_slice() else {
         panic!("{results:?}");
     };
