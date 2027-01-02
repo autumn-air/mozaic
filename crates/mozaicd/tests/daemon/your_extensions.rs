@@ -1301,11 +1301,15 @@ impl Bare {
 
     fn with_git() -> Bare {
         let bare = Bare::new();
-        let script = bare.root().join("bin/git");
-        written(&script, "#!/bin/sh\nexec /usr/bin/git \"$@\"\n");
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
+        bare.stand_in("bin/git", "exec /usr/bin/git \"$@\"");
         bare
+    }
+
+    fn stand_in(&self, file: &str, script: &str) {
+        let path = self.root().join(file);
+        written(&path, &format!("#!/bin/sh\n{script}\n"));
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
     }
 
     fn root(&self) -> &Path {
@@ -1449,6 +1453,30 @@ fn with_git_alone_only_an_extension_with_nothing_to_compile_is_made() {
         String::from_utf8_lossy(&made.stderr)
     );
     assert!(bare.yours().contains(&"ocean".to_owned()));
+}
+
+#[test]
+fn a_build_runs_the_rust_in_your_home_that_mozaics_path_lacks() {
+    let bare = Bare::with_git();
+    let asked = bare.root().join("asked");
+    bare.stand_in("bin/xcode-select", "exit 0");
+    bare.stand_in("home/.cargo/bin/rustc", "echo rustc 1.99.1");
+    bare.stand_in("home/.cargo/bin/wasm-tools", "echo wasm-tools 1.240.0");
+    bare.stand_in(
+        "home/.cargo/bin/cargo",
+        &format!(
+            "echo \"$1\" >> '{}'\necho cargo 1.99.1\n[ \"$1\" = --version ]",
+            asked.display()
+        ),
+    );
+    let made = bare.ext(&["new", "pr-watch"]);
+    let said = String::from_utf8_lossy(&made.stderr);
+    assert_eq!(made.status.code(), Some(1), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&asked).unwrap(),
+        "--version\nmetadata\n",
+        "{said}"
+    );
 }
 
 #[test]
