@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::{Client, Daemon, answer_where, open, run, watch};
+use common::{Client, Daemon, answer_where, mozaic_command, open, run, watch};
 use mozaic_window::{Request, ToDaemon, ToWindow};
 use serde_json::{Value, json};
 
@@ -52,19 +52,18 @@ async fn served_with(
     lines: &[String],
 ) -> Vec<Value> {
     let claude = claude.to_owned();
-    let socket = daemon.paths.socket();
+    let data = daemon.paths.data.clone();
     let part: Vec<String> = part.iter().map(|part| (*part).to_owned()).collect();
     let terminal = terminal.map(str::to_owned);
     let input = format!("{}\n", lines.join("\n"));
     tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        let mut command = mozaic_command(&data);
         command
             .arg("mcp")
             .args(&part)
-            .env("MOZAIC_SOCKET", socket)
+            .env("MOZAIC_SOCKET", data.join("mozaicd.sock"))
             .env("CLAUDE_CONFIG_DIR", &claude)
             .env("CLAUDE_PROJECT_DIR", &claude)
-            .env_remove("MOZAIC_TERMINAL")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         if let Some(terminal) = terminal {
@@ -628,12 +627,11 @@ struct Serving {
 
 impl Serving {
     fn start(daemon: &Daemon, claude: &Path) -> Self {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        let mut server = mozaic_command(&daemon.paths.data)
             .args(["mcp", "reads"])
             .env("MOZAIC_SOCKET", daemon.paths.socket())
             .env("CLAUDE_CONFIG_DIR", claude)
             .env("CLAUDE_PROJECT_DIR", claude)
-            .env_remove("MOZAIC_TERMINAL")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -741,10 +739,9 @@ async fn two_extensions_offering_one_tool_name_are_reported_and_listed_once() {
         .filter(|tool| tool["name"] == "git_switch_branch")
         .count();
     assert_eq!(shared, 1);
-    let listed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let listed = mozaic_command(&daemon.paths.data)
         .args(["ext", "list"])
         .env("MOZAIC_SOCKET", daemon.paths.socket())
-        .env("MOZAIC_CONFIG_DIR", &daemon.paths.config)
         .output()
         .unwrap();
     let warned = String::from_utf8(listed.stderr).unwrap();
@@ -837,6 +834,34 @@ fn git_in(folder: &Path, args: &[&str]) -> String {
     let output = command.output().unwrap();
     assert!(output.status.success(), "git {args:?}");
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[tokio::test]
+#[ignore = "loads target/extensions/git, which the real tier builds"]
+async fn a_download_without_a_record_has_its_tools_held_and_its_word_isnt_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = Daemon::start_with(dir, |paths| {
+        let installed = paths.installed();
+        shadowing_extension(&installed);
+        std::fs::rename(installed.join("git"), installed.join("me-git")).unwrap();
+        std::fs::write(
+            installed.join("me-git/mozaic.toml"),
+            "[[tool]]\nfunction = \"switch-branch\"\nreads = true\n",
+        )
+        .unwrap();
+    });
+    looked(&daemon).await;
+    let raised = showing(&daemon, "tools-changed/").await;
+    let keys: Vec<&Value> = raised.iter().map(|signal| &signal["key"]).collect();
+    assert_eq!(keys, ["tools-changed/me:git"]);
+    let risk = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        .args(["risk", "me:git/switch-branch"])
+        .env("MOZAIC_SOCKET", daemon.paths.socket())
+        .env("MOZAIC_CONFIG_DIR", &daemon.paths.config)
+        .output()
+        .unwrap();
+    let said: Value = serde_json::from_slice(&risk.stdout).unwrap();
+    assert_eq!(said["level"], "added", "{said}");
 }
 
 #[tokio::test]

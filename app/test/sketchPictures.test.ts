@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest"
 import {
+  decodeWishes,
   found,
   hiddenSizeOf,
   kindOfWanted,
@@ -31,6 +32,13 @@ describe("sketch pictures", () => {
   test("the panels showing a sketch are its sketch panels", () => {
     expect(panelsShowing("/a.sketch.json", keys, kinds)).toEqual(["p1", "p2"])
     expect(panelsShowing("/none.sketch.json", keys, kinds)).toEqual([])
+  })
+
+  test("a panel asked for with no width is read with the width left out", () => {
+    expect(decodeWishes(JSON.stringify([{ panel: "p1" }, { panel: "p2", width: 280 }]))).toEqual([
+      { panel: "p1", width: null },
+      { panel: "p2", width: 280 },
+    ])
   })
 
   test("only the paths not already being taken are new", () => {

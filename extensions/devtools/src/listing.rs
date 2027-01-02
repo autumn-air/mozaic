@@ -15,7 +15,7 @@ const CHECK_EVERY_MS: u64 = 10 * 60 * 1000;
 const FOLLOW_EVERY_MS: u32 = 10 * 60 * 1000;
 const LISTED_EVERY_MS: u32 = 5000;
 const LISTED_TRIES: u32 = 720;
-const LISTING: &str = "I'd like to list my {name} extension in Mozaic's store, so other people can add it.\n\nFirst check whether one that already does this job exists, before you make anything: read what {name} does (`mozaic guide {name}` and its `ABOUT.md`), then look at the extensions I already have (`mozaic ext list`, and `mozaic guide` for what each does) and at the store's list, the Extensions section of `docs/extensions/store.md` in the store's repository (`gh api repos/autumn-air/mozaic/contents/docs/extensions/store.md`, unless `MOZAIC_UPSTREAM` or devtools' Upstream setting names another repository). If one already does the job, tell me which, recommend adding what {name} does to it with Make a PR… instead, and ask me before you go on. If you find nothing, say so and go ahead.{renaming}\n\nThen get {name} ready. Run `mozaic ext list-in-store {name} --check`, which says each thing still missing, and fix each one: make it a git repository and commit it (`git init`); make a public GitHub repository for it with `gh repo create` (with `--source . --remote origin --push`) and give it a one-line description (`gh repo edit --description`); put a picture or two in `ABOUT.md` that show what it does, as screenshots saved in its folder and linked with `![what it shows](file.png)`, under a first sentence that says in plain words what it does; and push every commit. Run the check again until it says nothing. Then run `mozaic ext list-in-store {name}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
+const LISTING: &str = "I'd like to list my {name} extension in Mozaic's store, so other people can add it.\n\nFirst check whether one that already does this job exists, before you make anything: read what {name} does (`mozaic guide {name}` and its `ABOUT.md`), then look at the extensions I already have (`mozaic ext list`, and `mozaic guide` for what each does) and at the store's list, the Extensions section of `docs/extensions/store.md` in the store's repository (`gh api repos/autumn-air/mozaic/contents/docs/extensions/store.md`, unless `MOZAIC_UPSTREAM` or devtools' Upstream setting names another repository). If one already does the job, tell me which, recommend adding what {name} does to it with Make a PR… instead, and ask me before you go on. If you find nothing, say so and go ahead.{renaming}\n\nThen get {name} ready. Run `mozaic ext list-in-store {name} --check`, which says each thing still missing, and fix each one: make it a git repository and commit it (`git init`); make a public GitHub repository for it with `gh repo create` (with `--source . --remote origin --push`) and give it a one-line description (`gh repo edit --description`); put a picture or two in `ABOUT.md` that show what it does, as screenshots saved in its folder and linked with `![what it shows](file.png)`, under a first sentence that says in plain words what it does; and push every commit. Run the check again until no line it prints has a `need`; a line with `advice` is optional.\n\nNext, unless its newest GitHub release already has this version's files, make one that does, so people can add {name} without git or Rust: run `mozaic ext pack` in its folder and follow what it prints to attach both files to a GitHub release. Skip the `mozaic ext add` it suggests trying first, since Mozaic won't add those files while I have my own copy, and leave my folder where it is. Show me the `gh release create` command it prints, and ask me before you run it, since it publishes the release. If I say no, or the files can't be made, go on without a release and tell me why.\n\nThen run `mozaic ext list-in-store {name}` and tell me the pull request's address, or what stopped it. Ask me when you can't tell what I mean.";
 const RENAMING: &str = "\n\n{name}'s package name, `{package}`, starts with `mozaic:`, which is Mozaic's own. Renaming a package starts what it has recorded over (its board, if it has one, begins again), so tell me that, and ask me before you rename it.";
 
 #[derive(Deserialize)]
@@ -246,7 +246,28 @@ mod tests {
         assert!(asked.contains(
             "Then run `mozaic ext list-in-store pr-board` and tell me the pull request's address, or what stopped it."
         ));
+        assert!(asked.contains("Run the check again until no line it prints has a `need`"));
         assert!(!asked.contains('{'));
+    }
+
+    #[test]
+    fn the_prompt_attaches_a_release_after_the_fixes_and_asks_before_publishing_it() {
+        let asked = listing("pr-board", Some("me:pr-board"));
+        let steps = [
+            "push every commit",
+            "Run the check again",
+            "without git or Rust",
+            "run `mozaic ext pack` in its folder and follow what it prints",
+            "`gh release create`",
+            "ask me before you run it",
+            "If I say no",
+            "Then run `mozaic ext list-in-store pr-board`",
+        ]
+        .map(|step| asked.find(step).unwrap_or_else(|| panic!("{step}")));
+        assert!(steps.is_sorted(), "{steps:?}");
+        assert!(asked.contains("attach both files to a GitHub release"));
+        assert!(asked.contains("Skip the `mozaic ext add` it suggests trying first"));
+        assert!(asked.contains("leave my folder where it is"));
     }
 
     #[test]
@@ -268,6 +289,10 @@ mod tests {
             missing_in(said),
             ["no picture in ABOUT.md", "changes not on GitHub yet"]
         );
+        let advised =
+            "{\"advice\":\"release\",\"said\":\"optional: it has no GitHub release yet\"}\n";
+        assert!(missing_in(advised).is_empty());
+        assert_eq!(missing_in(&format!("{said}{advised}")), missing_in(said));
         assert!(missing_in("").is_empty());
         assert_eq!(phrase("something-new"), "something-new");
     }

@@ -881,10 +881,7 @@ mod tests {
         )
         .unwrap();
         let upcast: Value = serde_json::from_str(&upcast).unwrap();
-        assert_eq!(
-            upcast,
-            json!({"command": "ls", "cwd": "/", "styledCommand": null})
-        );
+        assert_eq!(upcast, json!({"command": "ls", "cwd": "/"}));
     }
 
     #[test]

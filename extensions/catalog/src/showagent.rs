@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use crate::showme;
@@ -36,13 +38,25 @@ pub fn allowed(file: &str) -> String {
     format!("Read,Edit(//{}),{READS}", file.trim_start_matches('/'))
 }
 
-pub fn mcp_config(bin: &str, socket: &str) -> String {
+fn data_folder(socket: &str) -> String {
+    Path::new(socket)
+        .parent()
+        .map(|folder| folder.display().to_string())
+        .unwrap_or_default()
+}
+
+pub fn mcp_config(bin: &str, socket: &str, config: &str, cache: &str) -> String {
     json!({
         "mcpServers": {
             SERVER: {
                 "command": format!("{}/mozaic", bin.trim_end_matches('/')),
                 "args": ["mcp", "reads"],
-                "env": { "MOZAIC_SOCKET": socket },
+                "env": {
+                    "MOZAIC_SOCKET": socket,
+                    "MOZAIC_DATA_DIR": data_folder(socket),
+                    "MOZAIC_CONFIG_DIR": config,
+                    "MOZAIC_CACHE_DIR": cache,
+                },
             }
         }
     })
@@ -201,14 +215,27 @@ mod tests {
 
     #[test]
     fn the_run_reaches_mozaics_reads_through_one_server_and_only_it() {
-        let config: Value =
-            serde_json::from_str(&mcp_config("/mozaic/bin/", "/tmp/mozaic.sock")).unwrap();
+        let config: Value = serde_json::from_str(&mcp_config(
+            "/mozaic/bin/",
+            "/data/mozaicd.sock",
+            "/config",
+            "/cache",
+        ))
+        .unwrap();
         let servers = config["mcpServers"].as_object().unwrap();
         assert_eq!(servers.len(), 1);
         let server = &servers[SERVER];
         assert_eq!(server["command"], "/mozaic/bin/mozaic");
         assert_eq!(server["args"], json!(["mcp", "reads"]));
-        assert_eq!(server["env"]["MOZAIC_SOCKET"], "/tmp/mozaic.sock");
+        assert_eq!(
+            server["env"],
+            json!({
+                "MOZAIC_SOCKET": "/data/mozaicd.sock",
+                "MOZAIC_DATA_DIR": "/data",
+                "MOZAIC_CONFIG_DIR": "/config",
+                "MOZAIC_CACHE_DIR": "/cache",
+            })
+        );
     }
 
     #[test]
@@ -238,7 +265,7 @@ mod tests {
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let prompt_file = folder.path().join("prompt.txt");
         std::fs::write(&prompt_file, "the whole prompt\nover two lines").unwrap();
-        let mcp = mcp_config("/mozaic/bin", "/tmp/mozaic.sock");
+        let mcp = mcp_config("/mozaic/bin", "/data/mozaicd.sock", "/config", "/cache");
         let output = Command::new("/bin/sh")
             .args(arguments(
                 prompt_file.to_str().unwrap(),

@@ -655,7 +655,9 @@ mod tests {
         assert_eq!(listed[..2], ["panel:11", "panel:10"]);
         assert_eq!(listed[9], "panel:2");
         let newest = folded.ask("closed-panels", json!({}))[0].clone();
-        assert_eq!(newest, closed("workspace:a", "panel:11", None)["closed"]);
+        let mut last = closed("workspace:a", "panel:11", None)["closed"].take();
+        last.as_object_mut().unwrap().remove("key");
+        assert_eq!(newest, last);
     }
 
     #[test]

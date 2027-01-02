@@ -1,16 +1,68 @@
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, bail};
 use sha2::{Digest, Sha256};
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
+use crate::{loaded, reactors};
+
 pub struct Cache {
     dir: PathBuf,
     engine: Engine,
+    fitting: Mutex<HashSet<(Kind, String)>>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Kind {
+    Fold,
+    Reactor,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Fold => "fold",
+            Kind::Reactor => "reactor",
+        }
+    }
+
+    fn rule(self) -> &'static str {
+        match self {
+            Kind::Fold => "can't import anything",
+            Kind::Reactor => "can import only mozaic:reactor and WASI",
+        }
+    }
+
+    fn may_import(self, name: &str) -> bool {
+        match self {
+            Kind::Fold => false,
+            Kind::Reactor => name.starts_with("mozaic:reactor/") || name.starts_with("wasi:"),
+        }
+    }
+
+    fn fits(self, engine: &Engine, component: &Component) -> wasmtime::Result<()> {
+        match self {
+            Kind::Fold => loaded::fits(engine, component),
+            Kind::Reactor => reactors::fits(engine, component),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Misfit(String);
+
+impl std::fmt::Display for Misfit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Misfit {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
@@ -25,7 +77,11 @@ fn sha256(bytes: &[u8]) -> String {
 
 impl Cache {
     pub fn new(dir: PathBuf, engine: Engine) -> Self {
-        let cache = Cache { dir, engine };
+        let cache = Cache {
+            dir,
+            engine,
+            fitting: Mutex::default(),
+        };
         cache.remove_stale().report();
         cache
     }
@@ -50,43 +106,31 @@ impl Cache {
     }
 
     pub fn install(&self, wasm: &[u8]) -> anyhow::Result<Installed> {
-        self.install_checked(wasm, "fold", |_| false, "can't import anything")
+        self.install_checked(Kind::Fold, wasm)
     }
 
     pub fn install_reactor(&self, wasm: &[u8]) -> anyhow::Result<Installed> {
-        self.install_checked(
-            wasm,
-            "reactor",
-            |import| import.starts_with("mozaic:reactor/") || import.starts_with("wasi:"),
-            "can import only mozaic:reactor and WASI",
-        )
+        self.install_checked(Kind::Reactor, wasm)
     }
 
-    fn install_checked(
-        &self,
-        wasm: &[u8],
-        kind: &str,
-        allowed: impl Fn(&str) -> bool,
-        rule: &str,
-    ) -> anyhow::Result<Installed> {
+    fn install_checked(&self, kind: Kind, wasm: &[u8]) -> anyhow::Result<Installed> {
+        let installed = self.compile(kind, wasm)?;
+        let known = (kind, installed.hash.clone());
+        if !self.fitting().contains(&known) {
+            self.check(kind, &self.open(&installed)?)?;
+            self.fitting().insert(known);
+        }
+        Ok(installed)
+    }
+
+    fn compile(&self, kind: Kind, wasm: &[u8]) -> anyhow::Result<Installed> {
         let hash = sha256(wasm);
         let path = self.dir.join(format!("{hash}-{}.cwasm", self.engine_key()));
         if !intact(&path) {
             let component = Component::new(&self.engine, wasm)
                 .map_err(anyhow::Error::from)
-                .with_context(|| format!("compiling the {kind}"))?;
-            let refused: Vec<String> = component
-                .component_type()
-                .imports(&self.engine)
-                .map(|(name, _)| name.to_owned())
-                .filter(|name| !allowed(name))
-                .collect();
-            if !refused.is_empty() {
-                bail!(
-                    "a {kind} {rule}, but this one imports {}",
-                    refused.join(", ")
-                );
-            }
+                .with_context(|| format!("compiling the {}", kind.name()))?;
+            self.check_imports(kind, &component)?;
             std::fs::create_dir_all(&self.dir)
                 .with_context(|| format!("creating {}", self.dir.display()))?;
             let compiled = component.serialize()?;
@@ -97,6 +141,34 @@ impl Cache {
         Ok(Installed { hash, code, path })
     }
 
+    fn check(&self, kind: Kind, component: &Component) -> anyhow::Result<()> {
+        self.check_imports(kind, component)?;
+        kind.fits(&self.engine, component)
+            .map_err(|error| Misfit(format!("{error:#}")).into())
+    }
+
+    fn check_imports(&self, kind: Kind, component: &Component) -> anyhow::Result<()> {
+        let refused: Vec<String> = component
+            .component_type()
+            .imports(&self.engine)
+            .map(|(name, _)| name.to_owned())
+            .filter(|name| !kind.may_import(name))
+            .collect();
+        if !refused.is_empty() {
+            bail!(
+                "a {} {}, but this one imports {}",
+                kind.name(),
+                kind.rule(),
+                refused.join(", ")
+            );
+        }
+        Ok(())
+    }
+
+    fn fitting(&self) -> MutexGuard<'_, HashSet<(Kind, String)>> {
+        self.fitting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn load(&self, installed: &Installed) -> anyhow::Result<Component> {
         if !intact(&installed.path) {
             bail!(
@@ -104,6 +176,10 @@ impl Cache {
                 installed.path.display()
             );
         }
+        self.open(installed)
+    }
+
+    fn open(&self, installed: &Installed) -> anyhow::Result<Component> {
         Ok(unsafe { Component::deserialize_file(&self.engine, &installed.path) }?)
     }
 
@@ -191,6 +267,27 @@ fn intact(path: &Path) -> bool {
 mod tests {
     use super::*;
 
+    const FOLD: &str = include_str!("../../../fixtures/components/fold.wat");
+    const REACTOR: &str = include_str!("../../../fixtures/components/reactor.wat");
+    const EMPTY: &str = "(component)";
+
+    fn cache() -> (tempfile::TempDir, Cache) {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::new(dir.path().join("folds"), crate::engine().unwrap());
+        (dir, cache)
+    }
+
+    fn reactor_importing(host_function: &str) -> String {
+        let body = REACTOR.trim_end().strip_suffix(')').unwrap();
+        format!("{body}(import \"mozaic:reactor/host@0.1.0\" (instance (export {host_function}))))")
+    }
+
+    fn misfit(installed: anyhow::Result<Installed>) -> String {
+        let error = installed.unwrap_err();
+        assert!(error.is::<Misfit>(), "{error:#}");
+        format!("{error:#}")
+    }
+
     fn named(key: &str, extension: &str) -> String {
         format!("{}-{key}.{extension}", "ab".repeat(32))
     }
@@ -248,6 +345,7 @@ mod tests {
         let cache = Cache {
             dir: folds,
             engine: crate::engine().unwrap(),
+            fitting: Mutex::default(),
         };
         assert_eq!(
             cache.remove_stale(),
@@ -264,5 +362,95 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = Cache::new(dir.path().join("none"), crate::engine().unwrap());
         assert_eq!(cache.remove_stale(), Removed::default());
+    }
+
+    #[test]
+    fn a_component_that_fits_its_world_installs_as_that_kind_only() {
+        let (_dir, cache) = cache();
+        cache.install(FOLD.as_bytes()).unwrap();
+        cache.install_reactor(REACTOR.as_bytes()).unwrap();
+        cache
+            .install_reactor(
+                reactor_importing("\"kill\" (func (param \"process\" u32))").as_bytes(),
+            )
+            .unwrap();
+        assert!(misfit(cache.install_reactor(FOLD.as_bytes())).contains("`handle`"));
+    }
+
+    #[test]
+    fn a_component_without_the_exports_is_refused_as_a_fold_and_as_a_reactor() {
+        let (_dir, cache) = cache();
+        assert!(misfit(cache.install(EMPTY.as_bytes())).contains("`apply`"));
+        assert!(misfit(cache.install_reactor(EMPTY.as_bytes())).contains("`handle`"));
+    }
+
+    #[test]
+    fn a_reactor_whose_host_function_has_another_type_or_isnt_there_is_refused_by_name() {
+        let (_dir, cache) = cache();
+        for (function, name) in [
+            ("\"kill\" (func (param \"process\" string))", "`kill`"),
+            ("\"fly\" (func)", "`fly`"),
+        ] {
+            let reason = misfit(cache.install_reactor(reactor_importing(function).as_bytes()));
+            assert!(reason.contains("mozaic:reactor/host@0.1.0"), "{reason}");
+            assert!(reason.contains(name), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_misfit_is_refused_again_when_its_compiled_file_is_already_there() {
+        let (_dir, cache) = cache();
+        let wrong = reactor_importing("\"kill\" (func (param \"process\" string))");
+        for wasm in [EMPTY, &wrong] {
+            let compiled = cache.compile(Kind::Reactor, wasm.as_bytes()).unwrap();
+            assert!(intact(&compiled.path));
+            misfit(cache.install_reactor(wasm.as_bytes()));
+            misfit(cache.install_reactor(wasm.as_bytes()));
+        }
+        cache.compile(Kind::Fold, EMPTY.as_bytes()).unwrap();
+        misfit(cache.install(EMPTY.as_bytes()));
+    }
+
+    #[test]
+    fn an_export_with_another_type_is_refused_by_name() {
+        let (_dir, cache) = cache();
+        let fold = FOLD.replace("(list u8)", "(list s8)");
+        assert!(misfit(cache.install(fold.as_bytes())).contains("`restore`"));
+        let reactor = REACTOR.replace("\"restarted\"", "\"resumed\"");
+        assert!(misfit(cache.install_reactor(reactor.as_bytes())).contains("`handle`"));
+    }
+
+    #[test]
+    fn a_forbidden_import_leaves_nothing_compiled_and_is_refused_when_it_is_already_there() {
+        let (_dir, cache) = cache();
+        let refused = |installed: anyhow::Result<Installed>| {
+            let error = installed.unwrap_err();
+            assert!(!error.is::<Misfit>(), "{error:#}");
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("a fold can't import anything"),
+                "{error:#}"
+            );
+        };
+        refused(cache.install(REACTOR.as_bytes()));
+        assert!(!cache.dir.exists());
+        cache.install_reactor(REACTOR.as_bytes()).unwrap();
+        refused(cache.install(REACTOR.as_bytes()));
+    }
+
+    #[test]
+    fn what_fits_is_remembered_by_kind_and_hash() {
+        let (_dir, cache) = cache();
+        let installed = cache.install(FOLD.as_bytes()).unwrap();
+        cache.install(FOLD.as_bytes()).unwrap();
+        cache.install_reactor(FOLD.as_bytes()).unwrap_err();
+        assert_eq!(
+            *cache.fitting(),
+            HashSet::from([(Kind::Fold, installed.hash)])
+        );
+        let misfit = cache.compile(Kind::Fold, EMPTY.as_bytes()).unwrap();
+        cache.fitting().insert((Kind::Fold, misfit.hash));
+        cache.install(EMPTY.as_bytes()).unwrap();
     }
 }

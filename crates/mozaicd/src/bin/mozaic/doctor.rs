@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-use mozaicd::Paths;
-
 const YES: &str = "--yes";
 const TARGETS: [&str; 2] = ["wasm32-unknown-unknown", "wasm32-wasip2"];
 const RUST: &str = "1.99";
@@ -417,7 +415,7 @@ fn shown(checks: &[Check]) {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let yes = match args {
         [] => false,
         [flag] if flag == YES => true,

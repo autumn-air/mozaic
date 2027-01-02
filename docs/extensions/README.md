@@ -73,7 +73,7 @@ Once it's merged and Mozaic ships it, your copy goes to the Trash on its own and
 
 Every other flow, such as taking in a newer built-in version or adding someone else's extension, in the window and on the command line: [the three flows](reference.md#the-three-flows).
 
-**Making a new one.** **New extension** under the list starts one from a template. Your page has its own steps, ending at **List it in the store…**, which has your agent make it ready and open the pull request that lists it. [Get yours listed](store.md#get-yours-listed) says what it checks.
+**Making a new one.** **New extension** under the list starts one from a template. Your page has its own steps, ending at **List it in the store…**, which has your agent make it ready, offer to [attach a release](store.md#attach-a-release) so people can add it without git or Rust, and open the pull request that lists it. [Get yours listed](store.md#get-yours-listed) says what it checks.
 
 ![A new extension's page: its steps, and List it in the store…](../images/extensions/store-on-its-way.png)
 

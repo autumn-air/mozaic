@@ -9,6 +9,7 @@ use crate::customizing::{self, Making, Tools, Watching};
 use crate::feedback;
 use crate::origin;
 use crate::reports::{Report, parse};
+use crate::sharing::{self, Routes};
 use mozaic_ui::Printed;
 
 use crate::mozaic_devtools::{
@@ -43,6 +44,7 @@ const NOT_ASKED: u8 = 1;
 pub struct Builder {
     running: Rc<Cell<bool>>,
     watching: Watching,
+    routes: Routes,
 }
 
 fn quoted(path: &str) -> String {
@@ -241,7 +243,8 @@ impl Reactor for Builder {
             let value = NO_TOOLS.to_owned();
             return Ok(Answer::Now(PreviewExtensionReply::Err { value }));
         };
-        mozaic_reactor::spawn(crate::sharing::preview(tools, payload.url, id));
+        let routes = self.routes.clone();
+        mozaic_reactor::spawn(sharing::preview(tools, routes, payload.url, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 
@@ -254,7 +257,8 @@ impl Reactor for Builder {
             let value = NO_TOOLS.to_owned();
             return Ok(Answer::Now(BuildExtensionReply::Err { value }));
         };
-        mozaic_reactor::spawn(crate::sharing::build(tools, payload.url, id));
+        let routes = self.routes.clone();
+        mozaic_reactor::spawn(sharing::build(tools, routes, payload.url, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 
@@ -267,7 +271,8 @@ impl Reactor for Builder {
             let value = NO_TOOLS.to_owned();
             return Ok(Answer::Now(AddExtensionReply::Err { value }));
         };
-        mozaic_reactor::spawn(crate::sharing::add(tools, payload.url, id));
+        let routes = self.routes.clone();
+        mozaic_reactor::spawn(sharing::add(tools, routes, payload.url, id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 

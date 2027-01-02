@@ -2,17 +2,19 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use mozaicd::Paths;
 use serde_json::{Value, json};
 
 use crate::git;
 use crate::offer::{self, gh_output};
+use crate::package;
 use crate::upstream;
 
 pub const LISTED: &str = "mozaic.listed";
 const STORE_PAGE: &str = "docs/extensions/store.md";
 const HEADING: &str = "## Extensions";
 const PLACEHOLDER: &str = "No extensions are listed yet";
+const PUBLIC: &str = "PUBLIC";
+const ATTACHING: &str = "Attach the two files `mozaic ext pack` makes to a release, and people can add it without git or Rust";
 const USAGE: &str = "usage: mozaic ext list-in-store <name> [--check]";
 
 #[derive(Debug, PartialEq)]
@@ -21,6 +23,13 @@ pub enum Pushed {
     Uncommitted,
     Unpushed(u32),
     NoUpstream,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Newest {
+    Unknown,
+    NoRelease,
+    Tagged(String),
 }
 
 #[derive(Debug)]
@@ -32,6 +41,13 @@ pub struct Facts {
     pub about: String,
     pub package: Option<String>,
     pub pushed: Pushed,
+    pub newest: Newest,
+}
+
+impl Facts {
+    fn public(&self) -> bool {
+        self.visibility.as_deref() == Some(PUBLIC)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -46,19 +62,19 @@ pub fn list_in_store(args: &[String]) -> Result<ExitCode, String> {
         [name, flag] if flag == "--check" => (name, true),
         _ => return Err(USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let folder = paths.your_extensions().join(name);
     if !folder.join("mozaic.toml").is_file() {
         return Err(format!("{name} isn't one of your extensions"));
     }
     let facts = gather("gh", &folder);
-    let missing = missing(&facts);
     if check {
-        for each in &missing {
-            println!("{}", json!({"need": each.need, "said": each.said}));
+        for line in checked("gh", &facts) {
+            println!("{line}");
         }
         return Ok(ExitCode::SUCCESS);
     }
+    let missing = missing(&facts);
     if let Some(first) = missing.first() {
         let more = missing.len() - 1;
         let and = match more {
@@ -79,13 +95,27 @@ pub fn list_in_store(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn checked(gh: &str, facts: &Facts) -> Vec<String> {
+    let needs = missing(facts)
+        .into_iter()
+        .map(|each| json!({"need": each.need, "said": each.said}));
+    let advice = advice(gh, facts).map(|said| json!({"advice": "release", "said": said}));
+    needs.chain(advice).map(|line| line.to_string()).collect()
+}
+
 pub fn gather(gh: &str, folder: &Path) -> Facts {
     let git_repo = git::run(folder, &["rev-parse", "--git-dir"]).is_ok();
     let repo = git_repo.then(|| remote_repo(folder)).flatten();
     let viewed = repo.as_deref().and_then(|repo| {
         let said = gh_output(
             gh,
-            &["repo", "view", repo, "--json", "visibility,description"],
+            &[
+                "repo",
+                "view",
+                repo,
+                "--json",
+                "visibility,description,latestRelease",
+            ],
         )
         .ok()?;
         serde_json::from_str::<Value>(&said).ok()
@@ -108,7 +138,60 @@ pub fn gather(gh: &str, folder: &Path) -> Facts {
         } else {
             Pushed::NoUpstream
         },
+        newest: viewed.as_ref().map_or(Newest::Unknown, newest),
     }
+}
+
+fn newest(viewed: &Value) -> Newest {
+    match viewed.get("latestRelease") {
+        Some(Value::Null) => Newest::NoRelease,
+        Some(release) => release["tagName"]
+            .as_str()
+            .map_or(Newest::Unknown, |tag| Newest::Tagged(tag.to_owned())),
+        None => Newest::Unknown,
+    }
+}
+
+fn advice(gh: &str, facts: &Facts) -> Option<String> {
+    if !facts.public() {
+        return None;
+    }
+    match &facts.newest {
+        Newest::Unknown => None,
+        Newest::NoRelease => Some(no_release()),
+        Newest::Tagged(tag) => lacking(tag, &attached(gh, facts.repo.as_deref()?, tag)?),
+    }
+}
+
+fn attached(gh: &str, repo: &str, tag: &str) -> Option<Vec<String>> {
+    let said = gh_output(
+        gh,
+        &["release", "view", tag, "--repo", repo, "--json", "assets"],
+    )
+    .ok()?;
+    let viewed: Value = serde_json::from_str(&said).ok()?;
+    let names = viewed["assets"]
+        .as_array()?
+        .iter()
+        .filter_map(|asset| asset["name"].as_str().map(str::to_owned));
+    Some(names.collect())
+}
+
+fn no_release() -> String {
+    format!("optional: it has no GitHub release yet. {ATTACHING}")
+}
+
+fn lacking(tag: &str, attached: &[String]) -> Option<String> {
+    let lacks: Vec<&str> = [package::ARCHIVE, package::DESCRIPTION]
+        .into_iter()
+        .filter(|file| !attached.iter().any(|name| name == file))
+        .collect();
+    (!lacks.is_empty()).then(|| {
+        format!(
+            "optional: its newest release, {tag}, doesn't have {}. {ATTACHING}",
+            lacks.join(" or ")
+        )
+    })
 }
 
 fn remote_repo(folder: &Path) -> Option<String> {
@@ -186,7 +269,7 @@ pub fn missing(facts: &Facts) -> Vec<Missing> {
             "github",
             "GitHub has no repository at its origin that you can see (check that it exists and `gh auth status`)",
         );
-    } else if facts.visibility.as_deref() != Some("PUBLIC") {
+    } else if !facts.public() {
         need(
             "public",
             "its GitHub repository isn't public, so nobody else could add it",
@@ -332,7 +415,7 @@ fn open(name: &str, repo: &str, line: &str) -> Result<String, String> {
     let store = upstream::configured();
     let target = upstream::repo(store.as_deref());
     let route = offer::route("gh", &target)?;
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let clone = offer::clone(&paths, &upstream::clone_url(store.as_deref()))?;
     let branch = format!("list/{name}-{}", stamp());
     git::run(
@@ -389,6 +472,7 @@ mod tests {
             about: "Shows your pull requests.\n\n![board](board.png)\n".to_owned(),
             package: Some("me:pr-board".to_owned()),
             pushed: Pushed::Yes,
+            newest: Newest::NoRelease,
         }
     }
 
@@ -506,13 +590,13 @@ mod tests {
         let tools = tempfile::tempdir().unwrap();
         let gh = stand_in(
             tools.path(),
-            "echo '{\"visibility\":\"PUBLIC\",\"description\":\"A board\"}'\n",
+            "echo '{\"visibility\":\"PUBLIC\",\"description\":\"A board\",\"latestRelease\":{\"tagName\":\"v0.1.0\"}}'\n",
         );
         let folder = tempfile::tempdir().unwrap();
         let at = folder.path();
         assert!(!gather(&gh, at).git);
         let run = |args: &[&str]| {
-            git::run(at, args).unwrap();
+            git::run_outside_hooks(at, args).unwrap();
         };
         run(&["init", "--quiet"]);
         std::fs::create_dir(at.join("wit")).unwrap();
@@ -539,8 +623,153 @@ mod tests {
         assert_eq!(facts.visibility.as_deref(), Some("PUBLIC"));
         assert_eq!(facts.description, "A board");
         assert_eq!(facts.pushed, Pushed::NoUpstream);
+        assert_eq!(facts.newest, Newest::Tagged("v0.1.0".to_owned()));
         assert_eq!(needs(&facts), ["pushed"]);
-        let log = std::fs::read_to_string(tools.path().join("log")).unwrap();
-        assert!(log.contains("repo view me/pr-board --json visibility,description"));
+        assert_eq!(
+            asked(tools.path()),
+            "repo view me/pr-board --json visibility,description,latestRelease\n"
+        );
+    }
+
+    fn asked(tools: &Path) -> String {
+        std::fs::read_to_string(tools.join("log")).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_newest_release_is_what_github_calls_the_latest() {
+        let tagged = json!({"latestRelease": {"tagName": "v0.2.0", "name": "Two"}});
+        assert_eq!(newest(&tagged), Newest::Tagged("v0.2.0".to_owned()));
+        assert_eq!(newest(&json!({"latestRelease": null})), Newest::NoRelease);
+        assert_eq!(newest(&json!({})), Newest::Unknown);
+        assert_eq!(newest(&json!({"latestRelease": {}})), Newest::Unknown);
+    }
+
+    #[test]
+    fn the_advice_names_what_the_newest_release_lacks() {
+        let both = [package::ARCHIVE, "notes.txt", package::DESCRIPTION].map(str::to_owned);
+        assert_eq!(lacking("v0.2.0", &both), None);
+        let said = lacking("v0.2.0", &both[..1]).unwrap();
+        assert!(
+            said.starts_with(
+                "optional: its newest release, v0.2.0, doesn't have mozaic-extension.json."
+            ),
+            "{said}"
+        );
+        let said = lacking("v0.2.0", &both[1..]).unwrap();
+        assert!(
+            said.contains("doesn't have mozaic-extension.tar.gz."),
+            "{said}"
+        );
+        let said = lacking("v0.2.0", &[]).unwrap();
+        assert!(
+            said.contains("doesn't have mozaic-extension.tar.gz or mozaic-extension.json."),
+            "{said}"
+        );
+        for said in [said, no_release()] {
+            assert!(said.starts_with("optional: "), "{said}");
+            assert!(said.contains("`mozaic ext pack`"), "{said}");
+            assert!(said.contains("without git or Rust"), "{said}");
+        }
+    }
+
+    fn advised(facts: &Facts, script: &str) -> (Option<String>, String) {
+        let tools = tempfile::tempdir().unwrap();
+        let gh = stand_in(tools.path(), script);
+        (advice(&gh, facts), asked(tools.path()))
+    }
+
+    #[test]
+    fn the_newest_releases_files_are_asked_for_only_when_there_is_one() {
+        let mut facts = ready();
+        assert_eq!(
+            advised(&facts, "exit 1\n"),
+            (Some(no_release()), String::new())
+        );
+        facts.newest = Newest::Tagged("v0.2.0".to_owned());
+        let files = |names: &[&str]| {
+            let assets: Vec<Value> = names.iter().map(|name| json!({"name": name})).collect();
+            format!("echo '{}'\n", json!({"assets": assets}))
+        };
+        assert_eq!(
+            advised(&facts, &files(&[package::ARCHIVE, package::DESCRIPTION])),
+            (
+                None,
+                "release view v0.2.0 --repo me/pr-board --json assets\n".to_owned()
+            )
+        );
+        assert_eq!(
+            advised(&facts, &files(&[package::ARCHIVE])).0,
+            lacking("v0.2.0", &[package::ARCHIVE.to_owned()])
+        );
+        assert_eq!(advised(&facts, &files(&[])).0, lacking("v0.2.0", &[]));
+    }
+
+    #[test]
+    fn no_answer_from_github_or_a_repository_others_cant_see_gets_no_advice() {
+        let mut facts = ready();
+        facts.newest = Newest::Tagged("v0.2.0".to_owned());
+        for script in ["exit 1\n", "echo nonsense\n", "echo '{}'\n"] {
+            assert_eq!(advised(&facts, script).0, None, "{script}");
+        }
+        facts.newest = Newest::Unknown;
+        assert_eq!(advised(&facts, "exit 1\n"), (None, String::new()));
+        for newest in [Newest::NoRelease, Newest::Tagged("v0.2.0".to_owned())] {
+            facts.newest = newest;
+            for visibility in [Some("PRIVATE"), None] {
+                facts.visibility = visibility.map(str::to_owned);
+                assert_eq!(advised(&facts, "exit 1\n"), (None, String::new()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_release_never_changes_what_counts_as_ready() {
+        for newest in [
+            Newest::Unknown,
+            Newest::NoRelease,
+            Newest::Tagged("v0.2.0".to_owned()),
+        ] {
+            let mut facts = ready();
+            facts.newest = newest;
+            assert!(missing(&facts).is_empty());
+            facts.description = String::new();
+            assert_eq!(needs(&facts), ["description"]);
+        }
+    }
+
+    #[test]
+    fn the_check_prints_needs_and_then_advice_without_a_need() {
+        let mut facts = ready();
+        facts.description = String::new();
+        let tools = tempfile::tempdir().unwrap();
+        let gh = stand_in(tools.path(), "exit 1\n");
+        let lines: Vec<Value> = checked(&gh, &facts)
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["need"], "description");
+        assert_eq!(lines[1], json!({"advice": "release", "said": no_release()}));
+        facts = ready();
+        facts.newest = Newest::Unknown;
+        assert!(checked(&gh, &facts).is_empty());
+    }
+
+    #[test]
+    fn a_theme_with_nothing_to_compile_is_advised_too() {
+        let tools = tempfile::tempdir().unwrap();
+        let gh = stand_in(
+            tools.path(),
+            "echo '{\"visibility\":\"PUBLIC\",\"latestRelease\":null}'\n",
+        );
+        let theme = tempfile::tempdir().unwrap();
+        for args in [
+            &["init", "--quiet"][..],
+            &["remote", "add", "origin", "https://github.com/me/dusk"],
+        ] {
+            git::run_outside_hooks(theme.path(), args).unwrap();
+        }
+        std::fs::write(theme.path().join("mozaic.toml"), "[[theme]]\n").unwrap();
+        assert_eq!(advice(&gh, &gather(&gh, theme.path())), Some(no_release()));
     }
 }

@@ -873,6 +873,7 @@ fn index_line(line: &Line) -> String {
 pub struct Where<'a> {
     pub templates: &'a [String],
     pub docs: &'a str,
+    pub config: &'a str,
     pub stores: Option<&'a [crate::mozaic_catalog::Store]>,
 }
 
@@ -883,7 +884,7 @@ pub fn index(lines: &[Line], at: &Where) -> String {
         format!(" Templates: {}.", at.templates.join(", "))
     };
     let count = lines.len();
-    let docs = at.docs;
+    let Where { docs, config, .. } = at;
     let mut text = format!(
         "# Building Mozaic extensions
 
@@ -914,7 +915,7 @@ Use as little code as the job needs, and stop at the first of these that does it
 
 For code:
 
-1. `mozaic ext new <name> --template <template>` makes it in ~/.config/mozaic/extensions/<name>/ and builds it.{templates}
+1. `mozaic ext new <name> --template <template>` makes it in {config}/extensions/<name>/ and builds it.{templates}
 2. `mozaic.toml` says what it adds to the window. `wit/<name>.wit` holds its facts, requests, queries, and settings, each with a doc comment. `src/folds.rs` builds state from facts and answers queries, with no files or clock; build a `mozaic_ui` record with the fields you set and `..Default::default()`. `src/reactor.rs` acts: runs programs, reads files, records facts.
 3. Mozaic rebuilds it on every save and loads it within seconds. `mozaic test` builds it and runs its tests; `mozaic lint` checks it.
 4. A fact is kept forever. Add a new one rather than change one, or run `mozaic ext bump` and write the upcaster.
@@ -1190,6 +1191,7 @@ label = "Switch branch"
         let at = Where {
             templates: &["sidebar-app".to_owned(), "theme".to_owned()],
             docs: "/sdk/docs/extensions",
+            config: "/me/.config/mozaic-dev",
             stores: None,
         };
         let text = index(&lines, &at);
@@ -1223,6 +1225,7 @@ label = "Switch branch"
         let read = Where {
             templates: &[],
             docs: "/d",
+            config: "/c",
             stores: Some(&stores),
         };
         let text = index(&[], &read);
@@ -1240,6 +1243,7 @@ label = "Switch branch"
         let at = Where {
             templates: &[],
             docs: "/sdk/docs/extensions",
+            config: "/me/.config/mozaic-dev",
             stores: None,
         };
         let text = index(&[], &at);
@@ -1262,6 +1266,7 @@ label = "Switch branch"
         let at = Where {
             templates: &[],
             docs: "/sdk/docs/extensions",
+            config: "/me/.config/mozaic-dev",
             stores: None,
         };
         let text = index(&[], &at);
@@ -1276,10 +1281,26 @@ label = "Switch branch"
     }
 
     #[test]
+    fn making_one_names_the_config_folder_this_mozaic_uses() {
+        let at = Where {
+            templates: &[],
+            docs: "/sdk/docs/extensions",
+            config: "/me/.config/mozaic-dev",
+            stores: None,
+        };
+        let text = index(&[], &at);
+        assert!(
+            text.contains("makes it in /me/.config/mozaic-dev/extensions/<name>/ and builds it")
+        );
+        assert!(!text.contains("~/.config/mozaic"));
+    }
+
+    #[test]
     fn after_the_questions_the_guide_says_to_show_a_prototype_and_build_only_on_build_it() {
         let at = Where {
             templates: &[],
             docs: "/sdk/docs/extensions",
+            config: "/me/.config/mozaic-dev",
             stores: None,
         };
         let text = index(&[], &at);

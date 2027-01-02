@@ -189,6 +189,7 @@ fn pressed_once(mode: &str, button: &Value, answers: &[Answering]) -> (bool, Opt
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn always_ask_asks_for_everything_and_looks_up_only_what_may_be_remembered() {
     let rig = rig("always-ask");
     panel(&rig, &run("ls"));
@@ -205,6 +206,7 @@ fn always_ask_asks_for_everything_and_looks_up_only_what_may_be_remembered() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn what_only_reads_runs_and_a_read_only_command_asks_no_model() {
     for mode in ["auto", "never-ask"] {
         let safe = button("mozaic:git/branches", &json!({}));
@@ -214,6 +216,7 @@ fn what_only_reads_runs_and_a_read_only_command_asks_no_model() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn small_changes_run_and_sending_out_or_destroying_asks_whatever_the_setting() {
     let change = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
     for mode in ["auto", "never-ask"] {
@@ -231,6 +234,7 @@ fn small_changes_run_and_sending_out_or_destroying_asks_whatever_the_setting() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn what_haiku_says_sends_out_or_destroys_or_cant_tell_asks_whatever_the_setting() {
     for mode in ["auto", "never-ask"] {
         let rig = rig(mode);
@@ -243,6 +247,7 @@ fn what_haiku_says_sends_out_or_destroys_or_cant_tell_asks_whatever_the_setting(
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn auto_asks_before_a_wide_change_and_never_ask_runs_it() {
     let answers = [
         Answering::Risk("sends-out"),
@@ -259,6 +264,7 @@ fn auto_asks_before_a_wide_change_and_never_ask_runs_it() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn once_the_session_read_untrusted_text_a_change_asks_and_a_read_still_runs() {
     for mode in ["auto", "never-ask"] {
         for before in [true, false] {
@@ -295,6 +301,7 @@ fn asks_as_unseen(rig: &Rig) {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_version_nobody_was_seen_writing_asks_before_it_changes_anything() {
     let rig = rig("never-ask");
     let change = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
@@ -306,6 +313,7 @@ fn a_version_nobody_was_seen_writing_asks_before_it_changes_anything() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_save_the_open_panel_picks_up_isnt_taken_as_its_agents() {
     let rig = rig("never-ask");
     let change = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
@@ -327,6 +335,7 @@ fn a_save_the_open_panel_picks_up_isnt_taken_as_its_agents() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_button_is_judged_once_and_again_when_it_changes() {
     let rig = rig("auto");
     panel(&rig, &run("make one"));
@@ -344,6 +353,7 @@ fn a_button_is_judged_once_and_again_when_it_changes() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_model_that_cant_answer_asks_says_why_and_is_tried_again() {
     let rig = rig("never-ask");
     panel(&rig, &run("make one"));
@@ -401,6 +411,7 @@ fn destroying() -> [Answering; 2] {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn something_that_destroys_is_never_offered_always_allow_and_its_refused_if_asked() {
     for mode in ["always-ask", "auto", "never-ask"] {
         let rig = rig(mode);
@@ -423,6 +434,7 @@ fn something_that_destroys_is_never_offered_always_allow_and_its_refused_if_aske
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn an_allowed_button_runs_until_it_turns_out_to_destroy() {
     let rig = rig("always-ask");
     let button = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
@@ -442,6 +454,7 @@ fn an_allowed_button_runs_until_it_turns_out_to_destroy() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_button_allowed_under_the_old_short_key_is_asked_about_again() {
     let rig = rig("always-ask");
     let button = button("mozaic:git/switch-branch", &json!({ "name": "dev" }));
@@ -468,6 +481,7 @@ fn web() -> Value {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_web_page_opens_at_once_until_untrusted_text_was_read_under_every_setting() {
     for mode in ["always-ask", "auto", "never-ask"] {
         let rig = rig(mode);
@@ -522,6 +536,7 @@ fn closed_while_judged(rig: &Rig) -> Signal {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_question_answered_in_one_place_cant_run_again_from_the_other() {
     for inbox_first in [true, false] {
         let rig = rig("auto");
@@ -548,6 +563,7 @@ fn a_question_answered_in_one_place_cant_run_again_from_the_other() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn two_answers_at_nearly_the_same_moment_run_it_once() {
     let rig = rig("auto");
     panel(&rig, &run("make gone"));
