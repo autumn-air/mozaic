@@ -12,7 +12,6 @@ use crate::share::{COMMIT, PINNED, unsaved, untouched};
 use crate::source::short;
 use crate::{git, panel, pins};
 
-pub const WAIT: Duration = Duration::from_secs(10);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 const UPDATING: &str = "mozaic.updating";
 pub const LOCK: &str = ".git/mozaic-updating.lock";

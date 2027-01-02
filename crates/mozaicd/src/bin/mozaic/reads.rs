@@ -1,10 +1,12 @@
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
 use mozaicd::installed::{self, Found, Record};
 use mozaicd::{ADDED, Paths, READS_CONFIRMED};
 
-use crate::{git, prompt, staging};
+use crate::prebuilt::{Answer, say};
+use crate::{git, staging};
 
 pub const QUESTION: &str = "Let your agent call these without asking when Quiet reads is on?";
 
@@ -80,17 +82,21 @@ pub fn held_back(folder: &Path) -> bool {
     mozaicd::added(folder) && !confirmed(folder)
 }
 
-pub fn ask(folder: &Path, package: &str, yes: bool) -> Result<(), String> {
+pub fn ask(
+    folder: &Path,
+    package: &str,
+    answer: Answer,
+    out: &mut dyn Write,
+) -> Result<(), String> {
     let name = mozaicd::installed::named(folder, package);
     let tools = flagged(folder)?;
     if tools.is_empty() {
         return Ok(());
     }
-    println!("{}", marked(name, &tools));
-    let allowed = !yes && prompt::answerable() && prompt::confirmed(QUESTION, false);
+    say(out, &format!("{}\n", marked(name, &tools)))?;
+    let allowed = answer.is_some_and(|ask| ask(QUESTION));
     set(folder, allowed)?;
-    println!("{}", answered(name, allowed));
-    Ok(())
+    say(out, &format!("{}\n", answered(name, allowed)))
 }
 
 pub fn marked(name: &str, tools: &[String]) -> String {

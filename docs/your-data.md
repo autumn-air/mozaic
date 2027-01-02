@@ -15,7 +15,7 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../pty/` | What keeps your shells running when the window is closed. |
 | `.../daemon.lock` | Nothing. The daemon holds it while it runs, so a second one can't start on the same folder. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
-| `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`, `packing/`), the files `mozaic ext pack` makes (`packed/`), the copy `mozaic ext add` builds before it asks (`adding/`), the copy `mozaic ext outdated` reads of an extension that has a newer commit, which it deletes when it's done (`checking/`), and each extension's cache (`extensions/`). |
+| `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`, `packing/`), the files `mozaic ext pack` makes (`packed/`), the copies `mozaic ext add` and `mozaic ext update` build before they ask (`adding/`, one for each run, removed when it ends), the copy `mozaic ext outdated` reads of an extension that has a newer commit, which it deletes when it's done (`checking/`), and each extension's cache (`extensions/`). |
 | `~/.config/mozaic/` | What you've chosen and made: `settings.toml`, your extensions (`extensions/`), your presets, and the sketches you keep. |
 
 Your terminal output and your agent's work are in the content store, so a command that printed a secret has the secret in the content store until it is cleared.

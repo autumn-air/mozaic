@@ -1,8 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use anyhow::Context;
+use mozaic_witgen::{WitPackage, lints};
 use mozaicd::Paths;
 
+use crate::dependents::{Version, accepts, kept_versions, version};
 use crate::git;
 
 const PACKAGE: &str = "package ";
@@ -39,6 +42,98 @@ pub fn bump(args: &[String]) -> Result<ExitCode, String> {
     Ok(code)
 }
 
+enum Since {
+    Unedited,
+    Uncompared,
+    Added,
+    Changed(String),
+}
+
+struct Edited<'a> {
+    folder: &'a Path,
+    wit: &'a Path,
+    text: &'a str,
+    package: &'a Package,
+    beside: &'a [&'a Path],
+}
+
+impl Edited<'_> {
+    fn since(&self, head: Option<&str>) -> Result<Since, String> {
+        let Some(head) = head else {
+            return Ok(Since::Uncompared);
+        };
+        if head == self.text {
+            return Ok(Since::Unedited);
+        }
+        let own = self.wit.parent();
+        let beside: Vec<&Path> = self.beside.iter().copied().chain(own).collect();
+        let load = |text: &str| WitPackage::load_text_beside(self.wit, text, &beside);
+        let changed = load(head)
+            .context("your last commit's WIT")
+            .and_then(|old| lints::breaking(&old, &load(self.text)?))
+            .map_err(|error| undone(&format!("{error:#}")))?;
+        Ok(changed.map_or(Since::Added, Since::Changed))
+    }
+
+    fn snapshot(&self, version: &str) -> PathBuf {
+        self.wit
+            .with_file_name("history")
+            .join(format!("{}@{version}.wit", self.package.short))
+    }
+
+    fn step(&self, next: &str, from: &str, old: &str) -> Result<Vec<String>, String> {
+        let history = self.wit.with_file_name("history");
+        let snapshot = self.snapshot(from);
+        let kept = !snapshot.exists();
+        if kept {
+            std::fs::create_dir_all(&history)
+                .map_err(|error| format!("{}: {error}", history.display()))?;
+            write(&snapshot, old)?;
+        }
+        write(self.wit, &versioned(self.text, &self.package.version, next))?;
+        stubbed(self.folder, self.wit, self.beside).or_else(|reason| {
+            write(self.wit, self.text)?;
+            if kept {
+                drop(std::fs::remove_file(&snapshot));
+                drop(std::fs::remove_dir(&history));
+            }
+            Err(undone(&reason))
+        })
+    }
+
+    fn raised(
+        &self,
+        from: &str,
+        head: &str,
+        to: Option<&str>,
+    ) -> Result<Option<Vec<String>>, String> {
+        let now = &self.package.version;
+        if !still_accepted(from, now) {
+            return Ok(None);
+        }
+        let Since::Changed(what) = self.since(Some(head))? else {
+            return Ok(None);
+        };
+        let next = match to {
+            Some(version) => version.to_owned(),
+            None => next_version(from)?,
+        };
+        if next == *now {
+            return Ok(None);
+        }
+        let added = self.step(&next, from, head)?;
+        let mut said = vec![format!(
+            "Raised {} from {now} to {next}: {what} changed since your last commit.",
+            self.package.name
+        )];
+        if still_accepted(from, &next) {
+            said.push(too_low(&what, from, &next)?);
+        }
+        said.extend(added);
+        Ok(Some(said))
+    }
+}
+
 fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let wit = package_wit(folder)?;
@@ -47,17 +142,27 @@ fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
     let text = read(&wit)?;
     let package = package_of(&text)
         .ok_or_else(|| format!("{} has no versioned package line", wit.display()))?;
-    let history = wit.with_file_name("history");
-    let snapshot = history.join(format!("{}@{}.wit", package.short, package.version));
-
+    let edited = Edited {
+        folder,
+        wit: &wit,
+        text: &text,
+        package: &package,
+        beside: &beside,
+    };
     let head = committed(folder, &wit);
     let head_version = head
         .as_deref()
         .and_then(package_of)
         .map(|head| head.version);
-    let changed_since_commit = head.as_ref().is_some_and(|head| *head != text)
-        && head_version.as_ref() == Some(&package.version);
-    if !snapshot.exists() && !changed_since_commit {
+    if let (Some(head), Some(version)) = (&head, &head_version)
+        && let Some(said) = edited.raised(version, head, to.as_deref())?
+    {
+        println!("{}", said.join("\n"));
+        return Ok(ExitCode::SUCCESS);
+    }
+    let published = head.filter(|_| head_version.as_ref() == Some(&package.version));
+    let changed_since_commit = published.as_ref().is_some_and(|head| *head != text);
+    if !edited.snapshot(&package.version).exists() && !changed_since_commit {
         let added = stubbed(folder, &wit, &beside)?;
         if !added.is_empty() {
             println!("{}", added.join("\n"));
@@ -67,49 +172,88 @@ fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
     let bumped = head_version
         .as_ref()
         .is_some_and(|head| *head != package.version);
-    if bumped || unchanged_since(&history, &package, &text) {
+    if bumped || unchanged_since(&wit.with_file_name("history"), &package, &text) {
         println!(
             "{} is already at {}, past the version wit/history keeps. Change its records, then run mozaic ext bump again to add their upcasters.",
             package.name, package.version
         );
         return Ok(ExitCode::SUCCESS);
     }
-    let old = match head {
-        Some(head) if head != text && head_version.as_ref() == Some(&package.version) => head,
-        _ => text.clone(),
+    let since = edited.since(published.as_deref())?;
+    let next = match &to {
+        Some(version) => version.clone(),
+        None => stepped(&package.version, &since)?,
     };
-    let kept = !snapshot.exists();
-    if kept {
-        std::fs::create_dir_all(&history)
-            .map_err(|error| format!("{}: {error}", history.display()))?;
-        write(&snapshot, &old)?;
-    }
-    let next = match to {
-        Some(version) => version,
-        None => next_version(&package.version)?,
-    };
-    write(&wit, &versioned(&text, &package.version, &next))?;
-    let added = match stubbed(folder, &wit, &beside) {
-        Ok(added) => added,
-        Err(reason) => {
-            write(&wit, &text)?;
-            if kept {
-                drop(std::fs::remove_file(&snapshot));
-                drop(std::fs::remove_dir(&history));
-            }
-            return Err(undone(&reason));
-        }
-    };
+    let old = published.as_deref().unwrap_or(&text);
+    let added = edited.step(&next, &package.version, old)?;
     println!(
         "Bumped {} to {next}; wit/history/{}@{}.wit keeps {}.",
         package.name, package.short, package.version, package.version
     );
-    if added.is_empty() {
-        println!("Change its records now, then run mozaic ext bump again to add their upcasters.");
-    } else {
+    if let Some(reason) = reason(&package.version, &next, &since, to.is_some()) {
+        println!("{reason}");
+    }
+    if !added.is_empty() {
         println!("{}", added.join("\n"));
+    } else if matches!(since, Since::Unedited | Since::Uncompared) {
+        println!("Change its records now, then run mozaic ext bump again to add their upcasters.");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) fn still_accepted(from: &str, to: &str) -> bool {
+    match (version(from), version(to)) {
+        (Some(old), Some(new)) => from != to && accepts(old, new),
+        _ => false,
+    }
+}
+
+fn stepped(version: &str, since: &Since) -> Result<String, String> {
+    match since {
+        Since::Added if before_1(version) => next_patch(version),
+        _ => next_version(version),
+    }
+}
+
+fn reason(from: &str, to: &str, since: &Since, asked: bool) -> Option<String> {
+    let level = level(version(from)?, version(to)?);
+    match since {
+        Since::Uncompared => Some(format!(
+            "It's a {level}: there's no commit to compare it with, so nothing shows that it only adds."
+        )),
+        Since::Changed(what) if still_accepted(from, to) => too_low(what, from, to).ok(),
+        Since::Changed(what) => Some(format!(
+            "It's a {level}: {what} changed, so extensions that use it need to allow {to}."
+        )),
+        _ if still_accepted(from, to) => Some(format!(
+            "It's a {level}: nothing that was there changed, so extensions that use it keep loading."
+        )),
+        _ if asked => None,
+        _ if before_1(from) => Some(format!(
+            "Nothing has changed yet, so this is a {level}. If you only add things, change the WIT first and bump after, or pass --to {}.",
+            next_patch(from).ok()?
+        )),
+        _ => Some(format!(
+            "It's a {level}, as every bump is from 1.0 on, so extensions that use it need to allow {to}."
+        )),
+    }
+}
+
+fn too_low(what: &str, from: &str, to: &str) -> Result<String, String> {
+    Ok(format!(
+        "{what} changed, so this needs {}, not {to}: extensions that use it load beside {to} as if nothing had.",
+        next_version(from)?
+    ))
+}
+
+fn level(from: Version, to: Version) -> &'static str {
+    if from.0 != to.0 {
+        "major version"
+    } else if from.1 != to.1 {
+        "minor version"
+    } else {
+        "patch"
+    }
 }
 
 fn undone(reason: &str) -> String {
@@ -193,20 +337,24 @@ fn versioned(text: &str, from: &str, to: &str) -> String {
         + if text.ends_with('\n') { "\n" } else { "" }
 }
 
+fn numbers(text: &str) -> Result<Version, String> {
+    version(text).ok_or_else(|| format!("{text} isn't a version like 0.1.0"))
+}
+
+fn before_1(text: &str) -> bool {
+    version(text).is_some_and(|(major, _, _)| major == 0)
+}
+
 pub fn next_version(version: &str) -> Result<String, String> {
-    let numbers: Vec<u64> = version
-        .split(['-', '+'])
-        .next()
-        .unwrap_or(version)
-        .split('.')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .map_err(|_| format!("{version} isn't a version like 0.1.0"))?;
-    match numbers.as_slice() {
-        [0, minor, _] => Ok(format!("0.{}.0", minor + 1)),
-        [major, _, _] => Ok(format!("{}.0.0", major + 1)),
-        _ => Err(format!("{version} isn't a version like 0.1.0")),
-    }
+    Ok(match numbers(version)? {
+        (0, minor, _) => format!("0.{}.0", minor + 1),
+        (major, _, _) => format!("{}.0.0", major + 1),
+    })
+}
+
+fn next_patch(version: &str) -> Result<String, String> {
+    let (major, minor, patch) = numbers(version)?;
+    Ok(format!("{major}.{minor}.{}", patch + 1))
 }
 
 pub(crate) fn committed(folder: &Path, wit: &Path) -> Option<String> {
@@ -221,18 +369,8 @@ pub(crate) fn committed(folder: &Path, wit: &Path) -> Option<String> {
 }
 
 fn unchanged_since(history: &Path, package: &Package, text: &str) -> bool {
-    let newest = std::fs::read_dir(history).ok().and_then(|entries| {
-        entries
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| {
-                path.file_name().is_some_and(|name| {
-                    name.to_string_lossy()
-                        .starts_with(&format!("{}@", package.short))
-                })
-            })
-            .max()
-    });
-    let Some(newest) = newest.and_then(|path| std::fs::read_to_string(path).ok()) else {
+    let newest = kept_versions(history, &package.short).into_iter().max();
+    let Some(newest) = newest.and_then(|(_, path)| std::fs::read_to_string(path).ok()) else {
         return false;
     };
     let Some(kept) = package_of(&newest) else {
@@ -348,7 +486,9 @@ mod tests {
 
     use mozaicd::Paths;
 
-    use super::{bump, next_version, wit_dirs, with_stubs};
+    use super::{
+        Package, Since, bump, next_version, reason, stepped, unchanged_since, wit_dirs, with_stubs,
+    };
     use crate::downloads;
 
     #[test]
@@ -387,6 +527,106 @@ mod tests {
         assert_eq!(next_version("0.1.3").unwrap(), "0.2.0");
         assert_eq!(next_version("1.4.2").unwrap(), "2.0.0");
         assert!(next_version("one").is_err());
+    }
+
+    fn changed() -> Since {
+        Since::Changed("me:notes/note-taken".to_owned())
+    }
+
+    #[test]
+    fn only_adding_before_1_is_a_patch_and_everything_else_is_as_it_was() {
+        for (version, since, next) in [
+            ("0.13.0", Since::Added, "0.13.1"),
+            ("0.13.0", changed(), "0.14.0"),
+            ("0.13.0", Since::Unedited, "0.14.0"),
+            ("0.13.0", Since::Uncompared, "0.14.0"),
+            ("0.13.1", Since::Added, "0.13.2"),
+            ("0.13.1", changed(), "0.14.0"),
+            ("1.4.2", Since::Added, "2.0.0"),
+            ("1.4.2", changed(), "2.0.0"),
+            ("1.4.2", Since::Unedited, "2.0.0"),
+        ] {
+            assert_eq!(stepped(version, &since).unwrap(), next, "{version}");
+        }
+        assert!(stepped("one", &Since::Added).is_err());
+    }
+
+    #[test]
+    fn bump_says_why_it_chose_the_version() {
+        let said = |from: &str, to: &str, since: Since, asked: bool| {
+            reason(from, to, &since, asked).unwrap_or_default()
+        };
+        assert_eq!(
+            said("0.13.0", "0.13.1", Since::Added, false),
+            "It's a patch: nothing that was there changed, so extensions that use it keep loading."
+        );
+        assert_eq!(
+            said("0.13.0", "0.14.0", changed(), false),
+            "It's a minor version: me:notes/note-taken changed, so extensions that use it need to allow 0.14.0."
+        );
+        assert_eq!(
+            said("0.13.0", "0.14.0", Since::Unedited, false),
+            "Nothing has changed yet, so this is a minor version. If you only add things, change the WIT first and bump after, or pass --to 0.13.1."
+        );
+        assert_eq!(
+            said("0.13.0", "0.14.0", Since::Uncompared, false),
+            "It's a minor version: there's no commit to compare it with, so nothing shows that it only adds."
+        );
+        assert_eq!(
+            said("1.4.2", "2.0.0", changed(), false),
+            "It's a major version: me:notes/note-taken changed, so extensions that use it need to allow 2.0.0."
+        );
+        assert_eq!(
+            said("1.4.2", "2.0.0", Since::Added, false),
+            "It's a major version, as every bump is from 1.0 on, so extensions that use it need to allow 2.0.0."
+        );
+    }
+
+    #[test]
+    fn a_version_you_name_that_doesnt_fit_the_change_is_said() {
+        let said = |from: &str, to: &str, since: Since| reason(from, to, &since, true);
+        assert_eq!(
+            said("0.13.0", "0.13.1", changed()).unwrap(),
+            "me:notes/note-taken changed, so this needs 0.14.0, not 0.13.1: extensions that use it load beside 0.13.1 as if nothing had."
+        );
+        assert_eq!(
+            said("1.4.2", "1.5.0", changed()).unwrap(),
+            "me:notes/note-taken changed, so this needs 2.0.0, not 1.5.0: extensions that use it load beside 1.5.0 as if nothing had."
+        );
+        assert_eq!(
+            said("1.4.2", "1.4.3", Since::Added).unwrap(),
+            "It's a patch: nothing that was there changed, so extensions that use it keep loading."
+        );
+        assert_eq!(said("0.13.0", "0.14.0", Since::Added), None);
+        assert_eq!(said("0.13.0", "0.14.0", Since::Unedited), None);
+    }
+
+    #[test]
+    fn the_newest_history_file_is_the_one_with_the_highest_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let wit = |version: &str, fields: &str| {
+            format!(
+                "package me:notes@{version};\n\ninterface facts {{\n  record note-taken {{\n    {fields}\n  }}\n}}\n"
+            )
+        };
+        let keep = |version: &str, fields: &str| {
+            std::fs::write(
+                dir.path().join(format!("notes@{version}.wit")),
+                wit(version, fields),
+            )
+            .unwrap();
+        };
+        keep("0.9.0", "text: string,");
+        keep("0.13.0", "text: string, pinned: bool,");
+        let package = Package {
+            name: "me:notes".to_owned(),
+            short: "notes".to_owned(),
+            version: "0.14.0".to_owned(),
+        };
+        let unchanged =
+            |fields: &str| unchanged_since(dir.path(), &package, &wit("0.14.0", fields));
+        assert!(unchanged("text: string, pinned: bool,"));
+        assert!(!unchanged("text: string,"));
     }
 
     #[test]

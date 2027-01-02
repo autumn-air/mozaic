@@ -437,6 +437,120 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     assert!(again["value"].as_str().unwrap().contains("yours already"));
 }
 
+fn titled(content: &serde_json::Value, title: &str) -> Option<serde_json::Value> {
+    content
+        .as_array()?
+        .iter()
+        .find(|block| block["_tag"] == "banner" && block["title"] == title)
+        .cloned()
+}
+
+#[tokio::test]
+#[ignore = "loads the built extensions, which the real tier builds"]
+async fn changing_a_builtin_without_rust_shows_what_it_needs_until_nothing_is_missing() {
+    let bare = Bare::with_git();
+    for program in ["env", "xcode-select"] {
+        bare.stand_in(
+            &format!("bin/{program}"),
+            &format!("exec /usr/bin/{program} \"$@\""),
+        );
+    }
+    let bin = bare.root().join("bin");
+    let builtins = bare.root().join("builtins");
+    for name in [
+        "devtools",
+        "catalog",
+        "workspace",
+        "canvas",
+        "terminal",
+        "file",
+        "git",
+    ] {
+        copy_dir(&built("extensions").join(name), &builtins.join(name));
+    }
+    let daemon = Daemon::start_with(tempfile::tempdir().unwrap(), |paths| {
+        paths.builtins = builtins;
+        written(
+            &paths.home.join(".profile"),
+            &format!("export PATH='{}'\n", bin.display()),
+        );
+    });
+    let mut window = Client::connect(&daemon.paths.socket()).await.unwrap();
+    window.patience = BUILDING;
+    watch(
+        &mut window,
+        1,
+        "mozaic:catalog",
+        "mozaic:catalog/section",
+        json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"}}),
+    )
+    .await;
+
+    let mut page = Client::connect(&daemon.paths.socket()).await.unwrap();
+    page.patience = BUILDING;
+    let opened = ask(
+        &mut page,
+        2,
+        "mozaic:catalog",
+        "mozaic:catalog/show",
+        json!({"pkg": ":new"}),
+    )
+    .await;
+    assert_eq!(opened["_tag"], "ok", "{opened}");
+    answer_where(&mut window, 1, |content| {
+        titled(content, "Making extensions needs Rust").is_some()
+    })
+    .await;
+    let refused = ask(
+        &mut page,
+        3,
+        "mozaic:catalog",
+        "mozaic:devtools/customize",
+        json!({"name": "git"}),
+    )
+    .await;
+    assert_eq!(refused["_tag"], "err", "{refused}");
+    assert_eq!(
+        refused["value"],
+        "Changing extensions needs Rust; Extensions shows how to set it up"
+    );
+    assert!(!daemon.paths.config.join("extensions/git").exists());
+    let needs = "Changing extensions needs Rust";
+    let content = answer_where(&mut window, 1, |content| titled(content, needs).is_some()).await;
+    let offer = titled(&content, needs).unwrap();
+    assert_eq!(
+        offer["detail"],
+        "Mozaic builds it on this Mac. Still missing: Rust, wasm-tools."
+    );
+    assert_eq!(
+        offer["primary"]["request"],
+        "mozaic:devtools/install-building-tools"
+    );
+
+    for (tool, version) in [
+        ("cargo", "cargo 1.99.1"),
+        ("rustc", "rustc 1.99.1"),
+        ("wasm-tools", "wasm-tools 1.240.0"),
+    ] {
+        bare.stand_in(&format!("bin/{tool}"), &format!("echo '{version}'"));
+    }
+    let looked = ask(
+        &mut page,
+        4,
+        "mozaic:catalog",
+        "mozaic:devtools/check-building-tools",
+        json!({}),
+    )
+    .await;
+    assert_eq!(looked["_tag"], "ok", "{looked}");
+    let content = answer_where(&mut window, 1, |content| {
+        titled(content, "Ready to build").is_some()
+    })
+    .await;
+    let ready = titled(&content, "Ready to build").unwrap();
+    assert_eq!(ready["primary"]["request"], "mozaic:devtools/customize");
+}
+
 fn committed(folder: &Path, message: &str) {
     for args in [
         vec!["add", "--all"],
@@ -1060,9 +1174,14 @@ fn notes(root: &Path, name: &str) -> PathBuf {
 }
 
 fn bumped(root: &Path, folder: &Path) -> String {
+    bumped_to(root, folder, &[])
+}
+
+fn bumped_to(root: &Path, folder: &Path, to: &[&str]) -> String {
     let output = mozaic_command(root)
         .args(["ext", "bump"])
         .arg(folder)
+        .args(to)
         .env("HOME", root.join("home"))
         .output()
         .unwrap();
@@ -1173,6 +1292,118 @@ fn bump_keeps_the_old_shape_in_history_and_stubs_its_upcasters_before_or_after_t
     assert!(said.contains("Added note_taken_0_1_0"), "{said}");
     assert!(read(&before.join("wit/notes.wit")).contains("@0.2.0;"));
     assert!(read(&before.join("src/folds.rs")).contains(stub));
+}
+
+#[test]
+fn bump_makes_a_patch_when_you_only_add_and_raises_it_when_that_stops_being_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+    let with = |version: &str, field: &str| {
+        NOTES_0_1_0
+            .replace("@0.1.0;", &format!("@{version};"))
+            .replace(
+                "    text: string,\n",
+                &format!("    text: string,\n    {field},\n"),
+            )
+    };
+    let stub = "    fn note_taken_0_1_0(old: v0_1_0::NoteTaken) -> NoteTaken {\n        NoteTaken {\n            text: old.text,\n            pinned: None,\n        }\n    }\n";
+    for (name, patch, raise, raised) in [
+        ("chosen", vec![], vec![], "0.2.0"),
+        (
+            "named",
+            vec!["--to", "0.1.4"],
+            vec!["--to", "0.5.0"],
+            "0.5.0",
+        ),
+    ] {
+        let folder = notes(root, name);
+        let wit = folder.join("wit/notes.wit");
+        let version = patch.get(1).copied().unwrap_or("0.1.1");
+        written(&wit, &with("0.1.0", "pinned: option<bool>"));
+        let said = bumped_to(root, &folder, &patch);
+        assert!(
+            said.starts_with(&format!(
+                "Bumped me:notes to {version}; wit/history/notes@0.1.0.wit keeps 0.1.0.\nIt's a patch: nothing that was there changed, so extensions that use it keep loading.\nAdded note_taken_0_1_0 to src/folds.rs"
+            )),
+            "{said}"
+        );
+        assert_eq!(read(&wit), with(version, "pinned: option<bool>"));
+        assert_eq!(
+            read(&folder.join("wit/history/notes@0.1.0.wit")),
+            NOTES_0_1_0
+        );
+        assert!(read(&folder.join("src/folds.rs")).contains(stub));
+        assert!(bumped(root, &folder).contains(&format!("is already at {version}")));
+
+        written(&wit, &with(version, "pinned: bool"));
+        let said = bumped_to(root, &folder, &raise);
+        assert!(
+            said.starts_with(&format!(
+                "Raised me:notes from {version} to {raised}: me:notes/note-taken changed since your last commit."
+            )),
+            "{said}"
+        );
+        assert_eq!(read(&wit), with(raised, "pinned: bool"));
+        let kept: Vec<_> = std::fs::read_dir(folder.join("wit/history"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(kept, ["notes@0.1.0.wit"]);
+        assert!(bumped(root, &folder).contains(&format!("is already at {raised}")));
+    }
+}
+
+#[test]
+fn a_patch_written_by_hand_is_raised_with_its_history_and_stubs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let folder = notes(root, "by-hand");
+    let wit = folder.join("wit/notes.wit");
+    let broken = NOTES_0_1_0.replace(
+        "    text: string,\n",
+        "    text: string,\n    pinned: bool,\n",
+    );
+    written(&wit, &broken.replace("@0.1.0;", "@0.1.1;"));
+    let said = bumped(root, &folder);
+    assert!(
+        said.starts_with("Raised me:notes from 0.1.1 to 0.2.0"),
+        "{said}"
+    );
+    assert!(said.contains("Added note_taken_0_1_0"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("wit/history/notes@0.1.0.wit")).unwrap(),
+        NOTES_0_1_0
+    );
+
+    let folder = notes(root, "by-hand-too-low");
+    written(
+        &folder.join("wit/notes.wit"),
+        &broken.replace("@0.1.0;", "@0.1.1;"),
+    );
+    let said = bumped_to(root, &folder, &["--to", "0.1.5"]);
+    assert!(
+        said.starts_with(
+            "Raised me:notes from 0.1.1 to 0.1.5: me:notes/note-taken changed since your last commit.\nme:notes/note-taken changed, so this needs 0.2.0, not 0.1.5"
+        ),
+        "{said}"
+    );
+
+    let gone = "package me:notes@0.1.1;\n\ninterface facts {\n}\n";
+    let folder = notes(root, "gone");
+    written(&folder.join("wit/notes.wit"), gone);
+    let output = mozaic_command(root)
+        .args(["ext", "bump"])
+        .arg(&folder)
+        .env("HOME", root.join("home"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("wit/notes.wit")).unwrap(),
+        gone
+    );
+    assert!(!folder.join("wit/history").exists());
 }
 
 fn new_extension(config: &Path, args: &[&str]) -> Output {
@@ -2057,6 +2288,10 @@ impl Bare {
     }
 
     fn ext(&self, args: &[&str]) -> Output {
+        self.mozaic(&[&["ext"], args].concat()).output().unwrap()
+    }
+
+    fn mozaic(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
         for (name, _) in std::env::vars_os() {
             let name = name.to_string_lossy().into_owned();
@@ -2065,7 +2300,6 @@ impl Bare {
             }
         }
         command
-            .arg("ext")
             .args(args)
             .env("HOME", self.root().join("home"))
             .env("MOZAIC_CONFIG_DIR", self.root().join("config"))
@@ -2075,9 +2309,8 @@ impl Bare {
             .env("MOZAIC_SDK", repo())
             .env("MOZAIC_WIT", repo().join("wit"))
             .env("PATH", self.root().join("bin"))
-            .stdin(std::process::Stdio::null())
-            .output()
-            .unwrap()
+            .stdin(std::process::Stdio::null());
+        command
     }
 
     fn refused(&self, args: &[&str], needs: &str) {
@@ -2246,6 +2479,71 @@ fn a_build_runs_the_rust_in_your_home_that_mozaics_path_lacks() {
     );
 }
 
+const SLOW_CARGO: &str = r#"PATH=/usr/bin:/bin
+verb=$1
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target) triple=$2 ;;
+    --target-dir) target=$2 ;;
+    --profile) profile=$2 ;;
+    --manifest-path) from=${2%/Cargo.toml} ;;
+  esac
+  shift
+done
+if [ "$verb" = metadata ]; then
+  echo "{\"target_directory\":\"$HOME/target\",\"workspace_root\":\"$from\"}"
+  exit
+fi
+sleep 0.2
+name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$from/Cargo.toml" | head -n 1 | tr - _)
+mkdir -p "$target/$triple/$profile"
+cp "$from/src/lib.rs" "$target/$triple/$profile/$name.wasm""#;
+const SLOW_WASM_TOOLS: &str = r#"[ "$2" = new ] || exit 0
+/bin/sleep 0.2
+/bin/cp "$3" "$5""#;
+
+#[test]
+fn two_builds_of_one_name_at_once_each_keep_what_they_made() {
+    let bare = Bare::new();
+    bare.stand_in("bin/cargo", SLOW_CARGO);
+    bare.stand_in("bin/wasm-tools", SLOW_WASM_TOOLS);
+    let wit = std::fs::read_to_string(repo().join("templates/panel/panel.wit")).unwrap();
+    let folder = |side: &str, kind: &str| bare.root().join(side).join(kind);
+    for side in ["one", "two"] {
+        let krate = folder(side, "crate");
+        written(&krate.join("mozaic.toml"), "");
+        written(
+            &krate.join("Cargo.toml"),
+            "[package]\nname = \"jar-extension\"\n",
+        );
+        written(
+            &krate.join("src/lib.rs"),
+            &format!("// {}", krate.display()),
+        );
+        let panel = folder(side, "panel");
+        written(&panel.join("mozaic.toml"), "");
+        written(&panel.join("panel.wit"), &wit);
+        written(&panel.join("src/panel.rs"), "");
+    }
+    for kind in ["crate", "panel"] {
+        let builds = ["one", "two"].map(|side| {
+            let folder = folder(side, kind);
+            let build = bare
+                .mozaic(&["build", &folder.display().to_string()])
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            (folder, build)
+        });
+        for (folder, build) in builds {
+            let output = build.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let made = std::fs::read_to_string(folder.join("folds.wasm")).unwrap();
+            assert!(made.contains(&folder.display().to_string()), "{made}");
+        }
+    }
+}
+
 #[test]
 fn an_added_or_updated_crate_stops_before_it_builds_without_rust() {
     let bare = Bare::with_git();
@@ -2298,6 +2596,122 @@ fn a_newer_commit_of_an_added_extension_shows_only_where_git_runs() {
         String::from_utf8_lossy(&json.stdout),
         "{\"format\":1,\"extensions\":[]}\n"
     );
+}
+
+fn last_line(output: &Output) -> serde_json::Value {
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let last = said.lines().last().unwrap_or_default();
+    serde_json::from_str(last).unwrap_or_else(|_| panic!("{output:?}"))
+}
+
+#[test]
+fn a_source_install_says_each_result_as_json_and_takes_in_only_the_commit_expected() {
+    let bare = Bare::with_git();
+    std::fs::create_dir(bare.root().join("builtins")).unwrap();
+    let source = theirs(bare.root(), false);
+    let url = source.display().to_string();
+    let first = clean_git(&source, &["rev-parse", "HEAD"]);
+    let says = |args: &[&str], code: i32, result: &str, from: Option<&str>, id: &str| {
+        let output = bare.ext(args);
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+        assert_eq!(
+            last_line(&output),
+            json!({"result": result, "from": from, "to": "0.1.0", "id": id, "link": null}),
+            "{args:?}"
+        );
+        assert!(
+            !String::from_utf8_lossy(&output.stdout).contains("Run mozaic ext"),
+            "{output:?}"
+        );
+    };
+    says(&["add", &url, "--json"], 1, "build", None, &first);
+    says(&["add", &url, "--build", "--json"], 1, "add", None, &first);
+
+    written(&source.join("ABOUT.md"), "Keeps snippets.");
+    let second = saved(&source, "Second");
+    let taking = ["--yes", "--json", "--expect"];
+    let refused = bare.ext(&[&["add", &url], &taking[..], &[&first]].concat());
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&refused.stderr),
+        format!(
+            "mozaic ext: jar changed after you looked at it: it's at {second} now, not {first}; look at it again\n"
+        )
+    );
+    assert!(!bare.yours().contains(&"jar".to_owned()));
+    let add = [&["add", &url], &taking[..], &[&second]].concat();
+    says(&add, 0, "added", None, &second);
+
+    let had = Some("0.1.0");
+    says(&["update", "jar", "--json"], 0, "current", had, &second);
+    written(&source.join("ABOUT.md"), "Keeps your snippets.");
+    let third = saved(&source, "Third");
+    says(&["update", "jar", "--json"], 1, "build", had, &third);
+    let build = ["update", "jar", "--build", "--json"];
+    says(&build, 1, "update", had, &third);
+    let update = [&["update", "jar"], &taking[..], &[&third]].concat();
+    says(&update, 0, "updated", had, &third);
+    let folder = bare.root().join("config/extensions/jar");
+    assert_eq!(clean_git(&folder, &["rev-parse", "HEAD"]), third);
+    let config = clean_git(&folder, &["config", "--list", "--local"]);
+    assert!(!config.contains("mozaic.rev"), "{config}");
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn the_add_page_builds_and_adds_only_the_commit_it_showed() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = theirs(dir.path(), false);
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| {
+        paths.builtins = builtins;
+        written(
+            &paths.home.join(".profile"),
+            "for name in $(env | sed -n 's/^\\(GIT_[A-Za-z0-9_]*\\)=.*/\\1/p'); do unset \"$name\"; done\n",
+        );
+    });
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let folder = daemon.paths.your_extensions().join("jar");
+    let commit = |about: &str| {
+        written(&source.join("ABOUT.md"), about);
+        saved(&source, about)
+    };
+    let ok = json!({ "_tag": "ok", "value": null });
+
+    let unchecked = sharing(&mut client, 1, "build-extension", &source).await;
+    assert_eq!(unchecked, check_again());
+
+    let checked = sharing(&mut client, 2, "preview-extension", &source).await;
+    assert_eq!(checked, ok);
+    commit("Keeps snippets.");
+    let stale = sharing(&mut client, 3, "build-extension", &source).await;
+    assert_eq!(stale, ok);
+    let forgotten = sharing(&mut client, 4, "add-extension", &source).await;
+    assert_eq!(forgotten, check_again());
+
+    sharing(&mut client, 5, "preview-extension", &source).await;
+    sharing(&mut client, 6, "build-extension", &source).await;
+    let shown = commit("Keeps your snippets.");
+    let changed = sharing(&mut client, 7, "add-extension", &source).await;
+    assert_eq!(changed["_tag"], "err", "{changed}");
+    let changed = changed["value"].as_str().unwrap();
+    assert!(
+        changed.contains("jar changed after you looked at it"),
+        "{changed}"
+    );
+    assert!(!folder.exists());
+
+    sharing(&mut client, 8, "preview-extension", &source).await;
+    sharing(&mut client, 9, "build-extension", &source).await;
+    let added = sharing(&mut client, 10, "add-extension", &source).await;
+    let said = format!(
+        "added jar at {}; Mozaic loads it within a few seconds",
+        &shown[..12]
+    );
+    assert_eq!(added, json!({ "_tag": "ok", "value": said }));
+    assert_eq!(clean_git(&folder, &["rev-parse", "HEAD"]), shown);
+    let config = clean_git(&folder, &["config", "--list", "--local"]);
+    assert!(!config.contains("mozaic.rev"), "{config}");
 }
 
 #[tokio::test]
@@ -2478,6 +2892,7 @@ fn share(config: &Path, args: &[&str]) -> Output {
         .args(args)
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
+        .env("MOZAIC_WIT", repo().join("wit"))
         .env("CARGO_TARGET_DIR", shared_target())
         .stdin(std::process::Stdio::null())
         .output()
@@ -2598,14 +3013,20 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
         &format!("{text}\nworld uses {{\n  import mozaic:terminal/queries@0.6.0;\n}}\n"),
     );
     committed(&source, "Ask the terminal where it is");
-    let updated = share(&mine, &["update", "pr-watch", "--yes"]);
+    let now = git(&source, &["rev-parse", "HEAD"]);
+    let update = ["update", "pr-watch", "--yes", "--json", "--expect"];
+    let refused = share(&mine, &[&update[..], &[&first]].concat());
+    assert_eq!(refused.status.code(), Some(2), "{}", said(&refused));
+    assert_eq!(git(&folder, &["rev-parse", "HEAD"]), first);
+    let updated = share(&mine, &[&update[..], &[&now]].concat());
     assert!(updated.status.success(), "{}", said(&updated));
+    assert_eq!(last_line(&updated)["result"], "updated");
+    assert_eq!(last_line(&updated)["id"], now);
     assert!(
         said(&updated).contains("It asks\n  new: mozaic:terminal\n"),
         "{}",
         said(&updated)
     );
-    let now = git(&source, &["rev-parse", "HEAD"]);
     assert!(
         said(&updated).contains(&format!("would go from {} to {}", &first[..12], &now[..12])),
         "{}",

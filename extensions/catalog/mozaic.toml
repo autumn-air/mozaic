@@ -10,6 +10,7 @@ not-tools = [
   "kept-panels",
   "let-go-panel",
   "load-problems",
+  "note-building-tools",
   "note-checkout",
   "note-comments",
   "note-core-changes",

@@ -31,6 +31,7 @@ use crate::names::{WINDOW, subject};
 use crate::progress;
 use crate::reads;
 use crate::replies;
+use crate::tooling::{self, Doing};
 use crate::watched;
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -124,6 +125,10 @@ impl Tools {
 
     pub fn folder(&self, name: &str) -> String {
         format!("{}/extensions/{name}", self.config)
+    }
+
+    pub fn mozaic(&self) -> &str {
+        &self.mozaic
     }
 
     pub fn sdk(&self) -> &str {
@@ -609,6 +614,14 @@ pub async fn made(
         Making::New { template: None } => tools.ext("new", name),
     };
     let output = Process::run(&command).await;
+    let doing = match making {
+        Making::Copy => Some(Doing::Changing),
+        Making::New { .. } => Some(Doing::Making),
+        Making::Fork => None,
+    };
+    if let Some(doing) = doing.filter(|_| output.code == Some(tooling::LACKING)) {
+        return Err(tooling::stopped(tools, doing, name, output.tail(1)).await);
+    }
     let Forked { name, folder } = match making {
         Making::Fork => forked(&output.tail(1))?,
         _ if output.succeeded() => Forked {
@@ -669,7 +682,10 @@ pub fn package_of(folder: &str) -> Result<String, String> {
 }
 
 async fn shown(folder: &str) -> Result<(), String> {
-    let pkg = Some(package_of(folder)?);
+    show(Some(package_of(folder)?)).await
+}
+
+pub async fn show(pkg: Option<String>) -> Result<(), String> {
     match mozaic_reactor::request(CATALOG, &Show { pkg }).await? {
         ShowReply::Ok { .. } => Ok(()),
         ShowReply::Err { value } => Err(value),

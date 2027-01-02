@@ -16,6 +16,7 @@ not-tools = [
   "change-here",
   "change-with-claude",
   "check-updates",
+  "check-building-tools",
   "customize",
   "deploy",
   "deploy-asked",
@@ -25,6 +26,7 @@ not-tools = [
   "fix",
   "fix-load",
   "fix-stopped",
+  "install-building-tools",
   "keep-copy",
   "list-in-store",
   "make-extension",
@@ -359,6 +361,11 @@ reason = "Adds someone's extension"
 request = "check-updates"
 level = "sends-out"
 reason = "Asks where your extensions came from about updates"
+
+[[risk]]
+request = "install-building-tools"
+level = "sends-out"
+reason = "Installs Rust on your Mac"
 
 [[risk]]
 request = "offer-upstream"

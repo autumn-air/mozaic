@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -15,6 +16,7 @@ pub(crate) const REACTOR_BUILD: &str = "reactor/build";
 const FOLDS_TARGET: &str = "wasm32-unknown-unknown";
 const REACTOR_TARGET: &str = "wasm32-wasip2";
 const FOLDS_STACK: &str = "-C link-arg=-zstack-size=65536";
+const ALONE: &str = ".mozaic-build.lock";
 const FLAGS_APART: &str = "\u{1f}";
 const RELEASE: &str = "--release";
 const FOLDS_FEATURES: [&str; 3] = ["--no-default-features", "--features", "folds"];
@@ -337,6 +339,7 @@ pub fn built(
     };
     let (folds_dir, reactor_dir) = target_folders(&target);
     let folds = || -> Result<(), Problems> {
+        let _alone = alone(&folds_dir.join(ALONE))?;
         let cargo = cargo(&folds_dir);
         cargo.build_folds(&krate)?;
         let folds = into.join("folds.wasm");
@@ -359,6 +362,7 @@ pub fn built(
         if !krate.reactor {
             return Ok(());
         }
+        let _alone = alone(&reactor_dir.join(ALONE))?;
         cargo(&reactor_dir).build_reactor(&krate)?;
         Ok(copy(
             &reactor_dir
@@ -395,6 +399,16 @@ pub fn built(
     Ok(())
 }
 
+pub(crate) fn alone(lock: &Path) -> Result<File, String> {
+    let failed = |error: std::io::Error| format!("{}: {error}", lock.display());
+    if let Some(folder) = lock.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let file = File::create(lock).map_err(failed)?;
+    file.lock().map_err(failed)?;
+    Ok(file)
+}
+
 fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
     for given in folders {
         let folder = Path::new(given.as_str())
@@ -406,6 +420,8 @@ fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
         let krate = read_crate(&folder)?;
         let (target, root) = metadata(&folder)?;
         let (folds_dir, reactor_dir) = target_folders(&target);
+        let _folds = alone(&folds_dir.join(ALONE))?;
+        let _reactor = alone(&reactor_dir.join(ALONE))?;
         let cargo = |dir: PathBuf| Cargo {
             folder: &folder,
             root: &root,
@@ -861,6 +877,20 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    #[test]
+    fn a_build_waits_until_another_has_taken_what_it_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("folds/build").join(ALONE);
+        let first = alone(&lock).unwrap();
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| alone(&lock).map(drop));
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            assert!(!second.is_finished());
+            drop(first);
+            second.join().unwrap().unwrap();
+        });
     }
 
     #[test]

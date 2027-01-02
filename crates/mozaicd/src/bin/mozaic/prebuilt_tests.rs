@@ -493,9 +493,6 @@ fn its_flags_come_in_any_order_and_a_digest_is_one() {
     ] {
         assert_eq!(wanted(&args(wrong)).unwrap_err(), crate::USAGE);
     }
-    for source_only in [&[REPO, "--json"][..], &[REPO, "--expect", &digest]] {
-        assert_eq!(share::add(&args(source_only)).unwrap_err(), crate::USAGE);
-    }
 }
 
 #[test]

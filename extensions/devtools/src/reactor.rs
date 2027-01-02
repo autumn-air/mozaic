@@ -18,17 +18,17 @@ use crate::mozaic_devtools::{
     AnswerCommentsReply, Build, BuildExtension, BuildExtensionReply, BuildFinished, BuildReply,
     BuildStarted, Building, CatchUpKeep, CatchUpKeepReply, CatchUpLand, CatchUpLandReply,
     CatchUpShow, CatchUpShowReply, ChangeCopy, ChangeCopyReply, ChangeCore, ChangeCoreReply,
-    ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, CheckUpdates,
-    CheckUpdatesReply, Customize, CustomizeReply, Deploy, DeployAsked, DeployForcing,
-    DeployLandedSeen, DeployNow, DeployNowReply, DeployReply, DraftReply, DraftReplyReply,
-    FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply, FixReply, FixStopped,
-    FixStoppedReply, KeepCopy, KeepCopyReply, ListInStore, ListInStoreReply, MakeExtension,
-    MakeExtensionReply, Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream,
-    OfferUpstreamReply, OpenFeedback, OpenFeedbackReply, PostReply, PostReplyReply,
-    PreviewExtension, PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, PushToGithub,
-    PushToGithubReply, Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback,
-    SendFeedbackReply, Settings, SkipReply, SkipReplyReply, StartFeedback, StartFeedbackReply,
-    Yours,
+    ChangeHere, ChangeHereReply, ChangeWithClaude, ChangeWithClaudeReply, CheckBuildingTools,
+    CheckBuildingToolsReply, CheckUpdates, CheckUpdatesReply, Customize, CustomizeReply, Deploy,
+    DeployAsked, DeployForcing, DeployLandedSeen, DeployNow, DeployNowReply, DeployReply,
+    DraftReply, DraftReplyReply, FeedbackAbout, FeedbackAboutReply, Fix, FixLoad, FixLoadReply,
+    FixReply, FixStopped, FixStoppedReply, InstallBuildingTools, InstallBuildingToolsReply,
+    KeepCopy, KeepCopyReply, ListInStore, ListInStoreReply, MakeExtension, MakeExtensionReply,
+    Merge, MergeReply, NewExtension, NewExtensionReply, OfferUpstream, OfferUpstreamReply,
+    OpenFeedback, OpenFeedbackReply, PostReply, PostReplyReply, PreviewExtension,
+    PreviewExtensionReply, PreviewFeedback, PreviewFeedbackReply, PushToGithub, PushToGithubReply,
+    Reactor, Reset, ResetReply, RunTests, RunTestsReply, SendFeedback, SendFeedbackReply, Settings,
+    SkipReply, SkipReplyReply, StartFeedback, StartFeedbackReply, Yours,
 };
 
 const STREAM: &str = crate::mozaic_devtools::PACKAGE;
@@ -294,6 +294,30 @@ impl Reactor for Builder {
             return Ok(Answer::Now(CheckUpdatesReply::Err { value }));
         };
         mozaic_reactor::spawn(updating::check(tools, self.updates.clone(), event.id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn check_building_tools(
+        &mut self,
+        event: Event<CheckBuildingTools>,
+    ) -> Result<Answer<CheckBuildingToolsReply>, String> {
+        let Some(tools) = Tools::from_env() else {
+            let value = NO_TOOLS.to_owned();
+            return Ok(Answer::Now(CheckBuildingToolsReply::Err { value }));
+        };
+        mozaic_reactor::spawn(crate::tooling::check(tools, event.id));
+        Ok(Answer::Later(SLOW_WITHIN))
+    }
+
+    fn install_building_tools(
+        &mut self,
+        event: Event<InstallBuildingTools>,
+    ) -> Result<Answer<InstallBuildingToolsReply>, String> {
+        let Some(tools) = Tools::from_env() else {
+            let value = NO_TOOLS.to_owned();
+            return Ok(Answer::Now(InstallBuildingToolsReply::Err { value }));
+        };
+        mozaic_reactor::spawn(crate::tooling::install(tools, event.id));
         Ok(Answer::Later(SLOW_WITHIN))
     }
 
@@ -613,6 +637,7 @@ impl Restarted for Builder {
             if let Some(warm) = tools.warm(settings.warm_builds) {
                 Process::start(&warm);
             }
+            mozaic_reactor::spawn(crate::tooling::first_look(tools.clone()));
             mozaic_reactor::spawn(crate::progress::follow_core_changes(tools.sdk().to_owned()));
             mozaic_reactor::spawn(customizing::follow_folders(
                 tools.clone(),
