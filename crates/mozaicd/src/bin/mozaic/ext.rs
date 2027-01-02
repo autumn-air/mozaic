@@ -71,6 +71,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, rest @ ..] if command == "offer" => crate::offer::offer(rest),
         [command, rest @ ..] if command == "new" => scaffold::new(rest),
         [command, rest @ ..] if command == "bump" => crate::bump::bump(rest),
+        [command, rest @ ..] if command == "fork" => crate::fork::run(rest),
         [command, rest @ ..] if command == "pack" => crate::pack::run(rest),
         [command, rest @ ..] if command == "add" => crate::share::add(rest),
         [command, rest @ ..] if command == "update" => crate::share::update(rest),

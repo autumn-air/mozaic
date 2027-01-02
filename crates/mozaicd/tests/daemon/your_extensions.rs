@@ -1529,6 +1529,7 @@ fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_
     );
     assert!(!folder.exists());
     updated_and_taken_back(&root, &packed_next(&root, &root.join("ocean")));
+    forked_and_removed(&root);
     worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
     assert!(!installed.exists());
     let kept = |folder: &str| {
@@ -1575,9 +1576,62 @@ fn updated_and_taken_back(root: &Path, next: &Path) {
     }
 }
 
+fn published_at(home: &Path, repo: &Path) {
+    written(
+        &home.join(".gitconfig"),
+        &format!(
+            "[url \"{}\"]\n\tinsteadOf = https://github.com/kim/ocean\n",
+            repo.display()
+        ),
+    );
+}
+
+fn forked_and_removed(root: &Path) {
+    published_at(&root.join("home"), &root.join("ocean"));
+    let ext = |args: &[&str]| mozaic_apart(root, &[&["ext"], args].concat());
+    let fork = root.join("config/extensions/ocean");
+    let asked = ext(&["fork", "me:ocean"]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.ends_with("Run mozaic ext fork me:ocean --yes to do it.\n"),
+        "{asked}"
+    );
+    assert!(!fork.exists());
+    let made = worked(&ext(&["fork", "ocean", "--yes", "--json"]));
+    let told: serde_json::Value = serde_json::from_str(made.lines().last().unwrap()).unwrap();
+    assert_eq!(told, json!({"name": "ocean", "folder": fork}));
+    assert!(!fork.join(".building").exists());
+    let list = worked(&ext(&["list"]));
+    for line in [
+        "me:ocean (downloaded, 0.2.0; your fork runs in its place): ",
+        "ocean (yours): ",
+    ] {
+        assert!(list.contains(line), "{list}");
+    }
+    let again = ext(&["fork", "me:ocean"]);
+    assert_eq!(
+        String::from_utf8_lossy(&again.stderr),
+        format!(
+            "mozaic ext: ocean is yours already, in {}\n",
+            fork.display()
+        )
+    );
+    let removed = worked(&ext(&["remove", "ocean", "--yours"]));
+    assert_eq!(
+        removed,
+        "removed ocean: it's in the Trash as ocean, and the downloaded me:ocean 0.2.0 loads again within a few seconds\n"
+    );
+    let kept = ext(&["remove", "ocean", "--yours"]);
+    assert_eq!(
+        String::from_utf8_lossy(&kept.stderr),
+        "mozaic ext: you have no folder of your own named ocean; me:ocean is a download, so it stays\n"
+    );
+}
+
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
-async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
+async fn a_prebuilt_theme_is_added_updated_taken_back_and_forked_while_mozaic_runs() {
     let packing = tempfile::tempdir().unwrap();
     let packing = packing.path().canonicalize().unwrap();
     let PackedTheme {
@@ -1591,13 +1645,17 @@ async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
     let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
     let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
     assert_eq!(ocean(&mut client, 1).await, None);
-    let steps: [(&[&str], &str); 3] = [
+    published_at(&root.join("home"), &folder);
+    let fork = root.join("config/extensions/ocean/mozaic.toml");
+    let steps: [(&[&str], &str); 5] = [
         (&["add", "--prebuilt", "--yes", &release], "Ocean"),
         (
             &["update", "me:ocean", "--yes", "--from", &next],
             "Deep Ocean",
         ),
         (&["update", "me:ocean", "--back", "--yes"], "Ocean"),
+        (&["fork", "me:ocean", "--yes"], "My Ocean"),
+        (&["remove", "ocean"], "Ocean"),
     ];
     let mut id = 2;
     for (args, name) in steps {
@@ -1608,7 +1666,13 @@ async fn a_prebuilt_theme_is_added_updated_and_taken_back_while_mozaic_runs() {
             .env("MOZAIC_BUILTINS", root.join("builtins"))
             .env("MOZAIC_SDK", repo())
             .env("MOZAIC_WIT", repo().join("wit"));
-        worked(&without_tools(ext, &root).output().unwrap());
+        if args[0] == "fork" {
+            worked(&ext.output().unwrap());
+            let text = std::fs::read_to_string(&fork).unwrap();
+            std::fs::write(&fork, text.replace("\"Ocean\"", "\"My Ocean\"")).unwrap();
+        } else {
+            worked(&without_tools(ext, &root).output().unwrap());
+        }
         let deadline = Instant::now() + Duration::from_secs(10);
         while ocean(&mut client, id).await.as_deref() != Some(name) {
             assert!(Instant::now() < deadline, "{name} never loaded");

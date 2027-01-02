@@ -20,6 +20,8 @@ mozaic ext add <its GitHub link> --prebuilt
 
 Mozaic downloads them from GitHub, checks that they are whole and would load here, and shows the same list before it asks. It can't check that they were built from the repository's code, so you trust the author for that. Add `--rev <tag>` for a release other than the latest. If there is no release, it says so, and the command without `--prebuilt` builds it. `mozaic ext update <name>` takes in its newest release, after showing what is new in it, and `mozaic ext update <name> --back` returns to the version before.
 
+To change one you added this way, run `mozaic ext fork <name>`. It makes your own copy from the author's source, which builds on your Mac, runs in place of the download, and keeps your settings and data. Updating the download doesn't change your fork; to take in the author's later work, merge it with git, as the fork's `AGENTS.md` says.
+
 ## Your own store page
 
 Any Markdown page with an `## Extensions` section of lines like the ones below works as a store. Add its raw address to **Store links** in Extensions' settings, and Store lists its extensions with this page's, saying which page each is from.

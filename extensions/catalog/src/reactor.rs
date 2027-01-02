@@ -465,8 +465,7 @@ fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
         .iter()
         .find(|extension| extension.pkg == pkg && panels::found(extension).is_some())
         .ok_or_else(|| format!("{pkg} isn't a panel extension of yours"))?;
-    let name = panels::folder_name(&extension.folder).to_owned();
-    let command = mozaic_command(&["ext", "remove", &name])?;
+    let command = mozaic_command(&panels::removal(&extension.folder))?;
     let (stream, cause, pkg) = (stream.to_owned(), cause.to_owned(), pkg.to_owned());
     mozaic_reactor::spawn(async move {
         let output = mozaic_reactor::Process::run(&command).await;

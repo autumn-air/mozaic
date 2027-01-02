@@ -108,7 +108,7 @@ fn forked(paths: &Paths, name: &str, folder: &Path) -> Result<Option<String>, St
     }))
 }
 
-fn kept(download: &Download) -> Result<Record, String> {
+pub fn kept(download: &Download, done: &str) -> Result<Record, String> {
     let name = &download.name;
     installed::record(&download.folder)
         .and_then(|record| {
@@ -120,7 +120,7 @@ fn kept(download: &Download) -> Result<Record, String> {
         })
         .map_err(|why| {
             format!(
-                "what Mozaic kept about {name} can't be read, so it can't be updated ({why}); remove it and add it again. Its data stays."
+                "what Mozaic kept about {name} can't be read, so it can't be {done} ({why}); remove it and add it again. Its data stays."
             )
         })
 }
@@ -136,7 +136,7 @@ impl Updating<'_> {
         let paths = self.paths;
         let name = &download.name;
         let staging = Staging::new(&paths.installed(), self.wait)?;
-        let before = kept(download)?;
+        let before = kept(download, "updated")?;
         let (asked, files) = match self.fetched(&before, wanted, out) {
             Ok(fetched) => fetched,
             Err(Stopped::Failed(why)) => return Err(why),
@@ -272,7 +272,7 @@ impl Updating<'_> {
         let installed = self.paths.installed();
         let name = &download.name;
         let staging = Staging::new(&installed, self.wait)?;
-        let now = kept(download)?;
+        let now = kept(download, "updated")?;
         let (folder, earlier) = swap::earlier(&installed, name)
             .ok_or_else(|| format!("there's no earlier {name} to go back to"))?;
         let staged = staging.files();

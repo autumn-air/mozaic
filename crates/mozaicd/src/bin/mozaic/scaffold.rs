@@ -9,6 +9,7 @@ use crate::bump::package_in;
 use crate::git;
 
 pub const GUIDE: &str = "AGENTS.md";
+const CLAUDE: &str = "CLAUDE.md";
 const LEFT_BEHIND: [&str; 5] = ["target", ".git", BUILDING, "folds.wasm", "reactor.wasm"];
 const TEMPLATE: &str = "sidebar-app";
 const EXAMPLE: &str = "me:";
@@ -263,26 +264,32 @@ pub fn copy_tree(from: &Path, to: &Path, renamed: &dyn Fn(&str) -> String) -> Re
     Ok(())
 }
 
-pub fn ignore(folder: &Path) -> Result<(), String> {
+pub fn built_files(folder: &Path) -> String {
     let made = if crate::panel::is_panel(folder) {
         "/wit/\n"
     } else {
         ""
     };
-    write(
-        &folder.join(".gitignore"),
-        &format!("/{BUILDING}\n/folds.wasm\n/reactor.wasm\n{made}"),
-    )
+    format!("/{BUILDING}\n/folds.wasm\n/reactor.wasm\n{made}")
+}
+
+pub fn ignore(folder: &Path) -> Result<(), String> {
+    write(&folder.join(".gitignore"), &built_files(folder))
+}
+
+pub fn guides(guide: &str) -> [(&'static str, String); 2] {
+    [(GUIDE, guide.to_owned()), (CLAUDE, format!("@{GUIDE}\n"))]
 }
 
 pub fn seed(folder: &Path, guide: &str, message: &str) -> Result<(), String> {
     ignore(folder)?;
-    write(&folder.join(GUIDE), guide)?;
-    write(&folder.join("CLAUDE.md"), &format!("@{GUIDE}\n"))?;
+    for (file, text) in guides(guide) {
+        write(&folder.join(file), &text)?;
+    }
     git::run(folder, &["init", "--quiet"])?;
     write(
         &folder.join(".git/info/exclude"),
-        &format!("/{GUIDE}\n/CLAUDE.md\n"),
+        &format!("/{GUIDE}\n/{CLAUDE}\n"),
     )?;
     git::run(folder, &["add", "--all"])?;
     git::run(
@@ -305,7 +312,7 @@ fn read(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
+pub fn write(path: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
 }
 
