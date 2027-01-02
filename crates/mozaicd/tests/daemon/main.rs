@@ -7,6 +7,7 @@ mod cli;
 mod daemon;
 mod files;
 mod git;
+mod lint_since;
 mod mcp;
 mod panels;
 mod reactors;

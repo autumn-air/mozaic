@@ -144,6 +144,33 @@ fn changing_a_reply_is_refused() {
 }
 
 #[test]
+fn a_reply_that_only_gained_optional_fields_is_allowed() {
+    let wit = |version: &str, more: &str| {
+        format!(
+            "package t:x@{version}; interface types {{ record answer {{ text: string{more} }} }} interface requests {{ use types.{{answer}}; run: func() -> result<list<answer>, string>; }}"
+        )
+    };
+    let v1 = wit("0.1.0", "");
+    let grown = generate_versions(&wit("0.1.1", ", at: option<u64>"), &[&v1]).unwrap();
+    assert!(grown.rust.contains("pub trait Upcasters {}"));
+    for reply in [
+        wit("0.2.0", ", at: u64"),
+        wit("0.2.0", ", at: option<u64>").replace("text: string, ", ""),
+    ] {
+        assert!(
+            refusal(&reply, &[&v1]).starts_with("the reply to `t:x/run` changed in 0.2.0"),
+            "{}",
+            refusal(&reply, &[&v1])
+        );
+    }
+    let shrunk = refusal(&wit("0.2.0", ""), &[&wit("0.1.0", ", at: option<u64>")]);
+    assert!(
+        shrunk.starts_with("the reply to `t:x/run` changed in 0.2.0"),
+        "{shrunk}"
+    );
+}
+
+#[test]
 fn history_newer_than_the_current_version_is_refused() {
     let v2 = "package t:x@0.2.0; interface facts { record started { at: u64 } }";
     assert_eq!(
@@ -226,6 +253,35 @@ fn each_upcaster_comes_with_a_stub_that_keeps_the_fields_both_versions_share() {
     );
     std::fs::write(&wit, V1).unwrap();
     assert!(mozaic_witgen::upcasters(&wit, &[]).unwrap().is_empty());
+}
+
+#[test]
+fn a_stub_leaves_each_added_optional_field_unset() {
+    let dir = tempfile::tempdir().unwrap();
+    let wit = dir.path().join("x.wit");
+    std::fs::create_dir_all(dir.path().join("history")).unwrap();
+    std::fs::write(
+        dir.path().join("history/x@0.1.0.wit"),
+        "package t:x@0.1.0; interface facts { record started { at: u64, by: option<string> } } interface requests { stop: func(at: u64) -> result; }",
+    )
+    .unwrap();
+    std::fs::write(
+        &wit,
+        "package t:x@0.1.1; interface types { type maybe = option<u32>; } interface facts { use types.{maybe}; record started { %type: option<string>, at: u64, by: option<string>, pid: maybe, size: u8 } } interface requests { stop: func(at: u64, why: option<string>) -> result; }",
+    )
+    .unwrap();
+    let stubs: Vec<String> = mozaic_witgen::upcasters(&wit, &[])
+        .unwrap()
+        .into_iter()
+        .map(|upcaster| upcaster.stub)
+        .collect();
+    assert_eq!(
+        stubs,
+        [
+            "    fn started_0_1_0(old: v0_1_0::Started) -> Started {\n        Started {\n            r#type: None,\n            at: old.at,\n            by: old.by,\n            pid: None,\n        }\n    }\n",
+            "    fn stop_0_1_0(old: v0_1_0::Stop) -> Stop {\n        Stop {\n            at: old.at,\n            why: None,\n        }\n    }\n",
+        ]
+    );
 }
 
 #[test]

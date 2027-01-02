@@ -13,7 +13,7 @@ pub enum StreamKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockFlags {
     pub collapsed: bool,
     pub pinned: bool,
@@ -21,7 +21,7 @@ pub struct BlockFlags {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockStarted {
     pub session: SessionId,
     pub block: BlockId,
@@ -31,17 +31,18 @@ pub struct BlockStarted {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockExited {
     pub session: SessionId,
     pub block: BlockId,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     pub duration_ms: U64,
     pub flags: BlockFlags,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct OutputChunk {
     pub block: BlockId,
     pub stream: StreamKind,
@@ -49,14 +50,14 @@ pub struct OutputChunk {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Cursor {
     pub line: S64,
     pub column: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum CwdSource {
     Prompt,
     Process { value: u32 },
@@ -64,16 +65,17 @@ pub enum CwdSource {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct CwdChanged {
     pub session: SessionId,
     pub path: String,
     pub source: CwdSource,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor: Option<Cursor>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Sample {
     pub data: Bytes,
     pub byte: u8,
@@ -87,7 +89,7 @@ pub struct Sample {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum Event {
     BlockStarted(BlockStarted),
     BlockExited(BlockExited),
@@ -99,7 +101,7 @@ pub enum Event {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum RunError {
     SessionNotFound { value: SessionId },
     SessionBusy,
@@ -107,14 +109,14 @@ pub enum RunError {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct RunReply {
     pub outcome: WitResult<BlockId, RunError>,
     pub ack: WitResult<(), String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Fixture {
     pub events: Vec<Event>,
     pub replies: Vec<RunReply>,
