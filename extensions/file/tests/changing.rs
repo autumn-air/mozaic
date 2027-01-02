@@ -18,6 +18,7 @@ fn text(path: &Path) -> String {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn files_are_made_and_renamed_from_inside_the_sandbox_without_replacing_anything() {
     let home = tempfile::tempdir().unwrap();
     let inside = text(home.path());
@@ -68,6 +69,7 @@ fn files_are_made_and_renamed_from_inside_the_sandbox_without_replacing_anything
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_workspace_folder_is_neither_renamed_nor_trashed() {
     let home = tempfile::tempdir().unwrap();
     let repo = home.path().join("repo");
@@ -106,6 +108,7 @@ fn a_workspace_folder_is_neither_renamed_nor_trashed() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn trash_hands_the_path_to_macos_and_says_nothing_was_deleted_when_it_fails() {
     let home = tempfile::tempdir().unwrap();
     let path = text(&home.path().join("-rf"));
@@ -128,6 +131,7 @@ fn trash_hands_the_path_to_macos_and_says_nothing_was_deleted_when_it_fails() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_panel_follows_its_renamed_file_and_never_saves_it_back() {
     let home = tempfile::tempdir().unwrap();
     let old = text(&home.path().join("old.txt"));
@@ -176,6 +180,7 @@ fn a_panel_follows_its_renamed_file_and_never_saves_it_back() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn reveal_asks_finder_to_select_the_path() {
     let home = tempfile::tempdir().unwrap();
     let path = text(&home.path().join("a b"));
@@ -219,6 +224,7 @@ fn changes_after(rig: &Rig, write: impl FnOnce()) {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_vanished_file_is_put_back_with_its_folders_and_watched_again() {
     let home = tempfile::tempdir().unwrap();
     let folder = home.path().join("a");
@@ -240,6 +246,7 @@ fn a_vanished_file_is_put_back_with_its_folders_and_watched_again() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn putting_back_never_writes_over_a_file_or_makes_folders_through_one() {
     let home = tempfile::tempdir().unwrap();
     let folder = home.path().join("a");
@@ -269,6 +276,7 @@ fn putting_back_never_writes_over_a_file_or_makes_folders_through_one() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_file_that_comes_back_by_itself_is_noticed() {
     let home = tempfile::tempdir().unwrap();
     let folder = home.path().join("a");

@@ -4,6 +4,7 @@ use mozaic_ui::TreeNode;
 use mozaic_wit_json::WitResult;
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn files_marks_dotfiles_and_opens_a_link_out_of_the_folder_where_it_points() {
     let home = tempfile::tempdir().unwrap();
     let folder = home.path().join("notes");
@@ -50,6 +51,7 @@ fn files_marks_dotfiles_and_opens_a_link_out_of_the_folder_where_it_points() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn find_files_refuses_what_is_not_a_folder() {
     let rig = Rig::new(&["extensions/file"]);
     let found: WitResult<ContentRef, String> = rig.request(
@@ -85,6 +87,7 @@ fn finding_in(rig: &Rig, folder: &str, lines: usize, code: i32) -> WitResult<Con
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn find_files_keeps_a_huge_listing_out_of_the_reactors_fuel() {
     let rig = Rig::new(&["extensions/file"]);
     let folder = rig.dir().display().to_string();
@@ -96,6 +99,7 @@ fn find_files_keeps_a_huge_listing_out_of_the_reactors_fuel() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn find_files_says_when_a_listing_has_too_many_files_instead_of_crashing() {
     let rig = Rig::new(&["extensions/file"]);
     let folder = rig.dir().display().to_string();
@@ -110,6 +114,7 @@ fn find_files_says_when_a_listing_has_too_many_files_instead_of_crashing() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn find_files_stops_a_listing_that_runs_past_its_time() {
     let rig = Rig::new(&["extensions/file"]);
     let folder = rig.dir().display().to_string();
@@ -134,6 +139,7 @@ fn find_files_stops_a_listing_that_runs_past_its_time() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_huge_folder_lists_its_first_entries_instead_of_running_the_reactor_out_of_fuel() {
     let home = tempfile::tempdir().unwrap();
     let folder = home.path().join("cache");

@@ -45,6 +45,7 @@ fn task() -> Proposal {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_task_accepted_with_its_claude_closed_starts_a_new_one_beside_a_panel_in_front() {
     let rig = Rig::new(&[
         "extensions/terminal",
