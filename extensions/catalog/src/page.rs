@@ -1439,7 +1439,8 @@ pub fn extension(
     if let Some(progress) = progress {
         if !yours::changed(progress) {
             blocks.push(text(&format!(
-                "Your agent works in the terminal of the Extension: {title} workspace. {title} rebuilds each time a file changes, so you can try it as you go."
+                "Your agent works in the terminal of the Extension: {} workspace. {title} rebuilds each time a file changes, so you can try it as you go.",
+                folder::name(&extension.folder)
             )));
         }
         blocks.extend(yours::copy(extension, title, progress, comments));
@@ -3975,7 +3976,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fork_that_stopped_is_fixed_in_its_own_folder() {
+    fn a_fork_that_stopped_is_fixed_in_its_own_folder_and_names_its_workspace() {
         let all = [Extension {
             folder: "/me/extensions/kim-git-fork".into(),
             ..kim_git()
@@ -3984,8 +3985,13 @@ mod tests {
             pkg: "kim:git".into(),
             ..git_stopped()
         }];
+        let progress = [Progress {
+            folder: "/me/extensions/kim-git-fork".into(),
+            ..unchanged()
+        }];
         let known = Known {
             stops: &stops,
+            progress: &progress,
             customizable: true,
             ..known(&all)
         };
@@ -3993,6 +3999,13 @@ mod tests {
         assert_eq!(
             header_of(&blocks).subtitle.as_deref(),
             Some("Yours · kim:git")
+        );
+        assert!(
+            labels(&blocks)
+                .iter()
+                .any(|line| line.contains("the Extension: kim-git-fork workspace. git rebuilds")),
+            "{:?}",
+            labels(&blocks)
         );
         let fix = banner_of(&blocks).primary.as_ref().unwrap();
         assert!(fix.payload.starts_with(r#"{"name":"kim-git-fork","#));

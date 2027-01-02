@@ -908,7 +908,7 @@ This is `mozaic guide`, made just now from the {count} extensions this Mozaic ha
 Before you make or change an extension, or add a setting, check in this order, and stop at the first that does the job:
 
 1. A setting, a preset, or a command. `mozaic setting` lists every setting with what it takes, and your agent has `mozaic_settings` and `mozaic_change_setting`.
-2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`, or `mozaic ext fork <package>` for one marked downloaded), which can then become Make a PR…. A different way of doing its job is a setting on it, with today's behavior as the default.
+2. An extension below that already does the job. Change that one in your own copy (`mozaic ext customize <name>`), which can then become Make a PR…; for one marked downloaded, `mozaic ext fork <package>` makes the copy. A different way of doing its job is a setting on it, with today's behavior as the default.
 3. One in a store, listed under the installed ones below. Tell the person and offer to add it with `mozaic ext add <repo>` instead of building.
 4. Only then, a new extension.
 
