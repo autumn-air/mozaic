@@ -2,15 +2,15 @@ use crate::mozaic_catalog::{
     About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
     DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
     GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
-    LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
-    NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
-    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
-    PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress,
-    ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
-    ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
-    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template, TemplatesFound,
-    WitDocs, WitDocsReply, WitText,
+    LetGoPanel, LetGoPanelReply, LoadProblems, NoteCheckout, NoteCheckoutReply, NoteComments,
+    NoteCommentsReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
+    NoteProgress, NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts,
+    NoteSavedScriptsReply, OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply,
+    PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide,
+    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
+    ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted,
+    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source,
+    StoppedExtensions, Store, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -29,6 +29,13 @@ const PICTURE: &str = "picture";
 const CHANGE: &str = "change";
 const INSTALLED: &str = "installed";
 const STORE: &str = "store";
+const DEFAULT_CONFIG: &str = "~/.config/mozaic";
+const FORWARDED: [&str; 4] = [
+    "MOZAIC_SOCKET",
+    "MOZAIC_CONFIG_DIR",
+    "MOZAIC_CACHE_DIR",
+    "MOZAIC_SDK",
+];
 
 const SHOW_WITHIN: Duration = Duration::from_secs(60);
 const ASK_WITHIN: Duration = Duration::from_secs(12 * 60);
@@ -221,6 +228,24 @@ fn installed_by_name() -> Result<Vec<Extension>, String> {
     Ok(installed)
 }
 
+fn yours(installed: &[Extension], pkg: &str) -> Option<bool> {
+    installed
+        .iter()
+        .find(|each| each.pkg == pkg)
+        .map(|each| each.source != Source::Shipped)
+}
+
+fn take_up_inbox() -> Result<(), String> {
+    let unloaded = mozaic_reactor::query(PACKAGE, &LoadProblems {})?;
+    let stops = mozaic_reactor::query(PACKAGE, &StoppedExtensions {})?;
+    let installed = installed_by_name()?;
+    inbox::take_up(
+        problems::read(&unloaded),
+        inbox::still_installed(stops, |pkg| yours(&installed, pkg)),
+    );
+    Ok(())
+}
+
 fn docs_folder(sdk: Option<&str>) -> String {
     sdk.map_or_else(
         || "docs/extensions in the Mozaic checkout".to_owned(),
@@ -256,12 +281,14 @@ fn guide_index() -> Result<String, String> {
         .map(|template| template.name)
         .collect();
     let docs = docs_folder(sdk.as_deref());
+    let config = std::env::var("MOZAIC_CONFIG_DIR").unwrap_or_else(|_| DEFAULT_CONFIG.to_owned());
     let stores = stores_read()?;
     Ok(guide::index(
         &lines,
         &guide::Where {
             templates: &templates,
             docs: &docs,
+            config: &config,
             stores: stores.as_deref(),
         },
     ))
@@ -419,11 +446,17 @@ fn mozaic_command(args: &[&str]) -> Result<mozaic_reactor::Command, String> {
     let mozaic = format!("{}/mozaic", var("MOZAIC_BIN")?);
     let script = ["-c", "\"$0\" \"$@\" 2>&1", &mozaic];
     let mut command = mozaic_reactor::Command::new("/bin/sh", &[&script[..], args].concat(), "/");
-    command.env = ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+    command.env = forwarded(var)?;
+    Ok(command)
+}
+
+fn forwarded(
+    var: impl Fn(&str) -> Result<String, String>,
+) -> Result<Vec<(String, String)>, String> {
+    FORWARDED
         .iter()
         .map(|name| Ok(((*name).to_owned(), var(name)?)))
-        .collect::<Result<_, String>>()?;
-    Ok(command)
+        .collect()
 }
 
 fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
@@ -432,8 +465,7 @@ fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
         .iter()
         .find(|extension| extension.pkg == pkg && panels::found(extension).is_some())
         .ok_or_else(|| format!("{pkg} isn't a panel extension of yours"))?;
-    let name = panels::folder_name(&extension.folder).to_owned();
-    let command = mozaic_command(&["ext", "remove", &name])?;
+    let command = mozaic_command(&panels::removal(&extension.folder))?;
     let (stream, cause, pkg) = (stream.to_owned(), cause.to_owned(), pkg.to_owned());
     mozaic_reactor::spawn(async move {
         let output = mozaic_reactor::Process::run(&command).await;
@@ -490,9 +522,7 @@ impl Reactor for Pages {
 
     fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
         let ExtensionStopped { stop } = event.payload;
-        let yours = installed_by_name()?
-            .iter()
-            .any(|each| each.pkg == stop.pkg && each.source != Source::Shipped);
+        let yours = yours(&installed_by_name()?, &stop.pkg).unwrap_or_default();
         inbox::stopped(stop, yours);
         Ok(())
     }
@@ -815,6 +845,9 @@ impl Restarted for Pages {
         if let Err(reason) = mozaic_reactor::emit(PACKAGE, &interrupted, None) {
             eprintln!("catalog: couldn't note the asks that ended: {reason}");
         }
+        if let Err(reason) = take_up_inbox() {
+            eprintln!("catalog: couldn't take up its Inbox items: {reason}");
+        }
         let Ok(sdk) = std::env::var("MOZAIC_SDK") else {
             return Ok(());
         };
@@ -825,5 +858,30 @@ impl Restarted for Pages {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
+        let env = forwarded(|name| Ok(format!("its {name}"))).unwrap();
+        for name in [
+            "MOZAIC_SOCKET",
+            "MOZAIC_CONFIG_DIR",
+            "MOZAIC_CACHE_DIR",
+            "MOZAIC_SDK",
+        ] {
+            assert!(
+                env.contains(&(name.to_owned(), format!("its {name}"))),
+                "{name} is missing from {env:?}"
+            );
+        }
+        assert_eq!(
+            forwarded(|name| Err(format!("{name} isn't set"))),
+            Err("MOZAIC_SOCKET isn't set".to_owned())
+        );
     }
 }

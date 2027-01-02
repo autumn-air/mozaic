@@ -74,8 +74,16 @@ impl Paths {
         self.config.join("extensions")
     }
 
+    pub fn installed(&self) -> PathBuf {
+        self.data.join(crate::installed::FOLDER)
+    }
+
     pub fn socket(&self) -> PathBuf {
         self.data.join("mozaicd.sock")
+    }
+
+    pub fn lock(&self) -> PathBuf {
+        self.data.join("daemon.lock")
     }
 
     pub fn log(&self) -> PathBuf {

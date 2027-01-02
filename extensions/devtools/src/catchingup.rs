@@ -124,7 +124,7 @@ async fn agent_fixed(
     std::fs::write(&file, prompt).map_err(|error| format!("couldn't write the prompt: {error}"))?;
     let arguments = catchagent::arguments(&file, model, tools.bin());
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let command = tools.command_in("/bin/sh", &arguments, worktree);
+    let command = tools.agent_in("/bin/sh", &arguments, worktree);
     let output = within(&command, AGENT_WITHIN_MS).await?;
     drop(std::fs::remove_file(&file));
     if !output.succeeded() {

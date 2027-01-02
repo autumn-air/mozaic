@@ -121,6 +121,8 @@ pub struct Manifest {
     pub presets: Vec<ShippedPreset>,
     #[serde(default)]
     pub not_tools: Vec<String>,
+    #[serde(default)]
+    pub uses: BTreeMap<String, String>,
     #[serde(skip)]
     pub tables: BTreeMap<String, Vec<toml::Table>>,
 }
@@ -914,6 +916,16 @@ mod tests {
         );
         assert_eq!(not_tools("not-tools = []").unwrap(), (Vec::new(), 1));
         assert!(not_tools("not-tools = \"items\"").is_err());
+    }
+
+    #[test]
+    fn a_range_of_versions_is_part_of_the_manifest_so_editing_one_is_a_change() {
+        let uses = |range: &str| {
+            Manifest::parse(&format!("[uses]\n\"mozaic:agent\" = \"{range}\"\n")).unwrap()
+        };
+        assert_eq!(uses(">=0.13").uses["mozaic:agent"], ">=0.13");
+        assert_ne!(uses(">=0.13"), uses(">=0.14"));
+        assert!(Manifest::parse("").unwrap().uses.is_empty());
     }
 
     #[test]

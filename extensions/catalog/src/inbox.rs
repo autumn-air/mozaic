@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mozaic_agent::{AgentListed, Agents};
-use mozaic_attention::{Action, Clear, Raise, Severity};
+use mozaic_attention::{Action, Clear, Raise, Severity, Signal, Signals};
 use mozaic_wit_json::WitResult;
 use serde_json::json;
 
@@ -45,6 +45,38 @@ thread_local! {
 pub struct Plan {
     pub gone: Vec<String>,
     pub wait: Vec<Issue>,
+}
+
+fn shows(signal: &Signal, issue: &Issue) -> bool {
+    signal.key == issue.key && signal.title == issue.title && signal.actions == issue.actions
+}
+
+pub fn raised_before(signals: &[Signal], now: &[Issue]) -> BTreeMap<String, String> {
+    signals
+        .iter()
+        .filter(|signal| signal.source == CATALOG)
+        .map(|signal| {
+            let said = now
+                .iter()
+                .find(|issue| shows(signal, issue))
+                .map(|issue| issue.said.clone())
+                .unwrap_or_default();
+            (signal.key.clone(), said)
+        })
+        .collect()
+}
+
+pub fn still_installed(
+    stops: Vec<Stop>,
+    yours: impl Fn(&str) -> Option<bool>,
+) -> Vec<(Stop, bool)> {
+    stops
+        .into_iter()
+        .filter_map(|stop| {
+            let yours = yours(&stop.pkg)?;
+            Some((stop, yours))
+        })
+        .collect()
 }
 
 fn waiting_key(issue: &Issue) -> String {
@@ -235,6 +267,18 @@ fn reconsider(change: impl FnOnce(&mut Held)) {
     }
 }
 
+pub fn take_up(unloaded: Vec<Unloaded>, stopped: Vec<(Stop, bool)>) {
+    let signals = mozaic_reactor::query(ATTENTION, &Signals {}).unwrap_or_else(|reason| {
+        eprintln!("catalog: couldn't read what it raised before: {reason}");
+        Vec::new()
+    });
+    reconsider(|held| {
+        held.unloaded = unloaded;
+        held.stopped = stopped;
+        held.raised = raised_before(&signals, &wanted(held));
+    });
+}
+
 pub fn follow(now: Vec<Unloaded>) {
     reconsider(|held| held.unloaded = now);
 }
@@ -252,6 +296,8 @@ pub fn running(pkg: &str) {
 
 #[cfg(test)]
 mod tests {
+    use mozaic_wit_json::U64;
+
     use super::*;
 
     fn unloaded(name: &str, why: &str) -> Unloaded {
@@ -370,5 +416,75 @@ mod tests {
         let stop = stopped_issue(&git_stop(), true);
         let both = plan(&raised, &waiting, &[queue, stop.clone()]);
         assert_eq!(both.wait, [stop]);
+    }
+
+    fn showing(issue: &Issue) -> Signal {
+        let Raise {
+            key,
+            severity,
+            title,
+            detail,
+            panel,
+            workspace,
+            actions,
+        } = signal(issue);
+        Signal {
+            source: CATALOG.to_owned(),
+            key,
+            severity,
+            title,
+            detail,
+            panel,
+            workspace,
+            actions,
+            raised_at: U64(1),
+        }
+    }
+
+    #[test]
+    fn after_a_restart_an_item_that_still_applies_stays_and_one_that_doesnt_is_cleared() {
+        let queue = unloaded_issue(&unloaded("queue", "no wit"));
+        let fixed = unloaded_issue(&unloaded("fixed", "no wit"));
+        let stop = stopped_issue(&git_stop(), true);
+        let others = Signal {
+            source: "mozaic:agent".to_owned(),
+            ..showing(&unloaded_issue(&unloaded("others", "no wit")))
+        };
+        let now = [queue.clone(), stop.clone()];
+        let raised = raised_before(
+            &[showing(&queue), showing(&fixed), showing(&stop), others],
+            &now,
+        );
+        let planned = plan(&raised, &BTreeSet::new(), &now);
+        assert_eq!(planned.gone, ["didnt-load:fixed"]);
+        assert!(planned.wait.is_empty(), "{:?}", planned.wait);
+    }
+
+    #[test]
+    fn after_a_restart_an_item_that_changed_is_raised_again_and_a_new_one_is_raised() {
+        let queue = unloaded_issue(&unloaded("queue", "no wit"));
+        let changed = unloaded_issue(&unloaded("queue", "still no wit"));
+        let stop = stopped_issue(&git_stop(), false);
+        let now = [changed, stop];
+        let planned = plan(
+            &raised_before(&[showing(&queue)], &now),
+            &BTreeSet::new(),
+            &now,
+        );
+        assert!(planned.gone.is_empty(), "{:?}", planned.gone);
+        assert_eq!(planned.wait, now);
+    }
+
+    #[test]
+    fn a_stop_kept_from_before_is_taken_up_only_for_an_extension_still_installed() {
+        let web = Stop {
+            pkg: "mozaic:web".to_owned(),
+            reason: "crashed".to_owned(),
+        };
+        let yours = |pkg: &str| (pkg == "mozaic:git").then_some(true);
+        assert_eq!(
+            still_installed(vec![git_stop(), web], yours),
+            [(git_stop(), true)]
+        );
     }
 }
