@@ -300,14 +300,20 @@ mod tests {
 
     use super::*;
 
+    const OFF: &str = "it works with t:agent <0.15, and 0.15.0 is running";
+
     fn unloaded(name: &str, why: &str) -> Unloaded {
-        Unloaded {
-            name: name.to_owned(),
-            folder: format!("/me/extensions/{name}"),
-            pkg: format!(":broken:{name}"),
-            reason: why.to_owned(),
-            said: format!("your extension in /me/extensions/{name} didn't load: {why}"),
-        }
+        problems::read(&[format!(
+            "your extension in /me/extensions/{name} didn't load: {why}"
+        )])
+        .remove(0)
+    }
+
+    fn turning_off(name: &str) -> Unloaded {
+        unloaded(
+            name,
+            &format!("{OFF}; it keeps running as it was until Mozaic restarts"),
+        )
     }
 
     fn git_stop() -> Stop {
@@ -369,6 +375,41 @@ mod tests {
         assert_eq!(labels, ["Fix it with your agent", "Open its page"]);
         assert_eq!(raised.actions[0].request, "mozaic:devtools/fix-load");
         assert_eq!(raised.actions[1].payload, r#"{"pkg":":broken:queue"}"#);
+    }
+
+    #[test]
+    fn the_item_for_one_that_is_turned_off_says_so_and_what_runs_now() {
+        let titled = |problem: &Unloaded| {
+            let raised = signal(&unloaded_issue(problem));
+            assert_eq!(raised.key, format!("didnt-load:{}", problem.name));
+            assert_eq!(raised.actions[0].label, "Fix it with your agent");
+            raised.title
+        };
+        assert_eq!(titled(&unloaded("queue", OFF)), "queue is turned off");
+        assert_eq!(
+            titled(&unloaded(
+                "agent",
+                &format!("{OFF}; the one that came with Mozaic runs instead")
+            )),
+            "Your copy of agent is turned off"
+        );
+        assert_eq!(
+            titled(&turning_off("queue")),
+            "queue turns off when Mozaic restarts"
+        );
+    }
+
+    #[test]
+    fn the_item_is_raised_again_when_an_extension_goes_from_turning_off_to_off() {
+        let turning = unloaded_issue(&turning_off("queue"));
+        let off = unloaded_issue(&unloaded("queue", OFF));
+        let now = std::slice::from_ref(&off);
+        let while_running = BTreeMap::from([(turning.key.clone(), turning.said.clone())]);
+        for raised in [while_running, raised_before(&[showing(&turning)], now)] {
+            let planned = plan(&raised, &BTreeSet::new(), now);
+            assert!(planned.gone.is_empty(), "{:?}", planned.gone);
+            assert_eq!(planned.wait, now);
+        }
     }
 
     #[test]

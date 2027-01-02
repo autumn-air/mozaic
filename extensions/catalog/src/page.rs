@@ -7,7 +7,7 @@ use crate::mozaic_catalog::{
     Picture, Preview, Progress, ReadsNoted, ReviewComment, SavedScript, ShowsRead, Source, Stop,
     Template,
 };
-use crate::problems::{self, Unloaded};
+use crate::problems::{self, Kind, Unloaded};
 use crate::scripts;
 use crate::showme::{self, Kept, Line, Status};
 use crate::store::{self, View};
@@ -460,7 +460,7 @@ fn unloaded_entry(problem: &Unloaded, current: bool) -> ListEntry {
         icon: None,
         controls: Vec::new(),
         badges: vec![Badge {
-            text: "Didn't load".to_owned(),
+            text: problem.badge().to_owned(),
             tone: Some(Tone::Bad),
             color: None,
         }],
@@ -527,16 +527,17 @@ fn unloaded_banner(problem: &Unloaded, customizable: bool) -> Banner {
 }
 
 fn unloaded_page(problem: &Unloaded, known: &Known) -> Vec<Block> {
-    let running = known
-        .extensions
-        .iter()
-        .any(|extension| yours::folder_name(&extension.folder) == problem.name);
+    let running = problem.kind == Kind::DidntLoad
+        && known
+            .extensions
+            .iter()
+            .any(|extension| yours::folder_name(&extension.folder) == problem.name);
     let mut blocks = vec![
         Block::Back(showing("All extensions".to_owned(), None)),
         Block::Header(Header {
             rename: None,
             title: problem.name.clone(),
-            subtitle: Some("Yours, didn't load".to_owned()),
+            subtitle: Some(format!("Yours, {}", problem.badge().to_lowercase())),
             description: None,
             glyph: Some(initials(&problem.name)),
             color: Some(color_of(&problem.name).to_owned()),
@@ -1124,7 +1125,7 @@ pub fn section(known: &Known, shown: Shown, chosen: Option<&str>) -> Vec<Block> 
             blocks.extend(page);
         }
         Shown::Unloaded(problem) => blocks.extend(unloaded_page(problem, known)),
-        Shown::Authors(shown) => blocks.extend(authors(shown, chosen)),
+        Shown::Authors(shown) => blocks.extend(authors(shown, chosen, known.extensions)),
         Shown::Changes(shown) => blocks.extend(changes_page(shown, known.progress_of(shown))),
         Shown::Undo(shown) => blocks.extend(undo_page(shown, known.progress_of(shown))),
         Shown::New => blocks.extend(new_page(known.templates)),
@@ -1242,7 +1243,22 @@ fn listening(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn using(extension: &Extension) -> Option<Block> {
+fn does_without(pkg: &str, extensions: &[Extension]) -> String {
+    extensions
+        .iter()
+        .find(|extension| extension.pkg == pkg)
+        .map_or_else(
+            || "Does without it: it isn't installed".to_owned(),
+            |other| {
+                format!(
+                    "Works with other versions; {} is installed, so parts that use it may not work",
+                    other.version
+                )
+            },
+        )
+}
+
+fn using(extension: &Extension, extensions: &[Extension]) -> Option<Block> {
     (!extension.uses.is_empty()).then(|| {
         Block::Facts(Facts {
             title: "What it uses".to_owned(),
@@ -1251,11 +1267,11 @@ fn using(extension: &Extension) -> Option<Block> {
                 .iter()
                 .map(|used| {
                     let (tone, how) = match (used.optional, used.installed) {
-                        (false, _) => (None, "Needs it to work"),
-                        (true, true) => (None, "Uses it when it's there"),
-                        (true, false) => (Some(Tone::Warn), "Does without it: it isn't installed"),
+                        (false, _) => (None, "Needs it to work".to_owned()),
+                        (true, true) => (None, "Uses it when it's there".to_owned()),
+                        (true, false) => (Some(Tone::Warn), does_without(&used.pkg, extensions)),
                     };
-                    fact(name(&used.pkg), how.to_owned(), tone)
+                    fact(name(&used.pkg), how, tone)
                 })
                 .collect(),
             rows: None,
@@ -1441,7 +1457,11 @@ fn undo_page(extension: &Extension, progress: Option<&Progress>) -> Vec<Block> {
         .collect()
 }
 
-pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
+pub fn authors(
+    extension: &Extension,
+    chosen: Option<&str>,
+    extensions: &[Extension],
+) -> Vec<Block> {
     let mut blocks = vec![back_to(extension), heading("For extension authors")];
     match chosen {
         Some(SOURCE) => {
@@ -1470,7 +1490,7 @@ pub fn authors(extension: &Extension, chosen: Option<&str>) -> Vec<Block> {
         }
         _ => {
             blocks.push(tabs(extension, OFFERS));
-            blocks.extend(offers(extension));
+            blocks.extend(offers(extension, extensions));
             blocks.push(gallery::opening());
         }
     }
@@ -1640,7 +1660,7 @@ fn hearing(extension: &Extension) -> Option<Block> {
     })
 }
 
-fn offers(extension: &Extension) -> Vec<Block> {
+fn offers(extension: &Extension, extensions: &[Extension]) -> Vec<Block> {
     let offered = [
         ("What it announces", &extension.facts),
         ("What it does when asked", &extension.requests),
@@ -1678,7 +1698,7 @@ fn offers(extension: &Extension) -> Vec<Block> {
         blocks.push(text("It offers nothing for other extensions yet."));
     }
     blocks.extend(listening(extension));
-    blocks.extend(using(extension));
+    blocks.extend(using(extension, extensions));
     blocks.push(about(extension));
     if let Some(code) = hearing(extension) {
         blocks.push(text("To hear its facts, add them to your WIT:"));
@@ -2437,7 +2457,7 @@ mod tests {
     fn the_authors_page_has_plain_headings_and_the_interface_activity_and_log_behind_tabs() {
         let tabs = "For extension authors: Overview / WIT / Activity / Log / For agents";
         assert_eq!(
-            labels(&authors(&git(), None)),
+            labels(&authors(&git(), None, &[])),
             [
                 "[‹ git] {\"pkg\":\"mozaic:git\"}".to_owned(),
                 "For extension authors".to_owned(),
@@ -2455,8 +2475,8 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some("elsewhere"))),
-            labels(&authors(&git(), None))
+            labels(&authors(&git(), Some("elsewhere"), &[])),
+            labels(&authors(&git(), None, &[]))
         );
         let quiet = Extension {
             facts: Vec::new(),
@@ -2464,11 +2484,11 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&authors(&quiet, None))[3],
+            labels(&authors(&quiet, None, &[]))[3],
             "It offers nothing for other extensions yet."
         );
         assert_eq!(
-            labels(&authors(&git(), Some(ACTIVITY)))[2..],
+            labels(&authors(&git(), Some(ACTIVITY), &[]))[2..],
             [
                 format!("{tabs} (activity)"),
                 "The facts it logs, the requests it makes and is asked, and how it answers them, as they happen. Click one for its details.".to_owned(),
@@ -2476,7 +2496,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some(LOG)))[2..],
+            labels(&authors(&git(), Some(LOG), &[]))[2..],
             [
                 format!("{tabs} (log)"),
                 "What it prints while it runs, as it prints it.".to_owned(),
@@ -2484,7 +2504,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            labels(&authors(&git(), Some(SOURCE)))[2..],
+            labels(&authors(&git(), Some(SOURCE), &[]))[2..],
             [
                 format!("{tabs} (source)"),
                 "How other extensions talk to it, written in WIT: the facts it records, the requests it carries out, and the queries it answers, each with what it says about it.".to_owned(),
@@ -2496,14 +2516,14 @@ mod tests {
             ..git()
         };
         assert_eq!(
-            labels(&authors(&folds_only, Some(LOG)))[2],
+            labels(&authors(&folds_only, Some(LOG), &[]))[2],
             "For extension authors: Overview / WIT / Activity / For agents (offers)"
         );
     }
 
     #[test]
     fn the_for_agents_tab_shows_what_mozaic_guide_prints_for_the_extension() {
-        let shown = authors(&git(), Some(AGENTS));
+        let shown = authors(&git(), Some(AGENTS), &[]);
         assert_eq!(
             labels(&shown)[2..],
             [
@@ -3479,6 +3499,112 @@ mod tests {
         assert_eq!(
             banner.actions[0].payload,
             r#"{"path":"/me/extensions/queue"}"#
+        );
+    }
+
+    fn queue_turned_off(ending: &str) -> Unloaded {
+        crate::problems::read(&[format!(
+            "your extension in /me/extensions/queue didn't load: it works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running{ending}"
+        )])
+        .remove(0)
+    }
+
+    #[test]
+    fn an_extension_that_is_turned_off_says_so_in_the_list_and_on_its_page() {
+        let sentence = "It works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running.";
+        let cases = [
+            (
+                "",
+                "queue is turned off",
+                "Turned off",
+                "Yours, turned off",
+                sentence.to_owned(),
+            ),
+            (
+                "; the one that came with Mozaic runs instead",
+                "Your copy of queue is turned off",
+                "Turned off",
+                "Yours, turned off",
+                format!("{sentence} The one that came with Mozaic runs instead."),
+            ),
+            (
+                "; it keeps running as it was until Mozaic restarts",
+                "queue turns off when Mozaic restarts",
+                "Turning off",
+                "Yours, turning off",
+                format!("{sentence} It keeps running as it was until Mozaic restarts."),
+            ),
+        ];
+        let running = Extension {
+            pkg: "me:queue".into(),
+            folder: "/me/extensions/queue".into(),
+            ..git()
+        };
+        let all = [running];
+        for (ending, title, badge, subtitle, detail) in cases {
+            let unloaded = [queue_turned_off(ending)];
+            let known = Known {
+                unloaded: &unloaded,
+                customizable: true,
+                ..known(&all)
+            };
+            let blocks = section(&known, Shown::Unloaded(&unloaded[0]), None);
+            let first = &the_listing(&blocks).entries[0];
+            assert_eq!(first.badges[0].text, badge);
+            assert_eq!(first.group.as_deref(), Some("Needs you"));
+            let header = blocks.iter().find_map(|block| match block {
+                Block::Header(header) => header.subtitle.as_deref(),
+                _ => None,
+            });
+            assert_eq!(header, Some(subtitle));
+            let Some(Block::Banner(banner)) = blocks.last() else {
+                panic!("nothing after the banner: {:?}", labels(&blocks))
+            };
+            assert_eq!(banner.title, title);
+            assert_eq!(banner.detail.as_deref(), Some(detail.as_str()));
+            assert_eq!(
+                banner.primary.as_ref().unwrap().label,
+                "Fix it with your agent"
+            );
+            assert_eq!(banner.actions[0].label, "Open its folder");
+            assert_eq!(banner.details.as_ref().unwrap().text, unloaded[0].said);
+        }
+    }
+
+    #[test]
+    fn what_it_uses_tells_an_optional_extension_at_another_version_from_a_missing_one() {
+        let used = |all: &[Extension]| {
+            let blocks = section(&known(all), Shown::Authors(&all[0]), None);
+            blocks
+                .iter()
+                .find_map(|block| match block {
+                    Block::Facts(facts) if facts.title == "What it uses" => facts
+                        .facts
+                        .iter()
+                        .find(|fact| fact.label == "agent")
+                        .map(|fact| (fact.value.clone(), fact.tone)),
+                    _ => None,
+                })
+                .expect("what it uses")
+        };
+        assert_eq!(
+            used(&[git()]),
+            (
+                "Does without it: it isn't installed".to_owned(),
+                Some(Tone::Warn)
+            )
+        );
+        let agent = Extension {
+            version: "0.15.0".into(),
+            ..shipped("mozaic:agent")
+        };
+        assert_eq!(
+            used(&[git(), agent]),
+            (
+                "Works with other versions; 0.15.0 is installed, so parts that use it may not work"
+                    .to_owned(),
+                Some(Tone::Warn)
+            )
         );
     }
 
