@@ -1220,8 +1220,18 @@ fn the_data_panel_watcher_and_palette_command_templates_build_and_pass_their_tes
 #[ignore = "builds the block-action, claude-tool, and preset templates, which the real tier does"]
 fn the_block_action_claude_tool_and_preset_templates_make_extensions_that_build_and_pass_their_tests()
  {
-    scaffolded("block-action", "pins", "[[stream-menu]]", "Pins");
-    scaffolded("claude-tool", "scribe", "function = \"scribe\"", "Scribe");
+    scaffolded(
+        "block-action",
+        "kept-commands",
+        "[[stream-menu]]",
+        "Kept commands",
+    );
+    scaffolded(
+        "claude-tool",
+        "open-port-names",
+        "function = \"open-port-names\"",
+        "Open port names",
+    );
     scaffolded("preset", "shell-diary", "[[preset]]", "Shell diary");
 }
 

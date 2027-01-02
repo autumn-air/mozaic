@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use mozaicd::{BUILDING, Paths};
 
 use crate::git;
+use crate::lint::pascal;
 
 pub const GUIDE: &str = "AGENTS.md";
 const LEFT_BEHIND: [&str; 5] = ["target", ".git", BUILDING, "folds.wasm", "reactor.wasm"];
@@ -102,9 +103,37 @@ fn example_of(template: &Path) -> Option<String> {
 }
 
 fn renamed(text: &str, example: &str, name: &str) -> String {
-    text.replace(example, name)
-        .replace(&example.replace('-', "_"), &name.replace('-', "_"))
-        .replace(&human(example), &human(name))
+    let (snaked, spoken) = (example.replace('-', "_"), human(example));
+    let spellings = [example, snaked.as_str(), spoken.as_str()];
+    let mut made = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some((start, found)) = first_of(&spellings, text, at) {
+        let end = start + found.len();
+        made.push_str(&text[at..start]);
+        made.push_str(&spelled(name, found, &text[..start], &text[end..]));
+        at = end;
+    }
+    made + &text[at..]
+}
+
+fn first_of<'a>(spellings: &[&'a str], text: &str, from: usize) -> Option<(usize, &'a str)> {
+    spellings
+        .iter()
+        .filter_map(|spelling| Some((from + text[from..].find(spelling)?, *spelling)))
+        .min_by_key(|(start, _)| *start)
+}
+
+fn spelled(name: &str, found: &str, before: &str, after: &str) -> String {
+    let capital = |text: &str| text.starts_with(|c: char| c.is_ascii_uppercase());
+    let rust_name = before.ends_with('_') || before.ends_with("fn ") || after.starts_with('_');
+    let rust_type = before.ends_with(['<', '{']) || capital(after);
+    if capital(found) {
+        if rust_type { pascal(name) } else { human(name) }
+    } else if found.contains('_') || rust_name {
+        name.replace('-', "_")
+    } else {
+        name.to_owned()
+    }
 }
 
 fn human(name: &str) -> String {
@@ -350,6 +379,115 @@ mod tests {
         assert!(guide.contains("`mozaic guide <name>` says what one records"));
         assert!(guide.ends_with("\n## More\n"));
         assert!(!guide.contains("Already installed"));
+    }
+
+    fn templates() -> Vec<(PathBuf, String)> {
+        let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+        let found: Vec<(PathBuf, String)> = std::fs::read_dir(templates)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter_map(|folder| example_of(&folder).map(|example| (folder, example)))
+            .collect();
+        assert!(found.len() >= 9);
+        found
+    }
+
+    fn files(folder: &Path) -> Vec<(PathBuf, String)> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                found.extend(files(&path));
+            } else if let Some(text) = read(&path) {
+                found.push((path, text));
+            }
+        }
+        found
+    }
+
+    fn outside_strings(rust: &str) -> String {
+        rust.replace("\\\"", "").split('"').step_by(2).collect()
+    }
+
+    #[test]
+    fn every_templates_code_spells_a_name_with_dashes_as_rust_does() {
+        for (folder, example) in templates() {
+            for name in [
+                "port-names".to_owned(),
+                "open-port-names".to_owned(),
+                format!("{example}-list"),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                copy_tree(&folder, dir.path(), &|text: &str| {
+                    renamed(text, &example, &name)
+                })
+                .unwrap();
+                let snake = name.replace('-', "_");
+                for (path, text) in files(dir.path()) {
+                    let at = path.display();
+                    let kind = path.extension().unwrap_or_default();
+                    if kind == "rs" {
+                        let code = outside_strings(&text);
+                        assert!(!code.contains(&name), "{at}: {code}");
+                        assert!(!code.contains(&human(&name)), "{at}: {code}");
+                        if path.ends_with("src/lib.rs") {
+                            assert!(code.contains(&format!("mod me_{snake} {{")), "{at}: {code}");
+                        }
+                    } else if kind == "toml" || kind == "wit" {
+                        assert!(!text.contains(&snake), "{at}: {text}");
+                    }
+                    if kind == "wit" {
+                        assert!(
+                            text.contains(&format!("package me:{name}@")),
+                            "{at}: {text}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_template_takes_a_name_without_a_dash_as_it_is_in_every_spelling() {
+        for (folder, example) in templates() {
+            for (path, text) in files(&folder) {
+                assert_eq!(
+                    renamed(&text, &example, "scribe"),
+                    text.replace(&example, "scribe")
+                        .replace(&example.replace('-', "_"), "scribe")
+                        .replace(&human(&example), "Scribe"),
+                    "{}",
+                    path.display()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_example_of_one_word_takes_a_name_with_dashes_by_what_is_around_it() {
+        let text = "me:jot; mod me_jot; fn jot(event: Event<Jot>) -> JotReply; use me_jot::{Jot, Noted}; \"Jot\"; fn jot_keeps";
+        assert_eq!(
+            renamed(text, "jot", "port-names"),
+            "me:port-names; mod me_port_names; fn port_names(event: Event<PortNames>) -> PortNamesReply; use me_port_names::{PortNames, Noted}; \"Port names\"; fn port_names_keeps"
+        );
+    }
+
+    #[test]
+    fn a_name_that_holds_the_example_is_put_in_once() {
+        let text = "package me:jot; mod me_jot; title = \"Jot\"";
+        assert_eq!(
+            renamed(text, "jot", "jot-list"),
+            "package me:jot-list; mod me_jot_list; title = \"Jot list\""
+        );
+        assert_eq!(
+            renamed(text, "jot", "jots"),
+            "package me:jots; mod me_jots; title = \"Jots\""
+        );
+        assert_eq!(
+            renamed(text, "jot", "me"),
+            "package me:me; mod me_me; title = \"Me\""
+        );
     }
 
     #[test]

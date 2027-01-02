@@ -149,7 +149,7 @@ fn records_with_options(wit: &str) -> Vec<String> {
     found
 }
 
-fn pascal(name: &str) -> String {
+pub fn pascal(name: &str) -> String {
     name.split('-')
         .map(|word| {
             let mut letters = word.chars();
