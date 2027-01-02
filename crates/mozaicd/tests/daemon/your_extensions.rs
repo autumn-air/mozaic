@@ -9,6 +9,7 @@ use mozaic_window::{ListContributions, OfferedSection, ToDaemon, ToWindow};
 use serde_json::json;
 
 const BUILDING: Duration = Duration::from_secs(300);
+const LOADING: Duration = Duration::from_secs(60);
 
 fn shared_target() -> PathBuf {
     built("customized/target")
@@ -1084,8 +1085,18 @@ fn bump_keeps_the_old_shape_in_history_and_stubs_its_upcasters_before_or_after_t
     assert!(read(&before.join("src/folds.rs")).contains(stub));
 }
 
+fn mozaic_outside_git() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
 fn new_extension(config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    mozaic_outside_git()
         .args(["ext", "new"])
         .args(args)
         .env("MOZAIC_CONFIG_DIR", config)
@@ -1242,6 +1253,7 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
     assert!(text("AGENTS.md").starts_with("# Your new extension: Ocean"));
     assert!(!folder.join("Cargo.toml").exists());
     assert!(!folder.join("folds.wasm").exists());
+    assert!(!folder.join(".building").exists());
     let workspace =
         std::fs::read_to_string(config.join("extensions/Cargo.toml")).unwrap_or_default();
     assert!(!workspace.contains("\"ocean\""), "{workspace}");
@@ -1263,6 +1275,38 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
 }
 
 #[test]
+fn customizing_a_data_only_extension_leaves_a_copy_that_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let sdk = dir.path().join("sdk");
+    copy_dir(&repo().join("wit"), &sdk.join("wit"));
+    copy_dir(
+        &repo().join("templates/theme"),
+        &sdk.join("extensions/dusk"),
+    );
+    let builtins = dir.path().join("builtins");
+    std::fs::create_dir_all(&builtins).unwrap();
+    let config = dir.path().join("config");
+    let made = mozaic_outside_git()
+        .args(["ext", "customize", "dusk"])
+        .env("MOZAIC_CONFIG_DIR", &config)
+        .env("MOZAIC_DATA_DIR", dir.path().join("data"))
+        .env("MOZAIC_CACHE_DIR", dir.path().join("cache"))
+        .env("MOZAIC_BUILTINS", &builtins)
+        .env("MOZAIC_SDK", &sdk)
+        .env("MOZAIC_WIT", sdk.join("wit"))
+        .output()
+        .unwrap();
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let copy = config.join("extensions/dusk");
+    assert!(copy.join("mozaic.toml").is_file());
+    assert!(!copy.join(".building").exists());
+}
+
+#[test]
 fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("asker");
@@ -1271,6 +1315,7 @@ fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
         &folder.join("wit/asker.wit"),
         "/// Asks.\npackage me:asker@0.1.0;\n\ninterface requests {\n  /// Asks.\n  ask: func() -> result<_, string>;\n}\n",
     );
+    written(&folder.join(".building"), "");
     let built = Command::new(env!("CARGO_BIN_EXE_mozaic"))
         .arg("build")
         .arg(&folder)
@@ -1284,11 +1329,12 @@ fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
+    assert!(!folder.join(".building").exists());
 }
 
 #[tokio::test]
 #[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
-async fn a_data_only_extension_of_yours_loads_its_theme_without_a_fold() {
+async fn a_data_only_extension_of_yours_loads_its_theme_without_a_fold_and_so_does_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
     let builtins = builtins(dir.path());
     copy_dir(
@@ -1304,6 +1350,24 @@ async fn a_data_only_extension_of_yours_loads_its_theme_without_a_fold() {
         themes.iter().any(|theme| theme["id"] == "dusk"),
         "{themes:?}"
     );
+
+    let made = new_extension(&daemon.paths.config, &["ocean", "--template", "theme"]);
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let deadline = Instant::now() + LOADING;
+    let mut id = 2;
+    while !listed(&mut client, id, "theme")
+        .await
+        .iter()
+        .any(|theme| theme["id"] == "ocean")
+    {
+        assert!(Instant::now() < deadline, "the new theme never loaded");
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        id += 1;
+    }
 }
 
 #[tokio::test]
