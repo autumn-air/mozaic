@@ -68,6 +68,10 @@ pub fn found(paths: &Paths, name: &str) -> Result<Option<Found>, String> {
     installed::find(paths, name)
 }
 
+pub fn changed_meanwhile(name: &str) -> String {
+    format!("{name} changed while you were looking at it; run it again")
+}
+
 fn clean(installed: &Path) -> Result<(), String> {
     for folder in inside(&installed.join(STAGING)) {
         if !in_use(&folder) {

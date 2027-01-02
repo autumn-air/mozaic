@@ -342,10 +342,7 @@ impl Updating<'_> {
         let installed = self.paths.installed();
         let _alone = staging::alone(&installed, self.wait)?;
         if installed::record(&download.folder).as_ref() != Ok(before) {
-            return Err(format!(
-                "{} changed while you were looking at it; run it again",
-                download.name
-            ));
+            return Err(staging::changed_meanwhile(&download.name));
         }
         package::still_holds(&staging.files(), &after.files)?;
         swap::swap(&installed, staging.folder(), after)

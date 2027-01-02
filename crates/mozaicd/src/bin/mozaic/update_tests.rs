@@ -654,6 +654,25 @@ fn an_update_cut_short_is_finished_first_and_can_still_be_gone_back_from() {
 }
 
 #[test]
+fn an_update_that_cant_keep_the_old_version_leaves_what_the_next_command_needs() {
+    let (home, second, _) = at_0_3_with_0_4_packed();
+    let first = record(&home);
+    let previous = home.paths.installed().join(".previous");
+    std::fs::write(&previous, "").unwrap();
+    let why = update(&home, &yes(from(&second)), None).0.unwrap_err();
+    assert!(
+        why.starts_with("kim:queue was left half changed: "),
+        "{why}"
+    );
+    std::fs::remove_file(&previous).unwrap();
+    let (_, out) = update(&home, &nobody(), None);
+    assert!(out.starts_with("kim:queue is up to date"), "{out}");
+    back(&home, true, None).0.unwrap();
+    assert_eq!(version(&home), "0.3.0");
+    assert_eq!(record(&home), first);
+}
+
+#[test]
 fn a_command_that_finds_the_downloads_busy_changes_nothing() {
     let (home, second, _) = at_0_3_with_0_4_packed();
     let installed = home.paths.installed();
@@ -757,6 +776,17 @@ fn a_download_from_github_follows_its_latest_release_and_a_pinned_one_stays() {
         "{out}"
     );
     hub.update(&home, &yes(rev("v0.4.0"))).0.unwrap();
+    assert_eq!(record(&home).source, github("v0.4.0", true));
+    let mut files = next();
+    file(&mut files, "ABOUT.md", "More words.");
+    let (changed, digest) = home.packed("changed", &files);
+    hub.releases("v0.4.0", &changed);
+    let (_, out) = hub.update(&home, &yes(nobody()));
+    assert!(
+        out.contains("release v0.4.0 was changed after you installed it\n"),
+        "{out}"
+    );
+    assert_eq!(record(&home).archive.sha256, digest);
     assert_eq!(record(&home).source, github("v0.4.0", true));
     let (home, second, digest) = at_0_3_with_0_4_packed();
     from_github(&home, false);
