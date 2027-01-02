@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
 
 use mozaicd::installed::{self, Download, Found, Record};
 use mozaicd::{ADDED, BUILDING, Paths, short_name, write_extensions_workspace};
@@ -20,6 +21,7 @@ const UPSTREAM: &str = "upstream";
 const ORIGINAL: &str = "original";
 const BRANCH: &str = "fork";
 const GUIDE: &str = include_str!("forked.md");
+const LEFT_BEHIND: Duration = Duration::from_secs(24 * 60 * 60);
 const TOOLS: [&str; 2] = ["cargo", "wasm-tools"];
 const TRUST: &str = "Forking builds this on your Mac, which runs its build scripts.\nFrom then on Mozaic trusts it as your own code: its tools aren't held back when they change, and its labels are believed.\nThe download stays underneath. Updates to it don't change your fork.\n";
 
@@ -228,7 +230,21 @@ fn temporary(paths: &Paths) -> Result<tempfile::TempDir, String> {
     let root = paths.cache.join(FORKING);
     let failed = |error: std::io::Error| format!("{}: {error}", root.display());
     std::fs::create_dir_all(&root).map_err(failed)?;
+    clear_left_behind(&root);
     tempfile::tempdir_in(&root).map_err(failed)
+}
+
+fn clear_left_behind(root: &Path) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let age = entry
+            .metadata()
+            .and_then(|about| about.modified())
+            .ok()
+            .and_then(|changed| changed.elapsed().ok());
+        if age.is_some_and(|age| age > LEFT_BEHIND) {
+            drop(std::fs::remove_dir_all(entry.path()));
+        }
+    }
 }
 
 fn cloned(beside: &Path, clone: &Path, record: &Record) -> Result<(), String> {

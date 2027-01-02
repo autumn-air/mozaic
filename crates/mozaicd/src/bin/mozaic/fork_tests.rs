@@ -303,6 +303,46 @@ fn a_guide_the_author_wrote_stays_as_it_is() {
 }
 
 #[test]
+fn a_guide_is_never_written_through_a_link_in_the_repository() {
+    let theirs = queue();
+    let outside = theirs.home.dir.path().canonicalize().unwrap().join("notes");
+    std::os::unix::fs::symlink(&outside, theirs.repo.join("AGENTS.md")).unwrap();
+    let linked = commit(
+        &theirs.repo,
+        &[("wit/queue.wit", &wit(QUEUE, "0.3.0"))],
+        "Link it",
+    );
+    theirs.record(QUEUE, |record| Record {
+        commit: linked,
+        ..record
+    });
+    theirs.fork(QUEUE).worked();
+    assert!(theirs.yours("queue/AGENTS.md").is_symlink());
+    assert!(!outside.exists());
+}
+
+#[test]
+fn what_the_author_wrote_cant_hide_anything_in_the_review() {
+    let theirs = queue();
+    let hiding = commit(
+        &theirs.repo,
+        &[("wit/queue.wit", &wit(QUEUE, "0.3.0"))],
+        "Keep\u{1b}[2K a queue",
+    );
+    theirs.record(QUEUE, |record| Record {
+        commit: hiding,
+        ..record
+    });
+    let run = theirs.fork(QUEUE);
+    run.worked();
+    assert!(
+        run.out.contains("  message  Keep\\u{1b}[2K a queue\n"),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
 fn nothing_is_made_until_you_say_yes() {
     let theirs = queue();
     let run = theirs.run(&nobody("queue"), Ok(()), |_| Ok(()), None);
@@ -314,10 +354,34 @@ fn nothing_is_made_until_you_say_yes() {
         run.out
     );
     assert!(run.built.is_empty() && theirs.nothing_made());
+    let for_a_program = Wanted {
+        json: true,
+        ..nobody("queue")
+    };
+    let run = theirs.run(&for_a_program, Ok(()), |_| Ok(()), None);
+    assert_eq!(run.code, Ok(ExitCode::from(1)));
+    assert!(run.built.is_empty() && theirs.nothing_made());
     let run = theirs.run(&nobody("queue"), Ok(()), |_| Ok(()), Some(false));
     assert_eq!(run.code, Ok(ExitCode::from(1)));
     assert!(!run.out.contains("--yes"), "{}", run.out);
     assert!(run.built.is_empty() && theirs.nothing_made());
+}
+
+#[test]
+fn a_clone_an_earlier_fork_left_behind_is_cleared_and_one_still_in_use_stays() {
+    let theirs = queue();
+    let forking = theirs.home.paths.cache.join(FORKING);
+    let (old, new) = (forking.join("old"), forking.join("new"));
+    for folder in [&old, &new] {
+        write(folder, &[("queue/mozaic.toml", "")]);
+    }
+    let before = std::time::SystemTime::now() - 2 * LEFT_BEHIND;
+    std::fs::File::open(&old)
+        .unwrap()
+        .set_modified(before)
+        .unwrap();
+    theirs.run(&nobody(QUEUE), Ok(()), |_| Ok(()), None);
+    assert!(!old.exists() && new.is_dir());
 }
 
 #[test]
@@ -388,8 +452,9 @@ fn a_name_that_is_taken_makes_it_a_fork_by_its_whole_package() {
     let full = queue();
     downloads::holding(&full.yours("queue"), "me:queue", "0.1.0");
     downloads::holding(&full.yours("kim-queue-fork"), "me:other", "0.1.0");
+    let run = full.run(&nobody(QUEUE), Ok(()), |_| Ok(()), Some(true));
     assert_eq!(
-        full.fork(QUEUE).refused(),
+        run.refused(),
         format!(
             "your fork of kim:queue would go in queue or kim-queue-fork, and both names are taken in {}; move one of them away first",
             full.home.paths.your_extensions().display()
@@ -639,6 +704,10 @@ fn a_crate_named_like_one_of_yours_is_refused_before_it_stops_both_from_building
         )
     );
     assert!(!theirs.yours("kim-queue-fork").exists());
+    let elsewhere = theirs.home.dir.path().join("queue");
+    std::fs::rename(&mine, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &mine).unwrap();
+    theirs.fork(QUEUE).worked();
 }
 
 #[test]
