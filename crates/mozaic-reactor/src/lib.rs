@@ -12,6 +12,8 @@ use mozaic_wit_json::{Answer, Event, Fact, Live, Query, Request, WitResult};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub mod git;
+
 pub mod bindings {
     wit_bindgen::generate!({
         world: "reactor",

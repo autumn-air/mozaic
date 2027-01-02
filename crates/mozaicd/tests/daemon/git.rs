@@ -3,7 +3,7 @@ use crate::common;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use common::{Client, Daemon, answer_where, ask, open_in, watch};
+use common::{Client, Daemon, answer_where, ask, open_in, run, watch};
 use serde_json::{Value, json};
 
 const SOON: Duration = Duration::from_secs(5);
@@ -158,4 +158,71 @@ async fn what_git_showed_is_still_kept_current_after_mozaic_restarts() {
     window.client.patience = SOON;
     git_in(&root, &["switch", "-q", "-c", "after"]);
     window.repo(&stream, "after", 0).await;
+}
+
+fn start_without_apples_tools(programs: &Path) -> Daemon {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("homes/bare");
+    std::fs::create_dir_all(&home).unwrap();
+    let path = mozaic_testing::path_without_apples_tools(programs);
+    for file in [".profile", ".zshrc"] {
+        std::fs::write(home.join(file), format!("export PATH='{path}'\n")).unwrap();
+    }
+    Daemon::start_with(dir, |paths| paths.home = home)
+}
+
+#[tokio::test]
+#[ignore = "drives a real zsh and git through the daemon, so it runs in the real tier"]
+async fn git_shows_nothing_until_apples_tools_are_installed_and_then_needs_no_restart() {
+    let scratch = tempfile::tempdir().unwrap();
+    let daemon = start_without_apples_tools(scratch.path());
+    let root = repository(scratch.path());
+    std::fs::write(root.join(".gitignore"), "ignored/\n").unwrap();
+    std::fs::create_dir(root.join("ignored")).unwrap();
+    std::fs::write(root.join("ignored/found.md"), "one\n").unwrap();
+    git_in(&root, &["add", "."]);
+    git_in(&root, &["commit", "-q", "-m", "second"]);
+    let folder = root.display().to_string();
+    let mut window = Window::connect(&daemon).await;
+    let main = window.terminal_in(&root).await;
+    let switch = json!({"name": "side", "create": true});
+    let resolve = json!({"text": "found.md", "folder": folder, "turn": 0});
+
+    let refused = ask(
+        &mut window.client,
+        1,
+        &main,
+        "mozaic:git/switch-branch",
+        switch,
+    )
+    .await;
+    assert_eq!(refused["value"], "git isn't installed", "{refused}");
+    window
+        .shows(&main, "mozaic:git/current-repo", Value::is_null)
+        .await;
+    let walked = ask(
+        &mut window.client,
+        2,
+        "panel:a",
+        "mozaic:agent/resolve-path",
+        resolve.clone(),
+    )
+    .await;
+    assert_eq!(
+        walked["value"],
+        json!([format!("{folder}/ignored/found.md")])
+    );
+
+    mozaic_testing::install_apples_tools(scratch.path());
+    run(&mut window.client, &main, "true").await;
+    window.repo(&main, "main", 0).await;
+    let listed = ask(
+        &mut window.client,
+        3,
+        "panel:a",
+        "mozaic:agent/resolve-path",
+        resolve,
+    )
+    .await;
+    assert_eq!(listed["value"], json!([]));
 }

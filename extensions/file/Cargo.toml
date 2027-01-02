@@ -31,5 +31,6 @@ mozaic-witgen.workspace = true
 [dev-dependencies]
 mozaic-file.workspace = true
 mozaic-test.workspace = true
+mozaic-testing.workspace = true
 mozaic-workspace.workspace = true
 tempfile.workspace = true
