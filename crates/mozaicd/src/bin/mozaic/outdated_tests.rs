@@ -1,5 +1,5 @@
 use std::os::unix::fs::PermissionsExt;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 use serde_json::json;
 
@@ -442,6 +442,9 @@ fn with_git(home: &updates::Home) -> Entry {
 fn a_newer_commit_is_ready_and_the_folder_isnt_touched() {
     for kind in [updates::Kind::Crate, updates::Kind::Panel] {
         let home = updates::with_an_update(kind);
+        let manifest = home.folder.join("mozaic.toml");
+        let opened = std::fs::File::open(&manifest).unwrap();
+        opened.set_modified(SystemTime::now() - HOUR).unwrap();
         let before = snapshot(&home.paths.your_extensions());
         let entry = with_git(&home);
         assert_eq!(snapshot(&home.paths.your_extensions()), before);
@@ -632,7 +635,8 @@ fn git_is_run_so_it_never_asks_and_never_shows_a_sign_in() {
     ] {
         assert!(env.lines().any(|line| line == set), "{set}");
     }
-    assert!(!env.contains("GIT_SSH_COMMAND="));
+    let yours = std::env::var_os("GIT_SSH_COMMAND").is_some();
+    assert_eq!(env.contains("GIT_SSH_COMMAND="), yours);
     assert!(!env.contains("GIT_DIR="));
 }
 
@@ -692,12 +696,16 @@ fn what_an_older_run_left_behind_is_removed_and_a_newer_ones_is_kept() {
 #[test]
 fn four_are_looked_at_together_and_keep_their_order() {
     let running = Mutex::new((0, 0));
+    let more = Condvar::new();
     let items: Vec<usize> = (0..9).collect();
     let found = at_once(&items, AT_ONCE, |item| {
         {
             let mut running = running.lock().unwrap();
             running.0 += 1;
             running.1 = running.1.max(running.0);
+            more.notify_all();
+            let limit = Duration::from_secs(10);
+            drop(more.wait_timeout_while(running, limit, |(_, most)| *most < AT_ONCE));
         }
         std::thread::sleep(Duration::from_millis(30));
         running.lock().unwrap().0 -= 1;

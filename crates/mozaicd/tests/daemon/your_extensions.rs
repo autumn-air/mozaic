@@ -1598,6 +1598,13 @@ fn a_newer_pack_where_a_theme_came_from_shows_without_git_or_rust_and_changes_no
         ext(&["outdated", "--json"]),
         "{\"format\":1,\"extensions\":[]}\n"
     );
+    let left = root.join("data/cache/checking/left");
+    std::fs::create_dir_all(&left).unwrap();
+    let hours_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    let opened = std::fs::File::open(&left).unwrap();
+    opened.set_modified(hours_ago).unwrap();
+    ext(&["outdated"]);
+    assert!(!left.exists());
     let from = release.display().to_string();
     ext(&["add", "--prebuilt", &from, "--yes"]);
     assert_eq!(ext(&["outdated"]), "me:ocean 0.1.0: up to date\n");

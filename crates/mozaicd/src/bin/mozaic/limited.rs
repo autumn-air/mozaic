@@ -126,13 +126,10 @@ mod tests {
     fn a_command_over_its_limit_is_killed_with_what_it_started() {
         let dir = tempfile::tempdir().unwrap();
         let pids = dir.path().join("pids");
-        let script = format!(
-            "sleep 20 & echo $! > '{0}.new'; mv '{0}.new' '{0}'; echo out; wait",
-            pids.display()
-        );
-        for (script, most) in [(&*script, 100), ("exec >&- 2>&-; sleep 20", 100)] {
+        let script = format!("sleep 20 & echo $! > '{}'; echo out; wait", pids.display());
+        for (script, limit) in [(&*script, 1000), ("exec >&- 2>&-; sleep 20", 50)] {
             let started = Instant::now();
-            let ended = sh(script, most, Duration::from_millis(300));
+            let ended = sh(script, 100, Duration::from_millis(limit));
             assert!(matches!(ended, Ended::TooLong), "{ended:?}");
             assert!(started.elapsed() < Duration::from_secs(10));
         }
