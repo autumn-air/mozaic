@@ -183,6 +183,8 @@ Step 3 below checks all of these and offers to install what's missing.
 
 The first launch opens a Welcome panel that walks through running a command, asking your agent, the palette, and Settings, each with an Open it button.
 
+A Mozaic you run from a checkout is called Mozaic Dev and keeps its own data and settings, so it runs beside an installed Mozaic without touching its data. If you already ran Mozaic from a checkout, it keeps the name and the folders it has. [Your data](docs/your-data.md#a-checkout-and-the-installed-app) says how to change which folders a checkout uses.
+
 ## Learn more
 
 - [Building extensions](docs/extensions/README.md): the extension guide and its [walkthrough](docs/extensions/walkthrough.md).

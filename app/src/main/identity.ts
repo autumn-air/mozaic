@@ -12,11 +12,14 @@ export type Folders = Place & {
   readonly record: Kind | null
 }
 
+export type Found = { readonly marked: boolean; readonly log: boolean; readonly config: boolean }
+
 export type Input = {
   readonly env: NodeJS.ProcessEnv
   readonly home: string
   readonly packaged: boolean
-  readonly choice: Kind | null
+  readonly choice: string | null
+  readonly found: Found
 }
 
 const VARIABLES = { data: "MOZAIC_DATA_DIR", config: "MOZAIC_CONFIG_DIR", cache: "MOZAIC_CACHE_DIR" } as const
@@ -27,7 +30,7 @@ const NAMES = { shared: "Mozaic", separate: "Mozaic Dev" } as const
 
 const CONFIGS = { shared: ".config/mozaic", separate: ".config/mozaic-dev" } as const
 
-const defaults = (kind: Kind, home: string): Place => ({
+export const defaults = (kind: Kind, home: string): Place => ({
   data: path.join(home, "Library/Application Support", NAMES[kind]),
   config: path.join(home, CONFIGS[kind]),
   cache: path.join(home, "Library/Caches", NAMES[kind]),
@@ -49,13 +52,17 @@ export const parseChoice = (text: string): Kind | null => {
   return word === "shared" || word === "separate" ? word : null
 }
 
+const byRule = ({ marked, log, config }: Found, ownData: boolean): Kind =>
+  (ownData ? config : log && !marked) ? "shared" : "separate"
+
 export const resolveFolders = (input: Input): Folders => {
-  const { env, home, packaged, choice } = input
-  const kind = packaged ? "shared" : (choice ?? "shared")
+  const { env, home, packaged, choice, found } = input
   const ignored = handedDown(input)
   const set = without(env, ignored)
-  const standard = defaults(kind, home)
   const data = set[VARIABLES.data]
+  const kind = packaged ? "shared" : (parseChoice(choice ?? "") ?? byRule(found, data !== undefined))
+  const standard = defaults(kind, home)
+  const settles = !packaged && choice === null && FOLDERS.every((folder) => set[VARIABLES[folder]] === undefined)
   return {
     kind,
     name: NAMES[kind],
@@ -64,7 +71,7 @@ export const resolveFolders = (input: Input): Folders => {
     cache: set[VARIABLES.cache] ?? (data === undefined ? standard.cache : path.join(data, "cache")),
     log: path.join(home, "Library/Logs", NAMES[kind], "mozaicd.log"),
     ignored,
-    record: null,
+    record: settles ? kind : null,
   }
 }
 

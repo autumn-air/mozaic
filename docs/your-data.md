@@ -4,6 +4,8 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 
 ## Where it is
 
+These are the installed app's places. A Mozaic you run from a checkout may keep its own, [as Mozaic Dev](#a-checkout-and-the-installed-app).
+
 | Place | What's there |
 |---|---|
 | `~/Library/Application Support/Mozaic/` | Everything Mozaic records. Only you can open it (mode `0700`). |
@@ -13,11 +15,37 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../extensions/` | Each extension's own data, in a folder named for it. |
 | `.../pty/` | What keeps your shells running when the window is closed. |
 | `.../daemon.lock` | Nothing. The daemon holds it while it runs, so a second one can't start on the same folder. |
+| `.../made-by-installed-app` | One word. The installed app writes it when it starts with no log here, so a checkout you run later knows this data is the app's. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
 | `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`), the copy `mozaic ext add` builds before it asks (`adding/`), and each extension's cache (`extensions/`). |
 | `~/.config/mozaic/` | What you've chosen and made: `settings.toml`, your extensions (`extensions/`), your presets, and the sketches you keep. |
 
 Your terminal output and your agent's work are in the content store, so a command that printed a secret has the secret in the content store until it is cleared.
+
+## A checkout and the installed app
+
+A Mozaic you run from a checkout can have folders of its own, so what you try there stays out of the installed app's data. It is then called Mozaic Dev in the menu bar and the Dock. All your checkouts share that one set. Containers are the exception: both use the same container for a project folder, and its home is in Mozaic's data folder.
+
+| | Mozaic | Mozaic Dev |
+|---|---|---|
+| Data | `~/Library/Application Support/Mozaic/` | `~/Library/Application Support/Mozaic Dev/` |
+| Caches | `~/Library/Caches/Mozaic/` | `~/Library/Caches/Mozaic Dev/` |
+| Settings and extensions | `~/.config/mozaic/` | `~/.config/mozaic-dev/` |
+| The daemon's output | `~/Library/Logs/Mozaic/mozaicd.log` | `~/Library/Logs/Mozaic Dev/mozaicd.log` |
+
+The installed app always uses Mozaic's. A checkout decides the first time you start it, says what it chose, and saves it as one word in `~/.config/mozaic/checkout-folders`:
+
+- `shared`, when there is already a log in Mozaic's data folder and the installed app didn't make it. So if you ran Mozaic from a checkout before this, you keep your data, settings, and extensions.
+- `separate`, otherwise. Your checkouts are Mozaic Dev.
+
+To change it:
+
+1. Quit the checkout's window.
+2. Stop its daemon: run `target/debug/mozaic stop` in the checkout. Do this before you change the file. Otherwise that daemon keeps running, with its shells and your agent, and `mozaic stop` then looks for the other one.
+3. Write `shared` or `separate` in `~/.config/mozaic/checkout-folders`.
+4. Start the checkout again.
+
+Nothing is moved or copied, so each set keeps what it had, and changing the word back brings it back. With `shared`, a checkout and the installed app use one daemon and one log. A newer Mozaic can change the log so that an older one can't open it, so keep the two about as new as each other.
 
 ## How long the content store keeps things
 
@@ -58,6 +86,6 @@ Mozaic is built from source, so it has no installer to run backwards. It keeps i
 1. Quit the window.
 2. Stop the daemon: `mozaic stop`. Shells you left running keep their own processes (`mozaic-pty`); check Activity Monitor for any left and quit them.
 3. Move the checkout you cloned to the Trash. It holds the build, including the Electron app.
-4. Move `~/Library/Application Support/Mozaic` and `~/Library/Caches/Mozaic` to the Trash. This deletes the log and the content store.
-5. Move `~/.config/mozaic` to the Trash if you want to forget your settings, extensions, and sketches. Keep it if you might come back.
+4. Move `~/Library/Application Support/Mozaic` and `~/Library/Caches/Mozaic` to the Trash. This deletes the log and the content store. If your checkout ran as Mozaic Dev, its folders are the ones named `Mozaic Dev` beside them.
+5. Move `~/.config/mozaic` to the Trash if you want to forget your settings, extensions, and sketches, and `~/.config/mozaic-dev` for Mozaic Dev's. Keep them if you might come back.
 6. If you used Claude Code through Mozaic and want its history gone, that is in `~/.claude`, and it is Claude Code's, not Mozaic's.

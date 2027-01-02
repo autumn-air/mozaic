@@ -6,6 +6,8 @@ use mozaicd::Paths;
 const CHOICE: &str = ".config/mozaic/checkout-folders";
 const INSTALLED_IN: &str = ".app/Contents/Resources/sdk/target/release";
 const SOCKET: &str = "mozaicd.sock";
+const MARK: &str = "made-by-installed-app";
+const LOG: &str = "log.sqlite";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -25,6 +27,15 @@ struct Input<'a> {
     home: &'a Path,
     packaged: bool,
     choice: Option<&'a str>,
+    found: Found,
+}
+
+#[derive(Clone, Copy)]
+#[cfg_attr(test, derive(serde::Deserialize))]
+struct Found {
+    marked: bool,
+    log: bool,
+    config: bool,
 }
 
 impl Kind {
@@ -41,6 +52,19 @@ impl Kind {
     }
 }
 
+impl Found {
+    fn around(home: &Path) -> Self {
+        let Folders { data, config, .. } = Kind::Shared.folders(home);
+        Found {
+            marked: data.join(MARK).exists(),
+            log: data.join(LOG).exists(),
+            config: ["settings.toml", "extensions"]
+                .iter()
+                .any(|name| config.join(name).exists()),
+        }
+    }
+}
+
 pub fn paths() -> anyhow::Result<Paths> {
     let paths = Paths::from_env()?;
     let choice = std::fs::read_to_string(paths.home.join(CHOICE)).ok();
@@ -53,6 +77,7 @@ pub fn paths() -> anyhow::Result<Paths> {
         home: &paths.home,
         packaged: installed(&own_folder()?),
         choice: choice.as_deref(),
+        found: Found::around(&paths.home),
     });
     Ok(Paths {
         data,
@@ -90,9 +115,22 @@ fn resolve(input: &Input) -> Folders {
 
 fn kind(input: &Input) -> Kind {
     socket_kind(input).unwrap_or_else(|| match input.choice.map(str::trim) {
-        Some("separate") if !input.packaged => Kind::Separate,
-        _ => Kind::Shared,
+        _ if input.packaged => Kind::Shared,
+        Some("shared") => Kind::Shared,
+        Some("separate") => Kind::Separate,
+        _ => by_rule(input),
     })
+}
+
+fn by_rule(input: &Input) -> Kind {
+    let Found {
+        marked,
+        log,
+        config,
+    } = input.found;
+    let own_data = (input.env)("MOZAIC_DATA_DIR").is_some() || socket_folder(input).is_some();
+    let shared = if own_data { config } else { log && !marked };
+    if shared { Kind::Shared } else { Kind::Separate }
 }
 
 fn socket_kind(input: &Input) -> Option<Kind> {
@@ -135,6 +173,7 @@ mod tests {
         home: PathBuf,
         packaged: bool,
         choice: Option<String>,
+        found: Found,
     }
 
     #[derive(Deserialize)]
@@ -165,6 +204,7 @@ mod tests {
                 home: &input.home,
                 packaged: input.packaged,
                 choice: input.choice.as_deref(),
+                found: input.found,
             };
             let expected = match answer.kind.as_str() {
                 "shared" => Kind::Shared,

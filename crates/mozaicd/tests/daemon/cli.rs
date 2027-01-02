@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::process::Command;
 
 use serde_json::{Value, json};
@@ -38,8 +39,22 @@ fn mozaic_says_when_no_daemon_is_running() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("isn't running"));
 }
 
+fn storage_in(home: &Path, mut command: Command) -> Value {
+    keep_apart(&mut command, home);
+    let output = command
+        .args(["storage", "--json"])
+        .env("HOME", home)
+        .env_remove("MOZAIC_DATA_DIR")
+        .env_remove("MOZAIC_CONFIG_DIR")
+        .env_remove("MOZAIC_CACHE_DIR")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
 #[test]
-fn only_a_checkouts_mozaic_follows_your_choice_file() {
+fn only_a_checkouts_mozaic_follows_your_choice_file_or_the_rule_without_one() {
     let home = tempfile::tempdir().unwrap();
     let at = |path: &str| home.path().join(path);
     let installed = at("Mozaic.app/Contents/Resources/sdk/target/release/mozaic");
@@ -56,18 +71,8 @@ fn only_a_checkouts_mozaic_follows_your_choice_file() {
         std::fs::create_dir_all(&config).unwrap();
         std::fs::write(config.join("settings.toml"), "unreadable").unwrap();
     }
-    let uses = |mut command: Command, name: &str, config: &str| {
-        keep_apart(&mut command, home.path());
-        let output = command
-            .args(["storage", "--json"])
-            .env("HOME", home.path())
-            .env_remove("MOZAIC_DATA_DIR")
-            .env_remove("MOZAIC_CONFIG_DIR")
-            .env_remove("MOZAIC_CACHE_DIR")
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        let said: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let uses = |command: Command, name: &str, config: &str| {
+        let said = storage_in(home.path(), command);
         let folder = |path: &str| json!(at(path).join(name));
         assert_eq!(said["data"]["path"], folder("Library/Application Support"));
         assert_eq!(said["caches"]["path"], folder("Library/Caches"));
@@ -80,10 +85,28 @@ fn only_a_checkouts_mozaic_follows_your_choice_file() {
         );
     };
     let checkouts = || Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    uses(checkouts(), "Mozaic Dev", "mozaic-dev");
+    uses(Command::new(&installed), "Mozaic", "mozaic");
+    let shared = at("Library/Application Support/Mozaic");
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::write(shared.join("log.sqlite"), "").unwrap();
     uses(checkouts(), "Mozaic", "mozaic");
+    let mark = shared.join("made-by-installed-app");
+    std::fs::write(&mark, "installed\n").unwrap();
+    uses(checkouts(), "Mozaic Dev", "mozaic-dev");
+    std::fs::write(&choice, "shared\n").unwrap();
+    uses(checkouts(), "Mozaic", "mozaic");
+    std::fs::remove_file(&mark).unwrap();
     std::fs::write(&choice, "separate\n").unwrap();
     uses(checkouts(), "Mozaic Dev", "mozaic-dev");
     uses(Command::new(&installed), "Mozaic", "mozaic");
+}
+
+#[test]
+fn a_mozaic_in_a_checkout_saves_no_choice() {
+    let home = tempfile::tempdir().unwrap();
+    storage_in(home.path(), Command::new(env!("CARGO_BIN_EXE_mozaic")));
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
 
 #[test]

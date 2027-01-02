@@ -342,7 +342,13 @@ describe("starting the daemon", () => {
   }, 15_000)
 
   const foldersIn = (given: NodeJS.ProcessEnv, choice: "shared" | "separate" | null = null, packaged = false) =>
-    resolveFolders({ env: given, home: "/Users/me", packaged, choice })
+    resolveFolders({
+      env: given,
+      home: "/Users/me",
+      packaged,
+      choice,
+      found: { marked: false, log: true, config: true },
+    })
 
   it("has a version to check only in an installed app that runs its own daemon", () => {
     const resources = "/Applications/Mozaic.app/Contents/Resources"

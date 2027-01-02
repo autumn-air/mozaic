@@ -26,8 +26,9 @@ describe("a test window", () => {
       MOZAIC_BIN: "/Applications/Mozaic.app/Contents/Resources/sdk/target/release",
       MOZAIC_DATA_DIR: "/Users/me/Library/Application Support/Mozaic",
     }
-    for (const choice of ["shared", "separate"] as const) {
-      const folders = resolveFolders({ env, home: "/Users/me", packaged: false, choice })
+    const found = { marked: true, log: true, config: true }
+    for (const choice of ["shared", "separate", null]) {
+      const folders = resolveFolders({ env, home: "/Users/me", packaged: false, choice, found })
       expect(isTestWindow(ownEnv(env, folders))).toBe(false)
     }
   })

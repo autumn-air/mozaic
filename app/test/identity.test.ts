@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { childEnv, type Folders, ownEnv, parseChoice, resolveFolders } from "../src/main/identity.ts"
+import { childEnv, type Folders, type Found, ownEnv, resolveFolders } from "../src/main/identity.ts"
 
 type Case = {
   readonly name: string
@@ -11,6 +11,7 @@ type Case = {
     readonly home: string
     readonly packaged: boolean
     readonly choice: string | null
+    readonly found: Found
   }
   readonly answer: Folders
 }
@@ -33,8 +34,10 @@ const INSTALLED = {
   MOZAIC_CACHE_DIR: `${HOME}/Library/Caches/Mozaic`,
 }
 
-const checkout = (env: NodeJS.ProcessEnv, choice: "shared" | "separate" | null) =>
-  resolveFolders({ env, home: HOME, packaged: false, choice })
+const IN_USE = { marked: false, log: true, config: true }
+
+const checkout = (env: NodeJS.ProcessEnv, choice: "shared" | "separate") =>
+  resolveFolders({ env, home: HOME, packaged: false, choice, found: IN_USE })
 
 describe("the folders a launcher uses", () => {
   it("has cases to answer", () => {
@@ -42,7 +45,7 @@ describe("the folders a launcher uses", () => {
   })
 
   it.each(mine)("$name", ({ input, answer }) => {
-    expect(resolveFolders({ ...input, choice: parseChoice(input.choice ?? "") })).toEqual(answer)
+    expect(resolveFolders(input)).toEqual(answer)
   })
 })
 
