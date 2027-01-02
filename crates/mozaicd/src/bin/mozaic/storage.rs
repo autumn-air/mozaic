@@ -1166,7 +1166,9 @@ mod tests {
         let (_dir, paths) = fixture();
         let cache = mozaic_host::Cache::new(paths.compiled.clone(), mozaic_host::engine().unwrap());
         cache
-            .install(&wat::parse_str("(component)").unwrap())
+            .install(include_bytes!(
+                "../../../../../fixtures/components/fold.wat"
+            ))
             .unwrap();
         let caches = gather(&paths, &current_key().unwrap(), NOW).caches;
         assert_eq!(

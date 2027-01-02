@@ -1,7 +1,10 @@
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use common::generate_wit as generate;
-use mozaic_witgen::WitPackage;
+use mozaic_witgen::uses::OutOfRange;
+use mozaic_witgen::{WitPackage, WitSource, package_line, wit_sources};
 
 #[test]
 fn a_package_generates_one_file_with_each_used_type_defined_once() {
@@ -254,4 +257,357 @@ fn a_package_used_twice_is_read_once_so_a_stale_copy_beside_it_cant_break_the_lo
         .collect();
     names.sort();
     assert_eq!(names, ["t:base@0.1.0", "t:mid@0.1.0", "t:top@0.1.0"]);
+}
+
+fn extension(dir: &Path, folder: &str, wit: &str, manifest: &str) -> PathBuf {
+    let file = dir.join(folder).join("wit").join(format!("{folder}.wit"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, wit).unwrap();
+    std::fs::write(dir.join(folder).join("mozaic.toml"), manifest).unwrap();
+    file
+}
+
+fn provider(dir: &Path, folder: &str, version: &str) {
+    extension(
+        dir,
+        folder,
+        &format!(
+            "package t:agent@{version}; interface facts {{ record turned {{ at: u64 }} }} interface queries {{ now: func() -> string; }}"
+        ),
+        "",
+    );
+}
+
+fn beside(dir: &Path, wit: &Path) -> anyhow::Result<WitPackage> {
+    let dirs = mozaic_witgen::extension_wit_dirs(dir).unwrap();
+    let dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+    WitPackage::load_beside(wit, &dirs)
+}
+
+fn resolved(loaded: &WitPackage) -> Vec<String> {
+    loaded
+        .resolved
+        .iter()
+        .flat_map(|(package, versions)| {
+            versions
+                .iter()
+                .map(move |version| format!("{package}@{version}"))
+        })
+        .collect()
+}
+
+const HEARS_AGENT: &str = "package t:queue@0.1.0;
+    interface reacts { use t:agent/facts@0.13.0.{turned}; }
+    world uses { import t:agent/queries@0.13.0; }";
+
+const CAN_HEAR_AGENT: &str = "package t:queue@0.1.0;
+    interface reacts { use t:agent/facts@0.13.0.{turned}; }
+    world optional { import t:agent/queries@0.13.0; }";
+
+const TWO_MINORS: &str = "[uses]\n\"t:agent\" = \">=0.13, <0.15\"\n";
+
+#[test]
+fn a_range_takes_the_newest_version_in_it_when_the_pinned_one_isnt_there() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "a", "0.13.4");
+    provider(dir.path(), "b", "0.14.2");
+    provider(dir.path(), "c", "0.14.1");
+    provider(dir.path(), "d", "0.15.0");
+    let wit = extension(dir.path(), "queue", HEARS_AGENT, TWO_MINORS);
+    let loaded = beside(dir.path(), &wit).unwrap();
+    assert_eq!(resolved(&loaded), ["t:agent@0.14.2"]);
+    assert!(
+        loaded
+            .resolve
+            .packages
+            .iter()
+            .any(|(_, package)| package.name.to_string() == "t:agent@0.14.2")
+    );
+}
+
+#[test]
+fn a_build_uses_the_pinned_version_from_history_while_its_in_range() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "agent", "0.14.0");
+    let history = dir.path().join("agent/wit/history");
+    std::fs::create_dir_all(&history).unwrap();
+    std::fs::write(
+        history.join("agent@0.13.0.wit"),
+        "package t:agent@0.13.0; interface facts { record turned { at: u64 } } interface queries { now: func() -> string; }",
+    )
+    .unwrap();
+    let wit = extension(dir.path(), "queue", HEARS_AGENT, TWO_MINORS);
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.13.0"]
+    );
+    let wit = extension(
+        dir.path(),
+        "queue",
+        HEARS_AGENT,
+        "[uses]\n\"t:agent\" = \">=0.14\"\n",
+    );
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.14.0"]
+    );
+}
+
+#[test]
+fn a_package_out_of_range_stops_the_load_and_says_what_is_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let wit = extension(dir.path(), "queue", HEARS_AGENT, TWO_MINORS);
+    let stopped = || {
+        let error = beside(dir.path(), &wit).err().unwrap();
+        error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<OutOfRange>())
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        stopped().to_string(),
+        "it works with t:agent >=0.13, <0.15, which isn't installed"
+    );
+    provider(dir.path(), "a", "0.12.0");
+    provider(dir.path(), "b", "0.15.0");
+    assert_eq!(
+        stopped().to_string(),
+        "it works with t:agent >=0.13, <0.15, and 0.15.0 is installed"
+    );
+}
+
+#[test]
+fn of_several_packages_out_of_range_the_first_by_name_is_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let wit = extension(
+        dir.path(),
+        "queue",
+        "package t:queue@0.1.0; world uses { import t:web/queries@0.1.0; import t:agent/queries@0.13.0; }",
+        "[uses]\n\"t:web\" = \"0.1\"\n\"t:agent\" = \"0.13\"\n",
+    );
+    assert_eq!(
+        beside(dir.path(), &wit).err().unwrap().to_string(),
+        "it works with t:agent 0.13, which isn't installed"
+    );
+}
+
+#[test]
+fn an_optional_package_out_of_range_drops_out_even_when_its_pin_would_accept_it() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "agent", "0.13.5");
+    for (range, heard) in [(">=0.13, <0.15", true), (">=0.12, <0.13.3", false)] {
+        let wit = extension(
+            dir.path(),
+            "queue",
+            CAN_HEAR_AGENT,
+            &format!("[uses]\n\"t:agent\" = \"{range}\"\n"),
+        );
+        let loaded = beside(dir.path(), &wit).unwrap();
+        assert_eq!(loaded.resolved.contains_key("t:agent"), heard, "{range}");
+        let uses: Vec<(&str, bool, bool)> = loaded
+            .uses
+            .iter()
+            .map(|used| (used.package.as_str(), used.optional, used.installed))
+            .collect();
+        assert_eq!(uses, [("t:agent", true, heard)], "{range}");
+    }
+}
+
+#[test]
+fn a_package_with_no_range_still_follows_its_pin() {
+    let dir = tempfile::tempdir().unwrap();
+    let wit = extension(
+        dir.path(),
+        "queue",
+        HEARS_AGENT,
+        "[uses]\nmozaic = \">=9\"\n\"t:web\" = \">=9\"\n",
+    );
+    provider(dir.path(), "a", "0.13.1");
+    provider(dir.path(), "b", "0.13.2");
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.13.1"]
+    );
+    provider(dir.path(), "a", "0.14.0");
+    provider(dir.path(), "b", "0.14.0");
+    let error = beside(dir.path(), &wit).err().unwrap();
+    assert!(
+        format!("{error:#}").contains("package 't:agent@0.13.0' not found"),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn a_neighbor_whose_range_cant_be_met_or_read_still_loads_beside_its_user() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "a", "0.16.0");
+    provider(dir.path(), "b", "0.15.0");
+    let neighbor = |manifest: &str| {
+        extension(
+            dir.path(),
+            "mid",
+            "package t:mid@0.1.0; interface types { use t:agent/facts@0.13.0.{turned}; record held { turned: turned } }",
+            manifest,
+        );
+    };
+    let wit = extension(
+        dir.path(),
+        "top",
+        "package t:top@0.1.0; interface types { use t:mid/types@0.1.0.{held}; }",
+        "",
+    );
+    let agent = || {
+        beside(dir.path(), &wit).map(|loaded| {
+            loaded
+                .resolve
+                .packages
+                .iter()
+                .map(|(_, package)| package.name.to_string())
+                .find(|name| name.starts_with("t:agent"))
+                .unwrap()
+        })
+    };
+    neighbor(TWO_MINORS);
+    assert_eq!(agent().unwrap(), "t:agent@0.16.0");
+    neighbor("[uses]\n\"t:agent\" = \">=0.15, <0.16\"\n");
+    assert_eq!(agent().unwrap(), "t:agent@0.15.0");
+    neighbor("[uses]\n\"t:agent\" = \"soon\"\n");
+    assert!(format!("{:#}", agent().unwrap_err()).contains("'t:agent@0.13.0' not found"));
+    provider(dir.path(), "b", "0.13.0");
+    assert_eq!(agent().unwrap(), "t:agent@0.13.0");
+}
+
+#[test]
+fn a_range_that_cant_be_read_stops_the_package_it_is_written_for() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "agent", "0.13.0");
+    let wit = extension(
+        dir.path(),
+        "queue",
+        HEARS_AGENT,
+        "[uses]\n\"t:agent\" = \"0.13+\"\n",
+    );
+    assert_eq!(
+        format!("{:#}", beside(dir.path(), &wit).err().unwrap()),
+        "mozaic.toml's [uses]: \"t:agent\" = \"0.13+\" isn't a range of versions, such as \">=0.13, <0.15\""
+    );
+}
+
+#[test]
+fn what_a_package_resolved_to_is_told_with_and_without_ranges() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "agent", "0.13.2");
+    extension(
+        dir.path(),
+        "web",
+        "package t:web@0.4.0; interface queries { now: func() -> string; }",
+        "",
+    );
+    let wit = extension(
+        dir.path(),
+        "queue",
+        "package t:queue@0.1.0; world uses { import t:web/queries@0.2.0; import t:agent/queries@0.13.0; } world optional { import t:git/queries@0.1.0; }",
+        "[uses]\n\"t:web\" = \">=0.2\"\n",
+    );
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.13.2", "t:web@0.4.0"]
+    );
+}
+
+#[test]
+fn a_package_pinned_at_two_versions_tells_both_and_beside_one_version_only_that_one() {
+    let dir = tempfile::tempdir().unwrap();
+    provider(dir.path(), "a", "0.13.0");
+    provider(dir.path(), "b", "0.14.0");
+    let wit = extension(
+        dir.path(),
+        "queue",
+        "package t:queue@0.1.0;
+        interface types { use t:agent/facts@0.13.0.{turned}; }
+        world uses { import t:agent/queries@0.14.0; }",
+        TWO_MINORS,
+    );
+    assert_eq!(
+        resolved(&beside(dir.path(), &wit).unwrap()),
+        ["t:agent@0.13.0", "t:agent@0.14.0"]
+    );
+    let source = WitSource::read(&wit).unwrap();
+    let running = wit_sources(&[&dir.path().join("b/wit")]).unwrap();
+    let loaded = WitPackage::load_among(&source, &[&running[0]], &[]).unwrap();
+    assert_eq!(resolved(&loaded), ["t:agent@0.14.0"]);
+}
+
+#[test]
+fn a_package_is_named_by_its_line_even_when_the_rest_cant_be_read() {
+    for (wit, package) in [
+        (
+            "/// package t:doc@1.0.0;\npackage t:queue@0.1.0;\ninterface {",
+            Some("t:queue"),
+        ),
+        ("package t:queue;", Some("t:queue")),
+        ("package queue@0.1.0;", None),
+        ("package t:queue@0.1.0", None),
+        ("interface types {}", None),
+    ] {
+        assert_eq!(package_line(wit).as_deref(), package, "{wit}");
+    }
+}
+
+fn named(dirs: &[PathBuf], dir: &Path) -> Vec<String> {
+    dirs.iter()
+        .map(|each| each.strip_prefix(dir).unwrap().display().to_string())
+        .collect()
+}
+
+#[test]
+fn a_download_is_left_out_beside_a_folder_of_yours_that_holds_its_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let (yours, installed) = (dir.path().join("extensions"), dir.path().join("installed"));
+    let dirs = || {
+        let dirs = mozaic_witgen::extension_wit_dirs_beside(&yours, &installed).unwrap();
+        named(&dirs, dir.path())
+    };
+    assert_eq!(dirs(), Vec::<String>::new());
+    provider(&installed, "t-agent", "0.13.0");
+    provider(&installed, "t-other", "0.1.0");
+    std::fs::write(
+        installed.join("t-other/wit/t-other.wit"),
+        "package t:other@0.1.0;",
+    )
+    .unwrap();
+    std::fs::create_dir_all(installed.join("t-agent/wit/history")).unwrap();
+    let downloads = [
+        "installed/t-agent/wit",
+        "installed/t-agent/wit/history",
+        "installed/t-other/wit",
+    ];
+    assert_eq!(dirs(), downloads);
+    provider(&yours, "mine", "0.14.0");
+    assert_eq!(dirs(), ["extensions/mine/wit", "installed/t-other/wit"]);
+    std::fs::write(
+        yours.join("mine/wit/mine.wit"),
+        "package t:agent@0.14.0; interface {",
+    )
+    .unwrap();
+    let all = [&["extensions/mine/wit"], downloads.as_slice()].concat();
+    assert_eq!(dirs(), all);
+}
+
+#[test]
+fn downloads_that_cant_be_read_are_left_out() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (yours, installed) = (dir.path().join("extensions"), dir.path().join("installed"));
+    provider(&yours, "mine", "0.14.0");
+    provider(&installed, "t-other", "0.1.0");
+    for folder in [installed.clone(), installed.join("t-other/wit")] {
+        let mode =
+            |mode| std::fs::set_permissions(&folder, PermissionsExt::from_mode(mode)).unwrap();
+        mode(0o000);
+        let dirs = mozaic_witgen::extension_wit_dirs_beside(&yours, &installed);
+        mode(0o755);
+        assert_eq!(named(&dirs.unwrap(), dir.path()), ["extensions/mine/wit"]);
+    }
 }

@@ -11,6 +11,7 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../content.sqlite` | The content store: what each command printed, text from files you opened, and the larger parts of your agent's work (tool output, tool input, diffs, pictures you attached). It is plain text and pictures, not encrypted. |
 | `.../logs/` | One log file per extension, for what it writes to its error output. |
 | `.../extensions/` | Each extension's own data, in a folder named for it. |
+| `.../installed/` | Extensions someone else built, each in a folder named for its package. |
 | `.../pty/` | What keeps your shells running when the window is closed. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
 | `~/Library/Caches/Mozaic/` | Things Mozaic can rebuild: compiled extensions (`folds/`), builds (`build/`, `warm-up/`), the copy `mozaic ext add` builds before it asks (`adding/`), and each extension's cache (`extensions/`). |
@@ -44,7 +45,7 @@ Compiled extensions in the cache are named for the engine that compiled them. Wh
 
 ## Removing an extension
 
-`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay.
+`mozaic ext remove <name>` moves the extension's folder from `~/.config/mozaic/extensions/` to your Trash, and Mozaic stops running it the next time it starts; until then a notice says it keeps running, unless another copy of it takes over. That is all it does. The facts the extension recorded in the log, its data folder, its cache, its settings, and its content stay.
 
 `mozaic ext remove <name> --forget` also forgets what it can. It lists each thing it will change, with its path, and asks first (`--yes` agrees). Then it moves the extension's data folder (under `~/Library/Application Support/Mozaic/extensions/`), its cache folder (under `~/Library/Caches/Mozaic/extensions/`), and its presets to your Trash, and takes its tables out of `settings.toml`, leaving the rest of the file as it was and putting a copy of the old file in your Trash. The folders are named for the package id with the `:` replaced by `-`, such as `mozaic-git`.
 

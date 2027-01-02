@@ -2,15 +2,15 @@ use crate::mozaic_catalog::{
     About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
     DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
     GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
-    LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
-    NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
-    NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
-    OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
-    PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress,
-    ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
-    ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
-    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template, TemplatesFound,
-    WitDocs, WitDocsReply, WitText,
+    LetGoPanel, LetGoPanelReply, LoadProblems, NoteCheckout, NoteCheckoutReply, NoteComments,
+    NoteCommentsReply, NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply,
+    NoteProgress, NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts,
+    NoteSavedScriptsReply, OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply,
+    PACKAGE, PanelKept, PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide,
+    PrintGuideReply, Progress, ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply,
+    ReadWit, ReadWitReply, ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted,
+    Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source,
+    StoppedExtensions, Store, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
 use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
@@ -219,6 +219,24 @@ fn installed_by_name() -> Result<Vec<Extension>, String> {
     let mut installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
     installed.sort_by(|a, b| short_name(&a.pkg).cmp(short_name(&b.pkg)));
     Ok(installed)
+}
+
+fn yours(installed: &[Extension], pkg: &str) -> Option<bool> {
+    installed
+        .iter()
+        .find(|each| each.pkg == pkg)
+        .map(|each| each.source != Source::Shipped)
+}
+
+fn take_up_inbox() -> Result<(), String> {
+    let unloaded = mozaic_reactor::query(PACKAGE, &LoadProblems {})?;
+    let stops = mozaic_reactor::query(PACKAGE, &StoppedExtensions {})?;
+    let installed = installed_by_name()?;
+    inbox::take_up(
+        problems::read(&unloaded),
+        inbox::still_installed(stops, |pkg| yours(&installed, pkg)),
+    );
+    Ok(())
 }
 
 fn docs_folder(sdk: Option<&str>) -> String {
@@ -490,9 +508,7 @@ impl Reactor for Pages {
 
     fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
         let ExtensionStopped { stop } = event.payload;
-        let yours = installed_by_name()?
-            .iter()
-            .any(|each| each.pkg == stop.pkg && each.source != Source::Shipped);
+        let yours = yours(&installed_by_name()?, &stop.pkg).unwrap_or_default();
         inbox::stopped(stop, yours);
         Ok(())
     }
@@ -814,6 +830,9 @@ impl Restarted for Pages {
         };
         if let Err(reason) = mozaic_reactor::emit(PACKAGE, &interrupted, None) {
             eprintln!("catalog: couldn't note the asks that ended: {reason}");
+        }
+        if let Err(reason) = take_up_inbox() {
+            eprintln!("catalog: couldn't take up its Inbox items: {reason}");
         }
         let Ok(sdk) = std::env::var("MOZAIC_SDK") else {
             return Ok(());

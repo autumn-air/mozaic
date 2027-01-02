@@ -74,6 +74,10 @@ impl Paths {
         self.config.join("extensions")
     }
 
+    pub fn installed(&self) -> PathBuf {
+        self.data.join("installed")
+    }
+
     pub fn socket(&self) -> PathBuf {
         self.data.join("mozaicd.sock")
     }
