@@ -179,6 +179,25 @@ fn reached_something(answers: &[Looked]) -> bool {
         || answers.iter().all(|answer| answer.reached != Some(false))
 }
 
+fn after_checking_all(
+    before: &NotedUpdates,
+    answers: &Result<Vec<Looked>, String>,
+    by: By,
+    when: String,
+) -> NotedUpdates {
+    match answers {
+        Ok(answers) if by == By::Timer && !reached_something(answers) => before.clone(),
+        Ok(answers) => NotedUpdates {
+            checked: when,
+            updates: after_checking(&before.updates, answers),
+        },
+        Err(reason) => NotedUpdates {
+            checked: before.checked.clone(),
+            updates: all_failed(before.updates.clone(), reason),
+        },
+    }
+}
+
 fn is_about(line: &str, folder: &str) -> bool {
     line.strip_prefix(UNLOADED)
         .and_then(|rest| rest.strip_prefix(folder))
@@ -304,31 +323,15 @@ async fn checked_all(
     by: By,
 ) -> Result<(), String> {
     let answers = outdated(tools, &[]).await;
-    let reached = answers.as_deref().is_ok_and(reached_something);
     let checked = UpdatesChecked {
         at: U64(now()),
-        reached,
+        reached: answers.as_deref().is_ok_and(reached_something),
         problems,
     };
     mozaic_reactor::emit(STREAM, &checked, None)?;
-    match answers {
-        Ok(_) if !reached && by == By::Timer => Ok(()),
-        Ok(answers) => {
-            let after = NotedUpdates {
-                checked: in_words(tools).await,
-                updates: after_checking(&notes.updates, &answers),
-            };
-            noted(notes, after).await
-        }
-        Err(reason) => {
-            let after = NotedUpdates {
-                checked: notes.checked.clone(),
-                updates: all_failed(notes.updates.clone(), &reason),
-            };
-            noted(notes, after).await?;
-            Err(reason)
-        }
-    }
+    let after = after_checking_all(notes, &answers, by, in_words(tools).await);
+    noted(notes, after).await?;
+    answers.map(drop)
 }
 
 async fn looked(tools: &Tools, updates: &Updates, by: By) -> Result<String, String> {
@@ -687,6 +690,33 @@ mod tests {
                 ..before[0].clone()
             }]
         );
+    }
+
+    #[test]
+    fn an_automatic_check_that_reached_nothing_changes_nothing_and_yours_notes_each_failure() {
+        let before = NotedUpdates {
+            checked: "Jan 1, 09:12".to_owned(),
+            updates: known_as(&out("0.3.0", "0.3.0", UpdateState::Current)),
+        };
+        let after = |by, answers: Result<Vec<Looked>, String>| {
+            after_checking_all(&before, &answers, by, "Jan 2, 09:12".to_owned())
+        };
+        assert_eq!(after(By::Timer, Ok(vec![failed("0.3.0")])), before);
+        let yours = after(By::You, Ok(vec![failed("0.3.0")]));
+        assert_eq!(yours.checked, "Jan 2, 09:12");
+        assert_eq!(states(&yours.updates), [(PRS, UpdateState::Failed)]);
+        let reached = after(
+            By::Timer,
+            Ok(vec![out("0.3.0", "0.4.0", UpdateState::Ready)]),
+        );
+        assert_eq!(reached.checked, "Jan 2, 09:12");
+        assert_eq!(states(&reached.updates), [(PRS, UpdateState::Ready)]);
+        for by in [By::Timer, By::You] {
+            let stopped = after(by, Err("bad wit".to_owned()));
+            assert_eq!(stopped.checked, before.checked);
+            assert_eq!(states(&stopped.updates), [(PRS, UpdateState::Current)]);
+            assert_eq!(stopped.updates[0].problem.as_deref(), Some("bad wit"));
+        }
     }
 
     #[test]

@@ -772,6 +772,23 @@ mod tests {
     }
 
     #[test]
+    fn the_list_is_drawn_with_the_updates_that_were_noted() {
+        let mut folded = folded();
+        let mut git = loaded("kim:git");
+        git["source"] = json!("yours");
+        git["folder"] = json!("/data/installed/kim-git");
+        folded.fold("extensions-loaded", json!({"extensions": [git]}));
+        folded.fold(
+            "updates-noted",
+            json!({"notedUpdates": {"checked": "Jan 1, 09:12", "updates": [update("kim:git", "ready")]}}),
+        );
+        let here =
+            json!({"here": {"workspace": null, "panels": [], "chosen": null, "home": "/me"}});
+        let drawn = folded.ask("section", here).to_string();
+        assert!(drawn.contains("1 update · checked Jan 1, 09:12"), "{drawn}");
+    }
+
+    #[test]
     fn a_state_from_before_updates_were_noted_still_reads() {
         let mut state = serde_json::to_value(Catalog::default()).unwrap();
         state.as_object_mut().unwrap().remove("updates").unwrap();
