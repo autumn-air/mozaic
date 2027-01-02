@@ -890,6 +890,11 @@ mod tests {
             None
         );
         assert_eq!(unbumped_after(&first, &at("@0.2.0", "when: u64")), None);
+        let unreadable = NOTES_WIT.replace("  record", "  use me:gone/types@0.1.0.{id};\n  record");
+        assert_eq!(
+            unbumped_after(&[&unreadable], &at("@0.1.1", "when: u64")),
+            None
+        );
         let stable = NOTES_WIT.replace("@0.1.0", "@1.4.2");
         assert_eq!(
             unbumped_after(&[&stable], &at("@1.5.0", "when: u64")),

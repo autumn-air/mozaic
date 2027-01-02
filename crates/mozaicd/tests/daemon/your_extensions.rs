@@ -1181,6 +1181,19 @@ fn a_patch_written_by_hand_is_raised_with_its_history_and_stubs() {
         NOTES_0_1_0
     );
 
+    let folder = notes(root, "by-hand-too-low");
+    written(
+        &folder.join("wit/notes.wit"),
+        &broken.replace("@0.1.0;", "@0.1.1;"),
+    );
+    let said = bumped_to(root, &folder, &["--to", "0.1.5"]);
+    assert!(
+        said.starts_with(
+            "Raised me:notes from 0.1.1 to 0.1.5: me:notes/note-taken changed since your last commit.\nme:notes/note-taken changed, so this needs 0.2.0, not 0.1.5"
+        ),
+        "{said}"
+    );
+
     let gone = "package me:notes@0.1.1;\n\ninterface facts {\n}\n";
     let folder = notes(root, "gone");
     written(&folder.join("wit/notes.wit"), gone);
