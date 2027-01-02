@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
 use semver::{BuildMetadata, Prerelease, Version, VersionReq};
+use toml::de::DeTable;
 use wit_parser::validate_id;
+
+use crate::{depends, parse_text};
 
 pub const MOZAIC: &str = "mozaic";
 const MANIFEST: &str = "mozaic.toml";
@@ -56,15 +59,37 @@ impl Range {
     }
 }
 
+impl fmt::Display for Range {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.written)
+    }
+}
+
+pub fn manifest_beside(wit: &Path) -> Option<PathBuf> {
+    wit.ancestors()
+        .skip(1)
+        .take(1 + FOLDERS_ABOVE)
+        .map(|folder| folder.join(MANIFEST))
+        .find(|manifest| manifest.is_file())
+}
+
+pub fn declared_at(manifest: &str, package: &str) -> Option<(usize, usize)> {
+    let table = DeTable::parse(manifest).ok()?;
+    let uses = table.get_ref().get(USES)?.get_ref().as_table()?;
+    let (key, _) = uses.get_key_value(package)?;
+    let before = &manifest[..key.span().start];
+    let line = before.matches('\n').count() + 1;
+    let column = before.len() - before.rfind('\n').map_or(0, |newline| newline + 1) + 1;
+    Some((line, column))
+}
+
+pub fn optional_in(wit: &Path, text: &str) -> anyhow::Result<Vec<String>> {
+    Ok(depends::optional_packages(&parse_text(wit, text)?))
+}
+
 impl Uses {
     pub fn beside(wit: &Path) -> anyhow::Result<Self> {
-        let Some(manifest) = wit
-            .ancestors()
-            .skip(1)
-            .take(1 + FOLDERS_ABOVE)
-            .map(|folder| folder.join(MANIFEST))
-            .find(|manifest| manifest.is_file())
-        else {
+        let Some(manifest) = manifest_beside(wit) else {
             return Ok(Uses::default());
         };
         let reading = || format!("reading {}", manifest.display());
@@ -100,6 +125,13 @@ impl Uses {
 
     pub fn range(&self, package: &str) -> Option<&Range> {
         self.ranges.get(package)
+    }
+
+    pub fn packages(&self) -> impl Iterator<Item = &str> {
+        self.ranges
+            .keys()
+            .map(String::as_str)
+            .filter(|key| *key != MOZAIC)
     }
 }
 
@@ -317,6 +349,25 @@ mod tests {
         assert!(!found("wit/history/deeper/queue.wit"));
         std::fs::write(root.join("wit").join(MANIFEST), "").unwrap();
         assert!(!found("wit/queue.wit"));
+    }
+
+    #[test]
+    fn a_range_is_found_where_it_is_written() {
+        for (manifest, at) in [
+            (
+                "# \"mozaic:agent\" = \"1\"\n[uses]\n  \"mozaic:agent\" = \"0.13\"\n",
+                Some((3, 3)),
+            ),
+            (
+                "uses = { mozaic = \"0.2\", 'mozaic:agent' = \"0.13\" }\n",
+                Some((1, 26)),
+            ),
+            ("\nuses.\"mozaic:agent\" = \"0.13\"\n", Some((2, 6))),
+            ("[uses]\n\"mozaic:git\" = \"0.13\"\n", None),
+            ("[uses\n", None),
+        ] {
+            assert_eq!(declared_at(manifest, "mozaic:agent"), at, "{manifest}");
+        }
     }
 
     #[test]

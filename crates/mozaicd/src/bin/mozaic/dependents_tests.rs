@@ -119,13 +119,159 @@ fn a_patch_sends_nobody_to_check_anything() {
         "extensions/reader/src/lib.rs",
         "use mozaic_notes::NoteRemoved;\nfn heard(_: NoteRemoved) {}\n",
     );
+    put(root, "extensions/wide/wit/wide.wit", &dependent("wide"));
+    put(root, "extensions/wide/mozaic.toml", &ranges(">=0.3"));
     assert_eq!(followed(root), "");
     assert_eq!(
         got(root, "extensions/reader/wit/reader.wit"),
         dependent("reader")
     );
     put(root, wit, &grown.replace("@0.3.0", "@0.4.0"));
-    assert!(followed(root).contains("names NoteRemoved"));
+    let said = followed(root);
+    assert!(said.contains("names NoteRemoved"), "{said}");
+    assert!(said.contains("extensions/wide/mozaic.toml says"), "{said}");
+}
+
+const READER: &str = "extensions/reader/wit/reader.wit";
+const READERS_RANGES: &str = "extensions/reader/mozaic.toml";
+
+fn ranges(range: &str) -> String {
+    format!("# what it reads\n[uses]\n\"mozaic:notes\" = \"{range}\"\n")
+}
+
+fn beside_a_range(range: &str, wit: &str, notes: &str) -> String {
+    let checkout = tempfile::tempdir().unwrap();
+    let root = checkout.path();
+    git_init(root);
+    bumped(root, notes);
+    put(root, READER, wit);
+    put(root, READERS_RANGES, &ranges(range));
+    put(
+        root,
+        "extensions/reader/src/lib.rs",
+        "use mozaic_notes::NoteAdded;\nfn heard(_: NoteAdded) {}\n",
+    );
+    let said = followed(root);
+    assert_eq!(got(root, READER), wit);
+    assert_eq!(got(root, READERS_RANGES), ranges(range));
+    said
+}
+
+#[test]
+fn a_range_the_new_version_is_out_of_is_named_and_neither_it_nor_the_pin_is_edited() {
+    let said = |wit: &str, notes: &str| beside_a_range(">=0.3, <0.4", wit, notes);
+    let out = "extensions/reader/mozaic.toml says it works with mozaic:notes >=0.3, <0.4, so beside 0.4.0 it's turned off. Check it against 0.4.0, then widen the range.";
+    assert_eq!(said(&dependent("reader"), OLD), out);
+    assert_eq!(
+        said(
+            &dependent("reader"),
+            &OLD.replace("id: u32,", "id: string,")
+        ),
+        format!("{out}\n  extensions/reader/wit/reader.wit:4 names note-removed")
+    );
+    let unnamed = "package mozaic:reader@0.1.0;\n";
+    assert_eq!(said(unnamed, OLD), out);
+    let optional = dependent("reader").replace("world uses", "world optional");
+    assert_eq!(
+        said(&optional, OLD),
+        out.replace("it's turned off", "parts that use it may not work")
+    );
+}
+
+#[test]
+fn a_range_that_takes_in_the_new_version_is_named_only_when_its_extension_names_what_changed() {
+    let said = |notes: &str| beside_a_range(">=0.3, <0.5", &dependent("reader"), notes);
+    assert_eq!(said(OLD), "");
+    let changed = OLD
+        .replace("id: u32,", "id: string,")
+        .replace("text: string,", "text: u32,");
+    assert_eq!(
+        said(&changed),
+        "extensions/reader/mozaic.toml says it works with mozaic:notes >=0.3, <0.5, which takes in 0.4.0, but it names what changed. Check these:\n  extensions/reader/wit/reader.wit:4 names note-removed\n  extensions/reader/src/lib.rs:1 names NoteAdded"
+    );
+}
+
+#[test]
+fn a_range_is_named_once_for_an_extension_with_two_wit_files() {
+    let checkout = tempfile::tempdir().unwrap();
+    let root = checkout.path();
+    git_init(root);
+    bumped(root, &OLD.replace("id: u32,", "id: string,"));
+    put(root, READERS_RANGES, &ranges("0.3"));
+    put(root, READER, &dependent("reader"));
+    put(
+        root,
+        "extensions/reader/wit/second.wit",
+        &dependent("second"),
+    );
+    let said = followed(root);
+    assert_eq!(said.matches("says it works with").count(), 1, "{said}");
+    for file in ["reader.wit:4", "second.wit:4"] {
+        assert_eq!(said.matches(file).count(), 1, "{said}");
+    }
+}
+
+#[test]
+fn a_range_on_another_package_leaves_the_pin_to_be_updated() {
+    let checkout = tempfile::tempdir().unwrap();
+    let root = checkout.path();
+    git_init(root);
+    bumped(root, OLD);
+    put(root, READER, &dependent("reader"));
+    put(
+        root,
+        READERS_RANGES,
+        "[uses]\nmozaic = \">=0.2\"\n\"mozaic:agent\" = \"0.13\"\n",
+    );
+    followed(root);
+    assert!(got(root, READER).contains("@0.4.0"));
+}
+
+#[test]
+fn a_pin_beside_ranges_that_cant_be_read_is_left_and_named() {
+    let checkout = tempfile::tempdir().unwrap();
+    let root = checkout.path();
+    git_init(root);
+    bumped(root, OLD);
+    put(root, READER, &dependent("reader"));
+    put(root, READERS_RANGES, &ranges("0.3+"));
+    assert_eq!(
+        followed(root),
+        "extensions/reader/wit/reader.wit depends on mozaic:notes, but its ranges can't be read, so its pin is left as it is: mozaic.toml's [uses]: \"mozaic:notes\" = \"0.3+\" isn't a range of versions, such as \">=0.13, <0.15\""
+    );
+    assert_eq!(got(root, READER), dependent("reader"));
+}
+
+#[test]
+fn ranges_in_your_extensions_outside_the_checkout_are_listed_and_never_edited() {
+    let around = tempfile::tempdir().unwrap();
+    let base = around.path().canonicalize().unwrap();
+    let (root, yours) = (base.join("checkout"), base.join("yours"));
+    std::fs::create_dir_all(&root).unwrap();
+    git_init(&root);
+    bumped(&root, OLD);
+    for (name, range) in [
+        ("closed", ">=0.3, <0.4"),
+        ("open", ">=0.3"),
+        ("older", "0.2"),
+    ] {
+        put(&yours, &format!("{name}/wit/{name}.wit"), &dependent(name));
+        put(&yours, &format!("{name}/mozaic.toml"), &ranges(range));
+    }
+    put(&yours, "panel/panel.wit", &dependent("panel"));
+    put(&yours, "panel/mozaic.toml", &ranges("0.3"));
+    let listed = |name: &str, range: &str| {
+        format!(
+            "{}:3 says it works with mozaic:notes {range}, outside this checkout, so it isn't edited.",
+            yours.join(name).join("mozaic.toml").display()
+        )
+    };
+    assert_eq!(
+        followed_beside(&root, Some(&yours)),
+        [listed("closed", ">=0.3, <0.4"), listed("panel", "0.3")].join("\n")
+    );
+    assert_eq!(got(&yours, "closed/wit/closed.wit"), dependent("closed"));
+    assert_eq!(got(&yours, "closed/mozaic.toml"), ranges(">=0.3, <0.4"));
 }
 
 #[test]

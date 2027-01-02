@@ -3,6 +3,8 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use mozaic_witgen::uses::{self, Uses};
+
 use crate::bump::{package_of, read};
 
 pub(crate) type Version = (u64, u64, u64);
@@ -13,6 +15,7 @@ struct Bumped {
     old: Version,
     new: Version,
     shown: String,
+    now: semver::Version,
     changed: BTreeSet<String>,
 }
 
@@ -22,10 +25,16 @@ struct Pin {
     version: Version,
 }
 
+struct Ranged {
+    manifest: PathBuf,
+    range: uses::Range,
+}
+
 struct Dependent {
     wit: PathBuf,
     text: String,
     pins: Vec<Pin>,
+    ranged: Result<Option<Ranged>, String>,
 }
 
 pub(crate) fn version(text: &str) -> Option<Version> {
@@ -169,6 +178,17 @@ fn pins(text: &str, name: &str) -> Vec<Pin> {
     found
 }
 
+fn ranged(wit: &Path, name: &str) -> Result<Option<Ranged>, String> {
+    let Some(manifest) = uses::manifest_beside(wit) else {
+        return Ok(None);
+    };
+    let uses = Uses::beside(wit).map_err(|error| format!("{error:#}"))?;
+    Ok(uses
+        .range(name)
+        .cloned()
+        .map(|range| Ranged { manifest, range }))
+}
+
 fn used_in_wit(text: &str, name: &str) -> Vec<(usize, String)> {
     let bare = text.lines().map(code).collect::<Vec<_>>().join("\n");
     let mut found = Vec::new();
@@ -280,7 +300,7 @@ fn bumped(wit: &Path) -> Result<Option<Bumped>, String> {
     let Some(package) = package_of(&text) else {
         return Ok(None);
     };
-    let Some(new) = version(&package.version) else {
+    let (Some(new), Ok(now)) = (version(&package.version), package.version.parse()) else {
         return Ok(None);
     };
     let history = wit.with_file_name("history");
@@ -291,6 +311,7 @@ fn bumped(wit: &Path) -> Result<Option<Bumped>, String> {
             old,
             new,
             shown: package.version,
+            now,
             changed: changed(&kept, &text),
         }),
     )
@@ -367,6 +388,10 @@ fn elsewhere(yours: &Path, top: &Path, folder: &Path, bumped: &Bumped) -> Vec<St
     extensions.dedup();
     let mut said = Vec::new();
     for extension in extensions {
+        if let Ok(Some(ranged)) = ranged(&extension.join("wit"), &bumped.name) {
+            said.extend(left_behind(&ranged, bumped));
+            continue;
+        }
         let files = wits(&extension);
         for dependent in dependents(&extension, files, folder, &bumped.name) {
             let old = dependent.pins.iter().filter(|pin| {
@@ -384,6 +409,19 @@ fn elsewhere(yours: &Path, top: &Path, folder: &Path, bumped: &Bumped) -> Vec<St
         }
     }
     said
+}
+
+fn left_behind(Ranged { manifest, range }: &Ranged, bumped: &Bumped) -> Option<String> {
+    let (major, minor, patch) = bumped.old;
+    if range.holds(&bumped.now) || !range.holds(&semver::Version::new(major, minor, patch)) {
+        return None;
+    }
+    let (line, _) = uses::declared_at(&std::fs::read_to_string(manifest).ok()?, &bumped.name)?;
+    Some(format!(
+        "{}:{line} says it works with {} {range}, outside this checkout, so it isn't edited.",
+        manifest.display(),
+        bumped.name
+    ))
 }
 
 fn inside(top: &Path, file: &Path) -> bool {
@@ -410,7 +448,13 @@ fn dependents(top: &Path, mut files: Vec<PathBuf>, folder: &Path, name: &str) ->
         .filter_map(|wit| {
             let text = std::fs::read_to_string(&wit).ok()?;
             let pins = pins(&text, name);
-            (!pins.is_empty()).then_some(Dependent { wit, text, pins })
+            let ranged = ranged(&wit, name);
+            (!pins.is_empty() || matches!(ranged, Ok(Some(_)))).then_some(Dependent {
+                wit,
+                text,
+                pins,
+                ranged,
+            })
         })
         .collect()
 }
@@ -427,21 +471,76 @@ fn extension_of(wit: &Path) -> Option<&Path> {
     wit.parent()?.parent()
 }
 
-fn named(top: &Path, dependent: &Dependent, bumped: &Bumped) -> Vec<String> {
-    let at = |file: &Path, line: usize, name: &str| {
-        let file = file.strip_prefix(top).unwrap_or(file);
-        format!("  {}:{line} names {name}", file.display())
-    };
-    let in_wit = used_in_wit(&dependent.text, &bumped.name)
+fn at(top: &Path, file: &Path, line: usize, name: &str) -> String {
+    let file = file.strip_prefix(top).unwrap_or(file);
+    format!("  {}:{line} names {name}", file.display())
+}
+
+fn named_in_wit(top: &Path, dependent: &Dependent, bumped: &Bumped) -> Vec<String> {
+    used_in_wit(&dependent.text, &bumped.name)
         .into_iter()
         .filter(|(_, name)| bumped.changed.contains(name))
-        .map(|(line, name)| at(&dependent.wit, line, &name));
-    let in_rust = extension_of(&dependent.wit)
+        .map(|(line, name)| at(top, &dependent.wit, line, &name))
+        .collect()
+}
+
+fn named_in_rust(top: &Path, extension: Option<&Path>, bumped: &Bumped) -> Vec<String> {
+    extension
         .map(|extension| used_in_rust(extension, bumped))
         .unwrap_or_default()
         .into_iter()
-        .map(|(file, line, name)| at(&file, line, &name));
-    in_wit.chain(in_rust).collect()
+        .map(|(file, line, name)| at(top, &file, line, &name))
+        .collect()
+}
+
+fn beside_ranges(top: &Path, dependents: &[Dependent], bumped: &Bumped) -> Vec<String> {
+    let mut extensions: BTreeMap<&Path, (&uses::Range, Vec<&Dependent>)> = BTreeMap::new();
+    for dependent in dependents {
+        if let Ok(Some(Ranged { manifest, range })) = &dependent.ranged {
+            let found = extensions.entry(manifest).or_insert((range, Vec::new()));
+            found.1.push(dependent);
+        }
+    }
+    extensions
+        .into_iter()
+        .filter_map(|(manifest, (range, wits))| beside_range(top, manifest, range, &wits, bumped))
+        .collect()
+}
+
+fn beside_range(
+    top: &Path,
+    manifest: &Path,
+    range: &uses::Range,
+    wits: &[&Dependent],
+    bumped: &Bumped,
+) -> Option<String> {
+    let mut lines: Vec<String> = wits
+        .iter()
+        .flat_map(|wit| named_in_wit(top, wit, bumped))
+        .collect();
+    lines.extend(named_in_rust(top, manifest.parent(), bumped));
+    let (name, to) = (&bumped.name, &bumped.shown);
+    let file = manifest.strip_prefix(top).unwrap_or(manifest).display();
+    let says = format!("{file} says it works with {name} {range}");
+    let said = if !range.holds(&bumped.now) {
+        let result = if wits.iter().any(|wit| does_without(wit, name)) {
+            "parts that use it may not work"
+        } else {
+            "it's turned off"
+        };
+        format!("{says}, so beside {to} {result}. Check it against {to}, then widen the range.")
+    } else if !lines.is_empty() {
+        format!("{says}, which takes in {to}, but it names what changed. Check these:")
+    } else {
+        return None;
+    };
+    lines.insert(0, said);
+    Some(lines.join("\n"))
+}
+
+fn does_without(dependent: &Dependent, name: &str) -> bool {
+    uses::optional_in(&dependent.wit, &dependent.text)
+        .is_ok_and(|optional| optional.iter().any(|each| each == name))
 }
 
 pub(crate) fn follow(
@@ -463,8 +562,12 @@ pub(crate) fn follow(
         return Ok(Vec::new());
     };
     let (name, to) = (&bumped.name, &bumped.shown);
-    let mut said = Vec::new();
-    for dependent in dependents(&top, files, &folder, name) {
+    let dependents = dependents(&top, files, &folder, name);
+    let mut said = beside_ranges(&top, &dependents, &bumped);
+    for dependent in dependents {
+        if matches!(dependent.ranged, Ok(Some(_))) {
+            continue;
+        }
         let file = dependent.wit.strip_prefix(&top).unwrap_or(&dependent.wit);
         let file = file.display();
         let behind: Vec<&Pin> = dependent
@@ -472,6 +575,14 @@ pub(crate) fn follow(
             .iter()
             .filter(|pin| !accepts(pin.version, bumped.new))
             .collect();
+        if let Err(reason) = &dependent.ranged {
+            if !behind.is_empty() {
+                said.push(format!(
+                    "{file} depends on {name}, but its ranges can't be read, so its pin is left as it is: {reason}"
+                ));
+            }
+            continue;
+        }
         let (movable, stale): (Vec<&Pin>, Vec<&Pin>) = behind
             .into_iter()
             .partition(|pin| accepts(pin.version, bumped.old));
@@ -483,7 +594,8 @@ pub(crate) fn follow(
                 shown(bumped.old)
             ));
         }
-        let names = named(&top, &dependent, &bumped);
+        let mut names = named_in_wit(&top, &dependent, &bumped);
+        names.extend(named_in_rust(&top, extension_of(&dependent.wit), &bumped));
         if !names.is_empty() {
             let next = if movable.is_empty() {
                 "check these".to_owned()

@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use semver::Version;
 use wit_parser::{PackageName, Type, TypeDefKind, TypeId, TypeOwner};
 
 use crate::depends::{self, package_of};
+use crate::uses::{self, OutOfRange, Uses};
 use crate::{Catalog, Validator, WitPackage, events, history, parse_text, wit_files};
 
 const SMALLEST_RECORD: usize = 2;
@@ -19,6 +21,12 @@ pub struct Repeated {
 pub struct StalePin {
     pub wanted: String,
     pub installed: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unmet {
+    pub out: OutOfRange,
+    pub optional: bool,
 }
 
 pub fn undocumented(wit: &WitPackage) -> anyhow::Result<Vec<String>> {
@@ -154,31 +162,51 @@ fn installed(dirs: &[&Path]) -> anyhow::Result<Vec<PackageName>> {
     Ok(have)
 }
 
+fn versions<'a>(have: &'a [PackageName], package: &str) -> Vec<&'a Version> {
+    have.iter()
+        .filter(|installed| package_of(installed) == package)
+        .filter_map(|installed| installed.version.as_ref())
+        .collect()
+}
+
+pub fn unmet_ranges(path: &Path, text: &str, installed_in: &[&Path]) -> anyhow::Result<Vec<Unmet>> {
+    let declared = Uses::beside(path)?;
+    let optional = uses::optional_in(path, text)?;
+    let have = installed(installed_in)?;
+    let unmet = declared.packages().filter_map(|package| {
+        let range = declared.range(package)?;
+        let optional = optional.iter().any(|each| each == package);
+        let versions = versions(&have, package);
+        if versions.iter().any(|version| range.holds(version)) || optional && versions.is_empty() {
+            return None;
+        }
+        Some(Unmet {
+            out: OutOfRange::new(package, range, versions.into_iter().max()),
+            optional,
+        })
+    });
+    Ok(unmet.collect())
+}
+
 pub fn stale_pins(path: &Path, installed_in: &[&Path]) -> anyhow::Result<Vec<StalePin>> {
     let text = std::fs::read_to_string(path)?;
     let main = parse_text(path, &text)?;
     let have = installed(installed_in)?;
+    let ranges = Uses::beside(path)?;
     let mut stale = Vec::new();
     for wanted in main.main.foreign_deps.keys() {
         let Some(version) = &wanted.version else {
             continue;
         };
         let package = package_of(wanted);
-        let same: Vec<&PackageName> = have
+        if ranges.range(&package).is_some() {
+            continue;
+        }
+        let same = versions(&have, &package);
+        let fits = same
             .iter()
-            .filter(|installed| package_of(installed) == package)
-            .collect();
-        let fits = same.iter().any(|installed| {
-            installed
-                .version
-                .as_ref()
-                .is_some_and(|installed| depends::caret(version, installed))
-        });
-        let newest = same
-            .iter()
-            .filter_map(|installed| installed.version.as_ref())
-            .max();
-        if let (false, Some(newest)) = (fits, newest) {
+            .any(|installed| depends::caret(version, installed));
+        if let (false, Some(newest)) = (fits, same.iter().max()) {
             stale.push(StalePin {
                 wanted: format!("{package}@{version}"),
                 installed: newest.to_string(),

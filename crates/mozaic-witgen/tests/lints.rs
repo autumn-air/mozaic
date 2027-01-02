@@ -2,7 +2,7 @@ use std::path::Path;
 
 use mozaic_witgen::WitPackage;
 use mozaic_witgen::lints::{
-    Repeated, StalePin, breaking, changed, repeated_records, stale_pins, undocumented,
+    Repeated, StalePin, breaking, changed, repeated_records, stale_pins, undocumented, unmet_ranges,
 };
 
 const PORTS: &str = "
@@ -551,4 +551,63 @@ fn a_pin_the_installed_version_no_longer_fits_is_stale() {
     );
     assert_eq!(pinned("0.6.0"), []);
     assert_eq!(pinned("0.6.2"), []);
+}
+
+fn with_range(range: &str, wit: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let mine = tempfile::tempdir().unwrap();
+    write(mine.path(), "mozaic.toml", &format!("[uses]\n{range}\n"));
+    let path = write(mine.path(), "mine.wit", wit);
+    (mine, path)
+}
+
+#[test]
+fn a_pin_of_a_package_with_a_range_is_never_stale() {
+    let installed = tempfile::tempdir().unwrap();
+    for name in ["terminal", "web"] {
+        write(
+            installed.path(),
+            &format!("{name}.wit"),
+            &format!("package t:{name}@0.6.2; interface facts {{ record cleared {{ at: u64 }} }}"),
+        );
+    }
+    let wit = "package t:mine@0.1.0; world uses { import t:terminal/facts@0.5.0; import t:web/facts@0.5.0; }";
+    for range in [">=0.5, <0.7", ">=0.5, <0.6"] {
+        let (_mine, path) = with_range(&format!("\"t:terminal\" = \"{range}\""), wit);
+        assert_eq!(
+            stale_pins(&path, &[installed.path()]).unwrap(),
+            [StalePin {
+                wanted: "t:web@0.5.0".into(),
+                installed: "0.6.2".into(),
+            }]
+        );
+    }
+}
+
+#[test]
+fn a_range_is_met_by_any_installed_copy_and_otherwise_says_the_newest() {
+    let installed = tempfile::tempdir().unwrap();
+    for version in ["0.14.0", "0.16.0", "0.15.0"] {
+        write(
+            installed.path(),
+            &format!("agent-{version}.wit"),
+            &format!("package t:agent@{version};"),
+        );
+    }
+    let found = |range: &str| {
+        let wit = "package t:mine@0.1.0;";
+        let (_mine, path) = with_range(&format!("\"t:agent\" = \"{range}\""), wit);
+        unmet_ranges(&path, wit, &[installed.path()])
+            .unwrap()
+            .into_iter()
+            .map(|unmet| (unmet.out.to_string(), unmet.optional))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found("0.14"), []);
+    assert_eq!(
+        found("0.13"),
+        [(
+            "it works with t:agent 0.13, and 0.16.0 is installed".to_owned(),
+            false
+        )]
+    );
 }

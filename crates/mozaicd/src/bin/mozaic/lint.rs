@@ -4,7 +4,8 @@ use std::process::ExitCode;
 
 use mozaic_design::check;
 use mozaic_ui::Block;
-use mozaic_witgen::lints::{self, Repeated, StalePin};
+use mozaic_witgen::lints::{self, Repeated, StalePin, Unmet};
+use mozaic_witgen::uses::{self, OutOfRange};
 use mozaic_witgen::{Catalog, Entry, WitPackage};
 use mozaicd::Paths;
 
@@ -18,6 +19,7 @@ pub const DOCS: &str = "docs";
 pub const HELD_RECORDS: &str = "held-records";
 pub const BUMP: &str = "bump";
 pub const PINS: &str = "pins";
+pub const RANGES: &str = "ranges";
 pub const FOLD_TESTS: &str = "fold-tests";
 pub const APPROVALS: &str = "approvals";
 pub const PACKAGE_NAMES: &str = "package-names";
@@ -93,24 +95,30 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     let dirs = wit_dirs(paths)?;
     let own = wit.parent().map(Path::to_path_buf);
     let beside: Vec<&Path> = dirs.iter().chain(&own).map(PathBuf::as_path).collect();
-    let current =
-        WitPackage::load_text_beside(&wit, &text, &beside).map_err(|error| format!("{error:#}"))?;
+    let current = match WitPackage::load_text_beside(&wit, &text, &beside) {
+        Ok(current) => Some(current),
+        Err(error) if error.is::<OutOfRange>() => None,
+        Err(error) => return Err(wit_error(error)),
+    };
     let source = Source {
         path: &wit,
         text: &text,
     };
     let mut found = Vec::new();
-    found.extend(undocumented(&source, &current)?);
-    found.extend(repeated(&source, &current)?);
-    found.extend(unbumped(folder, &source, &current, &beside)?);
-    found.extend(unoffered(folder, &source, &current, paths)?);
-    found.extend(risks(folder, &current)?);
+    if let Some(current) = &current {
+        found.extend(undocumented(&source, current)?);
+        found.extend(repeated(&source, current)?);
+        found.extend(unbumped(folder, &source, current, &beside)?);
+        found.extend(unoffered(folder, &source, current, paths)?);
+        found.extend(risks(folder, current)?);
+    }
     let installed: Vec<&Path> = beside
         .iter()
         .copied()
         .filter(|dir| !dir.ends_with(HISTORY))
         .collect();
     found.extend(stale(&source, &installed)?);
+    found.extend(unmet(&source, &installed)?);
     let code = Code::read(folder)?;
     found.extend(code.hand_built_envelopes());
     found.extend(code.approving_tests());
@@ -363,7 +371,7 @@ fn unbumped(
     }
     let old = match WitPackage::load_text_beside(source.path, &head, beside) {
         Ok(old) => old,
-        Err(_) if !same => return Ok(None),
+        Err(error) if !same || error.is::<OutOfRange>() => return Ok(None),
         Err(error) => return Err(wit_error(error)),
     };
     let changed = if same {
@@ -556,6 +564,48 @@ fn stale(source: &Source, installed: &[&Path]) -> Result<Vec<Finding>, String> {
             source.finding(PINS, message, &pinned)
         })
         .collect())
+}
+
+fn unmet(source: &Source, installed: &[&Path]) -> Result<Vec<Finding>, String> {
+    let unmet = lints::unmet_ranges(source.path, source.text, installed).map_err(wit_error)?;
+    let Some(manifest) = uses::manifest_beside(source.path).filter(|_| !unmet.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let text = read(&manifest)?;
+    Ok(unmet
+        .into_iter()
+        .map(|each| Finding {
+            lint: RANGES,
+            at: uses::declared_at(&text, &each.out.package).and_then(|(line, column)| {
+                Some(Location {
+                    file: manifest.display().to_string(),
+                    line: u32::try_from(line).ok()?,
+                    column: u32::try_from(column).ok()?,
+                })
+            }),
+            message: unmet_message(&each),
+        })
+        .collect())
+}
+
+fn unmet_message(Unmet { out, optional }: &Unmet) -> String {
+    let OutOfRange {
+        package,
+        range,
+        found,
+    } = out;
+    let says = format!("this says it works with `{package}` {range}");
+    let Some(found) = found else {
+        return format!("{says}, which isn't installed, so it's turned off");
+    };
+    let result = if *optional {
+        "parts that use it may not work"
+    } else {
+        "it's turned off beside it"
+    };
+    format!(
+        "{says}, but {found} is installed, so {result}; check it against {found}, then widen the range"
+    )
 }
 
 struct RustFile {
@@ -901,6 +951,126 @@ mod tests {
             needs("2.0.0", "1.5.0")
         );
         assert_eq!(unbumped_after(&[&stable], &at("@2.0.0", "when: u64")), None);
+    }
+
+    fn ranged(worlds: &str, range: &str, kept: Option<&str>) -> Vec<Finding> {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), &repo());
+        let yours = paths.your_extensions();
+        let put = |path: &str, text: &str| {
+            let path = yours.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let agent = |version: &str| {
+            format!(
+                "/// Agents.\npackage me:agent@{version};\n\ninterface facts {{\n  /// One began.\n  record began {{\n    id: string,\n  }}\n}}\n"
+            )
+        };
+        put("agent/wit/agent.wit", &agent("0.15.0"));
+        if let Some(version) = kept {
+            put(
+                &format!("agent/wit/history/agent@{version}.wit"),
+                &agent(version),
+            );
+        }
+        put(
+            "queue/wit/queue.wit",
+            &format!("/// Queues.\npackage me:queue@0.1.0;\n\n{worlds}"),
+        );
+        put(
+            "queue/mozaic.toml",
+            &format!("# beside me:agent\n\n[uses]\nmozaic = \">=99\"\n{range}\n"),
+        );
+        lint(&yours.join("queue"), &paths).unwrap()
+    }
+
+    const NEEDS_AGENT: &str = "world uses {\n  import me:agent/facts@0.13.0;\n}\n";
+    const TWO_MINORS: &str = "\"me:agent\" = \">=0.13, <0.15\"";
+
+    #[test]
+    fn a_range_nothing_installed_is_in_is_found_at_its_line_in_the_manifest() {
+        for kept in [None, Some("0.13.0")] {
+            let found = ranged(NEEDS_AGENT, TWO_MINORS, kept);
+            assert_eq!(lines(&found), [(RANGES, 5)], "{kept:?}");
+            let at = found[0].at.as_ref().unwrap();
+            assert!(at.file.ends_with("queue/mozaic.toml"), "{}", at.file);
+            assert_eq!(at.column, 1);
+            assert_eq!(
+                found[0].message,
+                "this says it works with `me:agent` >=0.13, <0.15, but 0.15.0 is installed, so it's turned off beside it; check it against 0.15.0, then widen the range"
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_a_package_it_can_do_without_is_out_of_doesnt_say_its_turned_off() {
+        let worlds = NEEDS_AGENT.replace("world uses", "world optional");
+        let found = ranged(&worlds, TWO_MINORS, None);
+        assert_eq!(lines(&found), [(RANGES, 5)]);
+        assert_eq!(
+            found[0].message,
+            "this says it works with `me:agent` >=0.13, <0.15, but 0.15.0 is installed, so parts that use it may not work; check it against 0.15.0, then widen the range"
+        );
+        let gone = (
+            worlds.replace("me:agent", "me:gone"),
+            TWO_MINORS.replace("me:agent", "me:gone"),
+        );
+        assert!(ranged(&gone.0, &gone.1, None).is_empty());
+    }
+
+    #[test]
+    fn a_range_on_a_package_that_isnt_installed_says_so_at_its_line() {
+        let found = ranged(
+            &NEEDS_AGENT.replace("me:agent", "me:gone"),
+            &TWO_MINORS.replace("me:agent", "me:gone"),
+            None,
+        );
+        assert_eq!(lines(&found), [(RANGES, 5)]);
+        assert_eq!(
+            found[0].message,
+            "this says it works with `me:gone` >=0.13, <0.15, which isn't installed, so it's turned off"
+        );
+    }
+
+    #[test]
+    fn a_range_the_installed_version_is_in_has_nothing_to_find() {
+        let found = ranged(NEEDS_AGENT, "\"me:agent\" = \">=0.13, <0.16\"", None);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_last_commit_that_needed_what_is_now_out_of_range_doesnt_stop_lint() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = tempfile::tempdir().unwrap();
+        let put = |path: &Path, text: &str| std::fs::write(path, text).unwrap();
+        put(
+            &agents.path().join("agent.wit"),
+            "package me:agent@0.15.0;\ninterface facts { record began { id: string } }\n",
+        );
+        put(
+            &dir.path().join(MANIFEST),
+            &format!("[uses]\n{TWO_MINORS}\n"),
+        );
+        let path = dir.path().join("notes.wit");
+        let needed = format!("{NOTES_WIT}{NEEDS_AGENT}");
+        git(dir.path(), &["init", "-q"]);
+        for committed in [NOTES_WIT, &needed] {
+            put(&path, committed);
+            git(dir.path(), &["add", "."]);
+            git(dir.path(), &["commit", "-q", "-m", "commit"]);
+        }
+        let optional = needed.replace("world uses", "world optional");
+        let beside = [agents.path()];
+        let current = WitPackage::load_text_beside(&path, &optional, &beside).unwrap();
+        let source = Source {
+            path: &path,
+            text: &optional,
+        };
+        assert_eq!(
+            unbumped(dir.path(), &source, &current, &beside).unwrap(),
+            None
+        );
     }
 
     #[test]
