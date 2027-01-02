@@ -24,5 +24,8 @@ fn unused(trash: &Path, name: &str) -> PathBuf {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    trash.join(format!("{name} {stamp}"))
+    (stamp..)
+        .map(|stamp| trash.join(format!("{name} {stamp}")))
+        .find(|stamped| !stamped.exists())
+        .unwrap_or(plain)
 }

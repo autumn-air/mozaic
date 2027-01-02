@@ -272,7 +272,7 @@ fn tables_head(docs: &str) -> String {
     format!(
         "# Tables a mozaic.toml can hold
 
-Each is a record in Mozaic's `wit/ui.wit`, named in its `interface tables`, and written as it's named here, such as `[[item]]`. Mozaic checks every table against its record when the extension loads and says what's wrong. A field typed `request-name`, `query-name`, `setting-name`, or `bool-setting` names one of the extension's own, and the load says when it doesn't. Mozaic reads `[settings]`, `[[section]]`, `[[tool]]`, `[[preset]]`, `not-tools`, `icon`, `color`, and `budgets` itself; {docs}/reference.md has them.
+Each is a record in Mozaic's `wit/ui.wit`, named in its `interface tables`, and written as it's named here, such as `[[item]]`. Mozaic checks every table against its record when the extension loads and says what's wrong. A field typed `request-name`, `query-name`, `setting-name`, or `bool-setting` names one of the extension's own, and the load says when it doesn't. Mozaic reads `[settings]`, `[uses]`, `[[section]]`, `[[tool]]`, `[[preset]]`, `not-tools`, `icon`, `color`, and `budgets` itself; {docs}/reference.md has them.
 "
     )
 }

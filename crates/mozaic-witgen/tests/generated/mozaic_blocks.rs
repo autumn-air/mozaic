@@ -4,31 +4,33 @@ use serde::{Deserialize, Serialize};
 pub type BlockId = String;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct Block {
     pub block: BlockId,
     pub command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(tag = "_tag", rename_all = "camelCase")]
 pub enum RunError {
     SessionBusy,
     Rejected { value: String },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockStarted {
     pub block: BlockId,
     pub command: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct BlockExited {
     pub block: BlockId,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     pub duration_ms: U64,
 }
@@ -143,21 +145,21 @@ pub mod v0_1_0 {
     pub type BlockId = String;
 
     #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-    #[serde(tag = "_tag", rename_all = "camelCase", deny_unknown_fields)]
+    #[serde(tag = "_tag", rename_all = "camelCase")]
     pub enum RunError {
         SessionBusy,
         Rejected { value: String },
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    #[serde(rename_all = "camelCase")]
     pub struct BlockStarted {
         pub command: String,
         pub block: BlockId,
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    #[serde(rename_all = "camelCase")]
     pub struct BlockExited {
         pub block: BlockId,
         pub exit_code: i32,

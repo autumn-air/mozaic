@@ -124,6 +124,7 @@ fn refused<T>(reply: WitResult<T, String>) -> String {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn drawing_beside_a_terminal_opens_a_bare_diagram_panel_of_its_graph() {
     let rig = rig();
     assert_eq!(
@@ -153,6 +154,7 @@ fn drawing_beside_a_terminal_opens_a_bare_diagram_panel_of_its_graph() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn drawing_again_under_its_name_changes_it_in_place_and_keeps_moved_shapes() {
     let rig = rig();
     on_canvas(&rig);
@@ -183,6 +185,7 @@ fn drawing_again_under_its_name_changes_it_in_place_and_keeps_moved_shapes() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_diagram_in_another_workspace_is_not_drawn_over() {
     let rig = rig();
     on_canvas(&rig);
@@ -197,6 +200,7 @@ fn a_diagram_in_another_workspace_is_not_drawn_over() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_drawing_that_does_not_hold_together_is_refused_with_where() {
     let rig = rig();
     let mut loose = flow("Flow");
@@ -209,6 +213,7 @@ fn a_drawing_that_does_not_hold_together_is_refused_with_where() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn reading_answers_the_workspaces_diagrams_with_moved_shapes() {
     let rig = rig();
     on_canvas(&rig);
@@ -247,6 +252,7 @@ fn reading_answers_the_workspaces_diagrams_with_moved_shapes() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn moving_a_shape_that_is_not_there_or_on_an_empty_panel_is_refused() {
     let rig = rig();
     let empty = MoveShape {
@@ -277,6 +283,7 @@ fn moving_a_shape_that_is_not_there_or_on_an_empty_panel_is_refused() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn the_editors_requests_add_connect_reshape_relabel_and_delete() {
     let rig = rig();
     on_canvas(&rig);

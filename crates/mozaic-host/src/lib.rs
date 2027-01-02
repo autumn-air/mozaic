@@ -9,7 +9,7 @@ mod reactors;
 mod service;
 mod watching;
 
-pub use cache::{Cache, Installed};
+pub use cache::{Cache, Installed, Misfit};
 pub use current::CurrentEvent;
 pub use host::{
     Clock, FoldFailed, FoldWarning, Host, Notice, Settings, Spec, SystemClock, Unanswered,
@@ -19,7 +19,7 @@ pub use processes::{
     Launch, ProcessEvent, ProcessOutput, Processes, RunningProcess, SystemProcesses, Tagged,
 };
 pub use reactors::{
-    AnswerCore, Asked, Check, CorePackage, Emitted, Outlets, PutContent, ReactorHost,
+    AnswerCore, Asked, Check, Claim, CorePackage, Emitted, Outlets, PutContent, ReactorHost,
     ReactorNotice, ReactorSpec, ReadContent, ReadSettings, Role, SaveSettings, SendLive,
     SendNotify, ShowPanel, WantedPanel, failed_reply, stderr_log,
 };
