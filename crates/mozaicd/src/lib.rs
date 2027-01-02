@@ -21,7 +21,7 @@ mod watches;
 
 pub use cargo_workspace::{write_extensions_workspace, write_workspace_in};
 pub use core::{Core, Wiring};
-pub use extensions::{BUILDING, unoffered};
+pub use extensions::{BUILDING, check_folder, unoffered};
 pub use installed::downloaded;
 pub use paths::Paths;
 pub use server::{AlreadyRunning, serve};

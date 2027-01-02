@@ -22,6 +22,7 @@ const PICTURES: &str = "screenshots/";
 struct Committed {
     path: String,
     link: bool,
+    hidden_by: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -153,23 +154,47 @@ impl Source {
                     .to_owned(),
             );
         }
+        let files: Vec<Committed> = git(&["ls-files", "-v", "--stage", "-z"])?
+            .split('\0')
+            .filter_map(committed)
+            .collect();
+        refuse_hidden(&files)?;
         Ok(Source {
             folder: real,
             repo,
             commit: git(&["rev-parse", "HEAD"])?,
-            files: git(&["ls-files", "--stage", "-z"])?
-                .split('\0')
-                .filter_map(committed)
-                .collect(),
+            files,
         })
     }
 }
 
 fn committed(line: &str) -> Option<Committed> {
     let (about, path) = line.split_once('\t')?;
+    let (mark, about) = about.split_once(' ')?;
     Some(Committed {
         path: path.to_owned(),
         link: about.starts_with(LINK),
+        hidden_by: hidden_by(mark),
+    })
+}
+
+fn hidden_by(mark: &str) -> Option<&'static str> {
+    match mark {
+        "S" | "s" => Some("skip-worktree"),
+        _ if mark.starts_with(|one: char| one.is_ascii_lowercase()) => Some("assume-unchanged"),
+        _ => None,
+    }
+}
+
+fn refuse_hidden(files: &[Committed]) -> Result<(), String> {
+    let hidden = files
+        .iter()
+        .find_map(|file| Some((&file.path, file.hidden_by?)));
+    hidden.map_or(Ok(()), |(path, flag)| {
+        Err(format!(
+            "git was told to hide changes to {path}; run git update-index --no-{flag} {}, then commit what changed",
+            shell_word(Path::new(path))
+        ))
     })
 }
 
@@ -197,7 +222,7 @@ fn from_built(built: &Path) -> Result<Held, String> {
 }
 
 fn add_committed(files: &mut Held, source: &Source) -> Result<(), String> {
-    for Committed { path, link } in &source.files {
+    for Committed { path, link, .. } in &source.files {
         if !matches!(
             Kind::of(path),
             Some(Kind::History | Kind::Words | Kind::Picture)
@@ -275,7 +300,7 @@ fn packed(
     stays_here(&files, here)?;
     let archive = package::archived(&files)?;
     let release = Release::of(&files, &source.repo, &source.commit, &archive)?;
-    let asked = Asked {
+    let asked = Asked::Release {
         repo: release.repo.clone(),
         tag: release.tag(),
     };
@@ -283,7 +308,14 @@ fn packed(
         description: release.written()?,
         archive,
     };
-    package::verify(&paths.builtins, &asked, &made, temporary()?.path())?;
+    let opened = temporary()?;
+    package::verify(
+        paths,
+        &asked,
+        &made,
+        &opened.path().join("files"),
+        &opened.path().join("compiled"),
+    )?;
     let folder = into.map_or_else(|| usual_folder(paths, &release), Path::to_path_buf);
     write(&folder, &made)?;
     Ok(Packed {

@@ -10,7 +10,7 @@ use crate::forget;
 use crate::pins;
 use crate::review::{Review, review, shown};
 use crate::source::{self, Source};
-use crate::{git, prompt};
+use crate::{git, prebuilt, prompt, staging};
 
 const YES: &str = "--yes";
 const REV: &str = "--rev";
@@ -33,14 +33,14 @@ impl Drop for Staged {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Given<'a> {
-    what: &'a str,
-    yes: bool,
-    build: bool,
-    rev: Option<&'a str>,
+pub struct Given<'a> {
+    pub what: &'a str,
+    pub yes: bool,
+    pub build: bool,
+    pub rev: Option<&'a str>,
 }
 
-fn given(args: &[String]) -> Result<Given<'_>, String> {
+pub fn given(args: &[String]) -> Result<Given<'_>, String> {
     let mut what = None;
     let mut yes = false;
     let mut build = false;
@@ -142,43 +142,63 @@ pub fn reviewed(paths: &Paths, folder: &Path) -> Result<Review, String> {
     review(folder, &dirs)
 }
 
-fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
+pub fn defined(paths: &Paths, folder: &Path) -> Result<pins::Definitions, String> {
     let dirs = wit_dirs(paths)?;
     let dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     pins::definitions(folder, &dirs)
 }
 
+pub struct Confirmed {
+    pub tools: pins::Definitions,
+    pub notes: Vec<String>,
+}
+
+impl Confirmed {
+    pub fn of(
+        defined: Result<pins::Definitions, String>,
+        before: &pins::Definitions,
+        name: &str,
+        seen: bool,
+    ) -> Self {
+        let now = match defined {
+            Ok(now) => now,
+            Err(problem) => {
+                return Confirmed {
+                    tools: pins::Definitions::new(),
+                    notes: vec![format!(
+                        "your agent doesn't see these tools until you confirm them: {problem}"
+                    )],
+                };
+            }
+        };
+        if seen {
+            return Confirmed {
+                tools: now,
+                notes: Vec::new(),
+            };
+        }
+        let tools = pins::seen(before, now.clone());
+        let notes = now
+            .keys()
+            .filter(|key| !tools.contains_key(*key))
+            .filter_map(|key| pins::engine(key))
+            .map(|language| waiting(name, language))
+            .collect();
+        Confirmed { tools, notes }
+    }
+}
+
 fn confirm_tools(paths: &Paths, folder: &Path, package: &str, seen: bool) -> Result<(), String> {
-    let definitions = defined(paths, folder).unwrap_or_else(|problem| {
-        println!("your agent doesn't see these tools until you confirm them: {problem}");
-        pins::Definitions::new()
-    });
-    pins::pin(folder, &kept_engines(folder, package, definitions, seen))
-}
-
-fn kept_engines(
-    folder: &Path,
-    package: &str,
-    now: pins::Definitions,
-    seen: bool,
-) -> pins::Definitions {
-    if seen {
-        return now;
-    }
     let before = pins::pinned(folder).ok().flatten().unwrap_or_default();
-    let kept = pins::seen(&before, now.clone());
-    for language in now
-        .keys()
-        .filter(|key| !kept.contains_key(*key))
-        .filter_map(|key| pins::engine(key))
-    {
-        println!("{}", waiting(folder, package, language));
+    let name = installed::named(folder, package);
+    let Confirmed { tools, notes } = Confirmed::of(defined(paths, folder), &before, name, seen);
+    for note in notes {
+        println!("{note}");
     }
-    kept
+    pins::pin(folder, &tools)
 }
 
-fn waiting(folder: &Path, package: &str, language: &str) -> String {
-    let name = installed::named(folder, package);
+fn waiting(name: &str, language: &str) -> String {
     format!(
         "scripts can't run on the {language} engine until you run mozaic ext tools {name} in a terminal of your own"
     )
@@ -264,11 +284,14 @@ pub fn agreed(yes: bool, question: &str, otherwise: &str) -> bool {
     false
 }
 
-fn rev_flag(rev: Option<&str>) -> String {
+pub fn rev_flag(rev: Option<&str>) -> String {
     rev.map_or_else(String::new, |rev| format!(" --rev {rev}"))
 }
 
 pub fn add(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|arg| arg == prebuilt::PREBUILT) {
+        return prebuilt::add(args);
+    }
     let Given {
         what: url,
         yes,
@@ -290,6 +313,7 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
             package.name
         ));
     }
+    refuse_downloaded(&paths, &package.name)?;
     print!("{}", source::shown(&source));
     if !agreed(
         yes || build,
@@ -324,6 +348,16 @@ pub fn add(args: &[String]) -> Result<ExitCode, String> {
         source::short(&source.sha)
     );
     Ok(ExitCode::SUCCESS)
+}
+
+pub fn refuse_downloaded(paths: &Paths, package: &str) -> Result<(), String> {
+    let all = installed::downloads(paths)?;
+    if all.iter().any(|download| download.name == package) {
+        return Err(format!(
+            "{package} is installed already; mozaic ext update {package} takes in its changes"
+        ));
+    }
+    Ok(())
 }
 
 fn marked_added(folder: &Path, url: &str) -> Result<(), String> {
@@ -618,7 +652,10 @@ fn remove_found(
         _ => {
             let into = match found {
                 Found::Yours(folder) => mozaicd::trashed(paths, folder, name)?,
-                Found::Download(download) => download.trash(paths)?,
+                Found::Download(download) => {
+                    let _alone = staging::alone_with(&download.folder, staging::WAIT)?;
+                    download.trash(paths)?
+                }
             };
             println!("removed {name}: it's in the Trash as {into}, and {after}");
         }
@@ -639,9 +676,10 @@ mod tests {
 
     #[test]
     fn an_engine_that_waits_is_named_for_the_command_that_reaches_it() {
-        let yours = waiting(Path::new("/c/extensions/git"), "kim:git", "lines");
+        let named = |folder: &str| waiting(installed::named(Path::new(folder), "kim:git"), "lines");
+        let yours = named("/c/extensions/git");
         assert!(yours.contains("mozaic ext tools git in"), "{yours}");
-        let theirs = waiting(Path::new("/d/installed/kim-git"), "kim:git", "lines");
+        let theirs = named("/d/installed/kim-git");
         assert!(theirs.contains("mozaic ext tools kim:git in"), "{theirs}");
     }
 
@@ -989,6 +1027,27 @@ mod tests {
                 .exists()
         );
         assert!(data.exists());
+    }
+
+    #[test]
+    fn removing_a_download_waits_for_another_command_to_finish_changing_downloads() {
+        let home = home();
+        let folder = downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        downloads::waits_its_turn(&home.paths.data, || {
+            remove_in(&home.paths, "queue", false, |_, _| true).unwrap();
+        });
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn what_is_downloaded_already_isnt_added_from_source() {
+        let home = home();
+        downloads::installed(&home.paths.data, "kim:queue", "0.3.0");
+        assert_eq!(
+            refuse_downloaded(&home.paths, "kim:queue").unwrap_err(),
+            "kim:queue is installed already; mozaic ext update kim:queue takes in its changes"
+        );
+        assert_eq!(refuse_downloaded(&home.paths, "me:queue"), Ok(()));
     }
 
     #[test]

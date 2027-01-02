@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use serde_json::json;
 
@@ -68,4 +69,14 @@ pub fn git(folder: &Path, args: &[&str]) {
         }
     }
     assert!(command.status().unwrap().success());
+}
+
+pub fn waits_its_turn(data: &Path, change: impl FnOnce() + Send) {
+    let changing = crate::staging::alone(&data.join("installed"), Duration::ZERO).unwrap();
+    std::thread::scope(|scope| {
+        let change = scope.spawn(change);
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(!change.is_finished());
+        drop(changing);
+    });
 }

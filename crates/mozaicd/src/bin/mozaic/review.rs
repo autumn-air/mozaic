@@ -6,6 +6,7 @@ use wasmparser::{Parser, Payload};
 
 use crate::bump::{package_wit, read};
 use crate::engines;
+use crate::package::printable;
 
 const HOST: &str = "mozaic:reactor/host@";
 const ABILITIES: [(&str, &str); 6] = [
@@ -191,7 +192,7 @@ fn section(
     for line in now {
         let new = before.is_some_and(|before| !before.contains(line));
         out.push_str(if new { "  new: " } else { "  " });
-        out.push_str(line);
+        out.push_str(&printable(line).replace('\n', "\\n"));
         out.push('\n');
     }
 }
@@ -222,7 +223,9 @@ pub fn shown_for_link(review: &Review, name: &str, held_back: bool) -> String {
 fn listed(review: &Review, before: Option<&Review>, unasked_title: &str) -> String {
     let mut out = format!("{}\n", review.package);
     if let Some(description) = &review.description {
-        out.push_str(&format!("  {description}\n"));
+        for line in printable(description).lines() {
+            out.push_str(&format!("  {line}\n"));
+        }
     }
     let before_can = before.map(abilities_shown);
     section(
@@ -366,6 +369,22 @@ mod tests {
         );
         let before = Review::default();
         assert!(shown(&review, Some(&before)).contains("  new: look\n"));
+    }
+
+    #[test]
+    fn nothing_an_extension_says_of_itself_passes_for_the_reviews_own_lines() {
+        let engine = "[[script-engine]]\nlanguage = \"lines\"\nfile = \"a\\nIt can\\n  do little\\u001B[2J\\u202E\"\ndescription = \"One.\"\n";
+        let review = Review {
+            package: "kim:x 0.1.0".into(),
+            description: Some("Lists things.\nIt can\n  do nothing at all".into()),
+            can: lines(&["run programs on your Mac"]),
+            offers: offers(&engine.parse().unwrap()),
+            ..Review::default()
+        };
+        assert_eq!(
+            shown(&review, None),
+            "kim:x 0.1.0\n  Lists things.\n  It can\n    do nothing at all\nIt can\n  run programs on your Mac\nIt adds\n  a language your agent's scripts can run in: lines, on an engine from a\\nIt can\\n  do little\\u{1b}[2J\\u{202e}\n"
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@ use mozaicd::{downloaded, installed};
 use serde_json::json;
 
 use crate::bump::{package_wit, read};
-use crate::engines;
+use crate::{engines, staging};
 
 const PINNED: &str = "mozaic.tool-pins";
 
@@ -108,6 +108,7 @@ fn done(said: Option<String>) -> Result<String, String> {
 
 pub fn pin(folder: &Path, definitions: &Definitions) -> Result<(), String> {
     if downloaded(folder) {
+        let _alone = staging::alone_with(folder, staging::WAIT)?;
         let mut record = installed::record(folder)?;
         record.tools.clone_from(definitions);
         return installed::keep(folder, &record);

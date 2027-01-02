@@ -49,16 +49,20 @@ struct Made {
     archive: Vec<u8>,
 }
 
+fn at(repo: &str, tag: &str) -> Asked {
+    Asked::Release {
+        repo: repo.to_owned(),
+        tag: tag.to_owned(),
+    }
+}
+
 fn made(held: &Held) -> Made {
     let archive = archived(held).unwrap();
     let release = Release::of(held, REPO, COMMIT, &archive)
         .unwrap_or_else(|_| Release::of(&good(), REPO, COMMIT, &archive).unwrap());
     Made {
         dir: tempfile::tempdir().unwrap(),
-        asked: Asked {
-            repo: REPO.to_owned(),
-            tag: "v0.3.0".to_owned(),
-        },
+        asked: at(REPO, "v0.3.0"),
         release: Release {
             files: listed(held),
             ..release
@@ -88,7 +92,7 @@ impl Made {
             description: description.to_vec(),
             archive: self.archive.clone(),
         };
-        verify(&self.builtins(), &self.asked, &files, &self.opened())
+        examined(&self.builtins(), &self.asked, &files, &self.opened())
     }
 
     fn checked(&self) -> Result<Release, String> {
@@ -194,14 +198,14 @@ fn every_form_of_a_github_address_becomes_one() {
 #[test]
 fn rule_1_the_address_and_the_tag_are_plain() {
     let mut elsewhere = made(&good());
-    elsewhere.asked.repo = "https://gitlab.com/kim/github-prs".to_owned();
+    elsewhere.asked = at("https://gitlab.com/kim/github-prs", "v0.3.0");
     assert_eq!(
         elsewhere.refused(),
         "its address isn't a GitHub repository's, such as https://github.com/kim/github-prs"
     );
     for tag in ["", "v1/../../x", "v1?x", "v1 2", "v1%2e"] {
         let mut made = made(&good());
-        made.asked.tag = tag.to_owned();
+        made.asked = at(REPO, tag);
         assert_eq!(
             made.refused(),
             "a release's tag holds only letters, digits, and ._+/-, without ..",
@@ -554,13 +558,13 @@ fn rule_10_it_isnt_one_mozaic_ships_or_named_as_mozaics_own() {
 #[test]
 fn a_refusal_names_the_release_and_never_a_control_character() {
     let mut made = made(&good());
-    made.asked.repo = "git@github.com:kim/github-prs.git".to_owned();
+    made.asked = at("git@github.com:kim/github-prs.git", "v0.3.0");
     made.archive.push(0);
     assert_eq!(
         made.checked().err().unwrap(),
         "https://github.com/kim/github-prs's release v0.3.0 can't be installed: its mozaic-extension.tar.gz isn't the one its mozaic-extension.json describes"
     );
-    made.asked.tag = "v1\u{1b}[2J".to_owned();
+    made.asked = at(REPO, "v1\u{1b}[2J");
     assert!(!made.checked().err().unwrap().contains('\u{1b}'));
 }
 
@@ -583,4 +587,76 @@ fn an_archive_says_nothing_of_who_made_it_or_when() {
     }
     assert!(names.is_sorted(), "{names:?}");
     assert_eq!(names.len(), good().len());
+}
+
+#[test]
+fn a_release_in_a_folder_may_name_any_repository() {
+    let mut made = made(&good());
+    made.asked = Asked::Folder(PathBuf::from("/tmp/packed"));
+    assert!(made.checked().is_ok());
+    made.archive.push(0);
+    assert_eq!(
+        made.checked().unwrap_err(),
+        "the release in /tmp/packed can't be installed: its mozaic-extension.tar.gz isn't the one its mozaic-extension.json describes"
+    );
+}
+
+#[test]
+fn rule_11_it_would_load_in_this_mozaic() {
+    let held = |manifest: &str| -> Held {
+        let wit = "package kim:github-prs@0.3.0;\n";
+        [("mozaic.toml", manifest), ("wit/github-prs.wit", wit)]
+            .into_iter()
+            .map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec()))
+            .collect()
+    };
+    let verified = |manifest: &str| {
+        let made = made(&held(manifest));
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let paths = Paths {
+            builtins: made.builtins(),
+            ..Paths::under(made.dir.path(), &repo)
+        };
+        std::fs::create_dir_all(&paths.builtins).unwrap();
+        let files = Files {
+            description: made.release.written().unwrap(),
+            archive: made.archive.clone(),
+        };
+        let compiled = made.dir.path().join("compiled");
+        verify(&paths, &made.asked, &files, &made.opened(), &compiled)
+    };
+    assert!(verified("").is_ok());
+    assert!(reason(verified("brand-new = true\n")).contains("unknown field `brand-new`"));
+}
+
+#[test]
+fn files_that_changed_after_they_were_checked_dont_pass() {
+    let made = made(&good());
+    let files = made.checked().unwrap().files;
+    let (folder, about) = (made.opened(), made.opened().join("ABOUT.md"));
+    let holds = || still_holds(&folder, &files);
+    assert_eq!(holds(), Ok(()));
+    std::fs::write(&about, "Something else entirely").unwrap();
+    assert!(
+        holds()
+            .unwrap_err()
+            .contains("changed after they were checked")
+    );
+    std::fs::remove_file(&about).unwrap();
+    assert!(holds().is_err());
+    std::os::unix::fs::symlink("/etc/hosts", &about).unwrap();
+    assert!(holds().unwrap_err().ends_with("isn't a plain file"));
+    std::fs::remove_file(&about).unwrap();
+    std::fs::write(&about, "It lists pull requests.").unwrap();
+    assert_eq!(holds(), Ok(()));
+    std::fs::write(folder.join("screenshots/extra.png"), "x").unwrap();
+    assert!(holds().is_err());
+}
+
+#[test]
+fn what_cant_be_seen_is_written_out() {
+    assert_eq!(
+        printable("It's \"caf\u{e9}\" \\ \u{1b}[2J\u{202e}\u{200b}\r\nok"),
+        "It's \"caf\u{e9}\" \\ \\u{1b}[2J\\u{202e}\\u{200b}\\r\nok"
+    );
 }

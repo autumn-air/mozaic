@@ -1366,21 +1366,23 @@ fn mozaic_apart(root: &Path, args: &[&str]) -> Output {
     apart(command, root)
 }
 
-#[test]
-fn a_committed_theme_packs_into_two_files_that_name_its_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+struct PackedTheme {
+    folder: PathBuf,
+    release: PathBuf,
+    commit: String,
+    said: String,
+}
+
+fn packed_theme(root: &Path) -> PackedTheme {
     std::fs::create_dir_all(root.join("builtins")).unwrap();
     std::fs::create_dir_all(root.join("home")).unwrap();
-    let made = mozaic_apart(&root, &["ext", "new", "ocean", "--template", "theme"]);
-    assert!(
-        made.status.success(),
-        "{}",
-        String::from_utf8_lossy(&made.stderr)
-    );
+    worked(&mozaic_apart(
+        root,
+        &["ext", "new", "ocean", "--template", "theme"],
+    ));
     let folder = root.join("config/extensions/ocean");
     let shown = folder.display().to_string();
-    let pack = || mozaic_apart(&root, &["ext", "pack", &shown]);
+    let pack = || mozaic_apart(root, &["ext", "pack", &shown]);
     let early = pack();
     assert_eq!(early.status.code(), Some(2));
     assert!(
@@ -1388,24 +1390,42 @@ fn a_committed_theme_packs_into_two_files_that_name_its_commit() {
         "{}",
         String::from_utf8_lossy(&early.stderr)
     );
-
     let in_folder = |args: &[&str]| {
         let mut git = Command::new("git");
         git.current_dir(&folder).args(args);
-        let done = apart(git, &root);
-        assert!(done.status.success(), "{done:?}");
-        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+        worked(&apart(git, root)).trim().to_owned()
     };
     in_folder(&["remote", "add", "origin", "git@github.com:kim/ocean.git"]);
-    let commit = in_folder(&["rev-parse", "HEAD"]);
-    let packed = pack();
-    assert!(
-        packed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&packed.stderr)
-    );
-    let release = root.join("data/cache/packed/me-ocean-0.1.0");
-    let said = String::from_utf8_lossy(&packed.stdout);
+    PackedTheme {
+        commit: in_folder(&["rev-parse", "HEAD"]),
+        said: worked(&pack()),
+        release: root.join("data/cache/packed/me-ocean-0.1.0"),
+        folder,
+    }
+}
+
+fn worked(done: &Output) -> String {
+    assert!(done.status.success(), "{done:?}");
+    String::from_utf8_lossy(&done.stdout).into_owned()
+}
+
+fn without_tools(mut command: Command, root: &Path) -> Command {
+    let empty = root.join("no-tools");
+    std::fs::create_dir_all(&empty).unwrap();
+    command.env("PATH", empty);
+    command
+}
+
+#[test]
+fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_rust() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let PackedTheme {
+        folder,
+        release,
+        commit,
+        said,
+    } = packed_theme(&root);
     assert!(
         said.starts_with(&format!("packed me:ocean 0.1.0 at {}\n", &commit[..12])),
         "{said}"
@@ -1427,6 +1447,83 @@ fn a_committed_theme_packs_into_two_files_that_name_its_commit() {
         .filter_map(|file| file["path"].as_str())
         .collect();
     assert_eq!(paths, ["ABOUT.md", "mozaic.toml", "wit/ocean.wit"]);
+
+    let add = |from: &Path, more: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command
+            .args(["ext", "add", "--prebuilt"])
+            .arg(from)
+            .args(more);
+        apart(without_tools(command, &root), &root)
+    };
+    let source = add(&folder, &[]);
+    assert_eq!(source.status.code(), Some(3), "{source:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&source.stderr),
+        format!(
+            "mozaic ext: {} has no prebuilt release Mozaic can install; without --prebuilt, mozaic ext add builds it from source\n",
+            folder.display()
+        )
+    );
+    let yours = add(&release, &["--yes"]);
+    assert_eq!(yours.status.code(), Some(2), "{yours:?}");
+    std::fs::rename(&folder, root.join("ocean")).unwrap();
+    let digest = described["archive"]["sha256"].as_str().unwrap();
+    let asked = add(&release, &[]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.ends_with(&format!(
+            "Run mozaic ext add {} --prebuilt --expect {digest} --yes to add it.\n",
+            release.display()
+        )),
+        "{asked}"
+    );
+    let installed = root.join("data/installed/me-ocean");
+    assert!(!installed.exists());
+    let added = worked(&add(&release, &["--expect", digest, "--yes", "--json"]));
+    assert_eq!(
+        added.lines().last(),
+        Some(&*format!(
+            "{{\"result\":\"added\",\"from\":null,\"to\":\"0.1.0\",\"id\":\"{digest}\",\"link\":null}}"
+        ))
+    );
+    for path in paths {
+        assert!(installed.join(path).is_file(), "{path}");
+    }
+    let list = worked(&mozaic_apart(&root, &["ext", "list"]));
+    assert!(list.contains("me:ocean (downloaded, 0.1.0)"), "{list}");
+    worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
+    assert!(!installed.exists());
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn a_prebuilt_theme_added_while_mozaic_runs_loads_within_a_few_seconds() {
+    let packing = tempfile::tempdir().unwrap();
+    let PackedTheme { release, .. } = packed_theme(&packing.path().canonicalize().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_owned();
+    let builtins = builtins(&root);
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let ocean = |themes: &[serde_json::Value]| themes.iter().any(|theme| theme["id"] == "ocean");
+    assert!(!ocean(&listed(&mut client, 1, "theme").await));
+    let mut add = mozaic_command(&root);
+    add.args(["ext", "add", "--prebuilt", "--yes"])
+        .arg(&release)
+        .env("HOME", root.join("home"))
+        .env("MOZAIC_BUILTINS", root.join("builtins"))
+        .env("MOZAIC_SDK", repo())
+        .env("MOZAIC_WIT", repo().join("wit"));
+    worked(&without_tools(add, &root).output().unwrap());
+    let mut id = 2;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ocean(&listed(&mut client, id, "theme").await) {
+        assert!(Instant::now() < deadline, "the theme never loaded");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        id += 1;
+    }
 }
 
 #[test]

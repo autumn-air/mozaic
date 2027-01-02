@@ -11,7 +11,7 @@ Mozaic keeps what it records on your Mac, in these places. Your agent's own conv
 | `.../content.sqlite` | The content store: what each command printed, text from files you opened, and the larger parts of your agent's work (tool output, tool input, diffs, pictures you attached). It is plain text and pictures, not encrypted. |
 | `.../logs/` | One log file per extension, for what it writes to its error output. |
 | `.../extensions/` | Each extension's own data, in a folder named for it. |
-| `.../installed/` | Extensions someone else built, each in a folder named for its package. |
+| `.../installed/` | Extensions someone else built, each in a folder named for its package. `.records/` in it says where each came from, when you added it, its files, and what you let its tools do. `.staging/` holds one while Mozaic checks it and asks you, and is emptied after. |
 | `.../pty/` | What keeps your shells running when the window is closed. |
 | `.../daemon.lock` | Nothing. The daemon holds it while it runs, so a second one can't start on the same folder. |
 | `.../window/` | The window's own profile: Electron's cookies, storage, and cache, including the session web panels use. |
@@ -43,6 +43,10 @@ An extension gives a kind its first limits with `max-age` and `max-size` in its 
 Compiled extensions in the cache are named for the engine that compiled them. When Mozaic starts, it removes the ones for an older engine, since nothing can use them, and says how many and how much in its log. Mozaic compiles the extension again the next time it loads.
 
 `mozaic storage` shows what is kept, by kind, with sizes and what the next sweep will clear, and `mozaic storage clear-caches` moves compiled extensions that are out of date to the Trash. The log has no such limit today. To clear everything, follow the steps for removing your data below.
+
+## What leaves your Mac when you add one
+
+`mozaic ext add <GitHub link> --prebuilt` downloads two files from GitHub with the `curl` that comes with macOS. GitHub sees your address and which extension you asked for. Mozaic sends no token, no cookie, and nothing about you, and it doesn't read your `.curlrc`. Nothing is downloaded until you run it.
 
 ## Removing an extension
 

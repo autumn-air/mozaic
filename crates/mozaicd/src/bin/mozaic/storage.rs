@@ -636,7 +636,7 @@ fn clear(paths: &Paths, args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
-fn size(bytes: u64) -> String {
+pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     if bytes < 1000 {
         return format!("{bytes} B");
@@ -674,7 +674,7 @@ fn number(value: u64) -> String {
     grouped
 }
 
-fn plural(value: u64, noun: &str) -> String {
+pub fn plural(value: u64, noun: &str) -> String {
     let s = if value == 1 { "" } else { "s" };
     format!("{} {noun}{s}", number(value))
 }

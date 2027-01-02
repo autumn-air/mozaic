@@ -15,6 +15,7 @@ use mozaic_witgen::{
 use semver::Version;
 use serde_json::{Value, json};
 
+use crate::Paths;
 use crate::kit::{BOOL_SETTING, Kit, QUERY, REQUEST, SETTING, UI_WIT};
 use crate::paths::folder_of;
 use crate::settings::{Manifest, layered_settings};
@@ -919,6 +920,39 @@ pub fn check(
         .map_err(|invalid| format!("`{type_name}`'s {what} isn't valid: {invalid}"))
 }
 
+pub fn check_folder(paths: &Paths, root: &Path, compiled: &Path) -> Result<(), String> {
+    check_for(crate::RELEASE, paths, root, compiled)
+}
+
+fn check_for(
+    release: Option<&str>,
+    paths: &Paths,
+    root: &Path,
+    compiled: &Path,
+) -> Result<(), String> {
+    let load = || -> anyhow::Result<Extension> {
+        let builtin_roots = roots(&paths.builtins)?;
+        let (_, never_run) = split_downloads(&paths.installed(), &builtin_roots);
+        let cache = Cache::new(compiled.to_owned(), mozaic_host::engine()?);
+        Loader {
+            cache: &cache,
+            kit: Kit::read(&paths.wit)?,
+            release,
+            shared: wit_sources(&[&paths.wit])?,
+            folders: folders_wit(
+                &builtin_roots,
+                &paths.your_extensions(),
+                &paths.installed(),
+                &never_run,
+            )?,
+        }
+        .load_among_folders(root, Whose::Downloaded)
+    };
+    load().map(drop).map_err(|error| {
+        out_of_range(&error).map_or_else(|| format!("{error:#}"), ToString::to_string)
+    })
+}
+
 pub fn load<'a>(
     builtins: &Path,
     yours: &Path,
@@ -943,24 +977,7 @@ fn load_for<'a>(
     } else {
         Vec::new()
     };
-    let shipped: Vec<String> = builtin_roots
-        .iter()
-        .filter_map(|root| package_in(root))
-        .collect();
-    let (mut to_load, mut never_run) = (Vec::new(), Vec::new());
-    for root in downloads(installed) {
-        match download_problem(&root, &shipped) {
-            Some(problem) => never_run.push((root, problem)),
-            None => to_load.push(root),
-        }
-    }
-    let wits: Vec<PathBuf> = builtin_roots
-        .iter()
-        .map(|root| root.join("wit"))
-        .chain(mozaic_witgen::extension_wit_dirs_beside(yours, installed)?)
-        .filter(|wit| wit.is_dir() && wit.parent().is_some_and(has_manifest))
-        .filter(|wit| !never_run.iter().any(|(root, _)| wit.starts_with(root)))
-        .collect();
+    let (to_load, never_run) = split_downloads(installed, &builtin_roots);
     let mut loaded = Loaded {
         extensions: Vec::new(),
         problems: Vec::new(),
@@ -973,7 +990,7 @@ fn load_for<'a>(
             kit: Kit::read(shared)?,
             release,
             shared: wit_sources(&[shared])?,
-            folders: wit_sources(&wits.iter().map(PathBuf::as_path).collect::<Vec<_>>())?,
+            folders: folders_wit(&builtin_roots, yours, installed, &never_run)?,
         },
     };
     for root in &builtin_roots {
@@ -1010,6 +1027,40 @@ fn load_for<'a>(
         loaded.load(root, Whose::Downloaded);
     }
     Ok(loaded)
+}
+
+fn split_downloads(
+    installed: &Path,
+    builtin_roots: &[PathBuf],
+) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
+    let shipped: Vec<String> = builtin_roots
+        .iter()
+        .filter_map(|root| package_in(root))
+        .collect();
+    let (mut to_load, mut never_run) = (Vec::new(), Vec::new());
+    for root in downloads(installed) {
+        match download_problem(&root, &shipped) {
+            Some(problem) => never_run.push((root, problem)),
+            None => to_load.push(root),
+        }
+    }
+    (to_load, never_run)
+}
+
+fn folders_wit(
+    builtin_roots: &[PathBuf],
+    yours: &Path,
+    installed: &Path,
+    never_run: &[(PathBuf, String)],
+) -> anyhow::Result<Vec<WitSource>> {
+    let wits: Vec<PathBuf> = builtin_roots
+        .iter()
+        .map(|root| root.join("wit"))
+        .chain(mozaic_witgen::extension_wit_dirs_beside(yours, installed)?)
+        .filter(|wit| wit.is_dir() && wit.parent().is_some_and(has_manifest))
+        .filter(|wit| !never_run.iter().any(|(root, _)| wit.starts_with(root)))
+        .collect();
+    wit_sources(&wits.iter().map(PathBuf::as_path).collect::<Vec<_>>())
 }
 
 fn downloads(installed: &Path) -> Vec<PathBuf> {
@@ -3314,6 +3365,125 @@ mod tests {
         let kept = locked(&installed, &|| folders.reload(&running));
         assert_eq!(packages(&kept).len(), 3);
         kept.no_problems();
+    }
+
+    struct Checked {
+        folders: Folders,
+        paths: Paths,
+    }
+
+    impl Checked {
+        fn new() -> Self {
+            let folders = Folders::new();
+            let dir = folders.0.path();
+            let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let paths = Paths {
+                builtins: dir.join("builtins"),
+                ..Paths::under(dir, &repo)
+            };
+            std::fs::create_dir_all(&paths.builtins).unwrap();
+            Checked { folders, paths }
+        }
+
+        fn staged(&self) -> PathBuf {
+            self.folders.0.path().join("staged")
+        }
+
+        fn stage(&self, version: &str, wit: &str, manifest: &str) {
+            written_in(
+                &self.staged(),
+                "queue",
+                &format!("{version}; {wit}"),
+                manifest,
+            );
+        }
+
+        fn check(&self, release: Option<&str>) -> Result<(), String> {
+            let compiled = self.folders.0.path().join("compiled");
+            check_for(release, &self.paths, &self.staged(), &compiled)
+        }
+
+        fn stage_reactor(&self, wat: &str) {
+            let wasm = wat::parse_str(wat).unwrap();
+            std::fs::write(self.staged().join("reactor.wasm"), wasm).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_folder_that_would_load_passes_and_compiles_only_where_it_was_told() {
+        let checked = Checked::new();
+        let cache = checked.paths.folds();
+        std::fs::create_dir_all(&cache).unwrap();
+        let other = cache.join("abc-another0engine00.cwasm");
+        std::fs::write(&other, "").unwrap();
+        checked.stage("0.1.0", PLAIN, "");
+        checked.stage_reactor(include_str!("../../../fixtures/components/reactor.wat"));
+        assert_eq!(checked.check(None), Ok(()));
+        assert!(checked.folders.0.path().join("compiled").is_dir());
+        let held: Vec<PathBuf> = std::fs::read_dir(&cache)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        assert_eq!(held, [other]);
+    }
+
+    #[test]
+    fn a_folder_built_for_a_different_mozaic_or_that_cant_be_read_doesnt_pass() {
+        let checked = Checked::new();
+        checked.stage("0.1.0", PLAIN, "");
+        checked.stage_reactor("(component)");
+        assert_eq!(
+            checked.check(None).unwrap_err(),
+            "its reactor was built for a different Mozaic: no export `handle` found"
+        );
+        checked.stage("0.1.0", PLAIN, "brand-new = true\n");
+        let said = checked.check(None).unwrap_err();
+        assert!(said.contains("unknown field `brand-new`"), "{said}");
+    }
+
+    #[test]
+    fn a_folder_is_checked_against_what_is_installed_and_this_mozaic() {
+        let checked = Checked::new();
+        let agent = checked.paths.builtins.join("agent");
+        written_in(&agent, "agent", &format!("0.15.0; {PROVIDES}"), "");
+        let uses = |range: &str| format!("[uses]\n\"t:agent\" = \"{range}\"\n");
+        checked.stage("0.1.0", LOGS_AGENT, &uses(">=0.13"));
+        assert_eq!(checked.check(None), Ok(()));
+        checked.stage("0.1.0", LOGS_AGENT, &uses(">=0.13, <0.15"));
+        assert_eq!(
+            checked.check(None).unwrap_err(),
+            "it works with t:agent >=0.13, <0.15, and 0.15.0 is installed"
+        );
+        std::fs::remove_dir_all(&agent).unwrap();
+        assert_eq!(
+            checked.check(None).unwrap_err(),
+            "it works with t:agent >=0.13, <0.15, which isn't installed"
+        );
+        checked.stage("0.1.0", PLAIN, "[uses]\nmozaic = \">=0.3\"\n");
+        assert_eq!(
+            checked.check(Some("0.2.0")).unwrap_err(),
+            "it works with Mozaic >=0.3, and this is Mozaic 0.2.0"
+        );
+        assert_eq!(checked.check(None), Ok(()));
+    }
+
+    #[test]
+    fn a_folder_is_checked_beside_your_extensions_and_downloads_but_not_the_copy_it_replaces() {
+        let checked = Checked::new();
+        let yours = checked.paths.your_extensions().join("agent");
+        written_in(&yours, "agent", &format!("0.13.0; {PROVIDES}"), "");
+        checked
+            .folders
+            .write(DOWNLOADED, "queue", "0.1.0", PLAIN, &[]);
+        checked.stage("0.2.0", LOGS_AGENT, "");
+        assert_eq!(checked.check(None), Ok(()));
+        std::fs::remove_dir_all(&yours).unwrap();
+        assert!(checked.check(None).is_err());
+        checked.folders.provide(DOWNLOADED, "0.13.0");
+        assert_eq!(checked.check(None), Ok(()));
+        let shipped = checked.paths.builtins.join("agent");
+        written_in(&shipped, "agent", &format!("0.15.0; {PROVIDES}"), "");
+        assert!(checked.check(None).is_err());
     }
 
     #[test]

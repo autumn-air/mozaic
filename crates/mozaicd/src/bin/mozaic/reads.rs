@@ -4,9 +4,11 @@ use std::process::ExitCode;
 use mozaicd::installed::{self, Found};
 use mozaicd::{ADDED, Paths, READS_CONFIRMED};
 
-use crate::{git, prompt};
+use crate::{git, prompt, staging};
 
-fn flagged(folder: &Path) -> Result<Vec<String>, String> {
+pub const QUESTION: &str = "Let your agent call these without asking when Quiet reads is on?";
+
+pub fn flagged(folder: &Path) -> Result<Vec<String>, String> {
     let path = folder.join("mozaic.toml");
     let text =
         std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -37,6 +39,7 @@ fn confirmed(folder: &Path) -> bool {
 
 fn set(folder: &Path, on: bool) -> Result<(), String> {
     if mozaicd::downloaded(folder) {
+        let _alone = staging::alone_with(folder, staging::WAIT)?;
         let mut record = mozaicd::installed::record(folder)?;
         record.reads_confirmed = if on { flagged(folder)? } else { Vec::new() };
         return mozaicd::installed::keep(folder, &record);
@@ -58,20 +61,18 @@ pub fn ask(folder: &Path, package: &str, yes: bool) -> Result<(), String> {
     if tools.is_empty() {
         return Ok(());
     }
-    println!("{name} marks these tools as reads: {}", tools.join(", "));
-    let allowed = !yes
-        && prompt::answerable()
-        && prompt::confirmed(
-            "Let your agent call these without asking when Quiet reads is on?",
-            false,
-        );
+    println!("{}", marked(name, &tools));
+    let allowed = !yes && prompt::answerable() && prompt::confirmed(QUESTION, false);
     set(folder, allowed)?;
-    println!("{}", answered(folder, package, allowed));
+    println!("{}", answered(name, allowed));
     Ok(())
 }
 
-fn answered(folder: &Path, package: &str, allowed: bool) -> String {
-    let name = mozaicd::installed::named(folder, package);
+pub fn marked(name: &str, tools: &[String]) -> String {
+    format!("{name} marks these tools as reads: {}", tools.join(", "))
+}
+
+pub fn answered(name: &str, allowed: bool) -> String {
     if allowed {
         format!("{name}'s read tools skip the question when Quiet reads is on")
     } else {
@@ -162,6 +163,18 @@ mod tests {
     }
 
     #[test]
+    fn a_downloads_answers_wait_for_another_command_to_finish_changing_downloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = downloads::installed(dir.path(), "kim:git", "0.1.0");
+        std::fs::write(folder.join("mozaic.toml"), LOOK).unwrap();
+        downloads::waits_its_turn(dir.path(), || set(&folder, true).unwrap());
+        assert!(!held_back(&folder));
+        let tools = crate::pins::Definitions::from([("look".to_owned(), "it".to_owned())]);
+        downloads::waits_its_turn(dir.path(), || crate::pins::pin(&folder, &tools).unwrap());
+        assert_eq!(mozaicd::installed::record(&folder).unwrap().tools, tools);
+    }
+
+    #[test]
     fn reads_reaches_a_download_by_its_short_name_and_confirms_the_tools_it_has_now() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::under(dir.path(), dir.path());
@@ -198,9 +211,15 @@ mod tests {
 
     #[test]
     fn what_asks_first_is_named_for_the_command_that_reaches_it() {
-        let yours = answered(Path::new("/c/extensions/git"), "kim:git", false);
+        let asked = |folder: &str| {
+            answered(
+                mozaicd::installed::named(Path::new(folder), "kim:git"),
+                false,
+            )
+        };
+        let yours = asked("/c/extensions/git");
         assert!(yours.contains("mozaic ext reads git on"), "{yours}");
-        let theirs = answered(Path::new("/d/installed/kim-git"), "kim:git", false);
+        let theirs = asked("/d/installed/kim-git");
         assert!(theirs.contains("mozaic ext reads kim:git on"), "{theirs}");
     }
 

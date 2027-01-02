@@ -12,7 +12,7 @@ use crate::{Paths, short_name, trashed};
 pub(crate) const FOLDER: &str = "installed";
 const RECORDS: &str = ".records";
 const PREVIOUS: &str = ".previous";
-const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +136,10 @@ pub fn downloads(paths: &Paths) -> Result<Vec<Download>, String> {
     folders.retain(|folder| folder.is_dir() && !name_of(folder).starts_with('.'));
     folders.sort();
     Ok(folders.into_iter().map(Download::in_folder).collect())
+}
+
+pub fn folder(paths: &Paths, package: &str) -> PathBuf {
+    paths.installed().join(folder_of(package))
 }
 
 pub fn holding(dir: &Path, package: &str) -> Option<PathBuf> {

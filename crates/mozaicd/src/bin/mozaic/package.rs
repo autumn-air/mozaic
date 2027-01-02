@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::{Compression, GzBuilder};
+use mozaicd::{Paths, installed};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -17,11 +18,11 @@ pub const DESCRIPTION: &str = "mozaic-extension.json";
 pub const ARCHIVE: &str = "mozaic-extension.tar.gz";
 pub const MANIFEST: &str = "mozaic.toml";
 const FORMAT: u64 = 1;
-const GITHUB: &str = "https://github.com/";
+pub const GITHUB: &str = "https://github.com/";
 const OWN: &str = "mozaic:";
 const MB: u64 = 1 << 20;
-const MOST_DESCRIBED: usize = 256 << 10;
-const MOST_ARCHIVED: usize = 100 << 20;
+pub const MOST_DESCRIBED: usize = 256 << 10;
+pub const MOST_ARCHIVED: usize = 100 << 20;
 const MOST: Most = Most {
     files: 512,
     bytes: 256 * MB,
@@ -63,11 +64,53 @@ pub struct Release {
     pub files: Vec<Listed>,
 }
 
-pub struct Asked {
-    pub repo: String,
-    pub tag: String,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Release { repo: String, tag: String },
+    Folder(PathBuf),
 }
 
+impl Asked {
+    pub fn refused(&self, reason: &str) -> String {
+        let named = match self {
+            Asked::Release { repo, tag } => {
+                format!("{}'s release {tag}", address(repo).as_ref().unwrap_or(repo))
+            }
+            Asked::Folder(folder) => format!("the release in {}", folder.display()),
+        };
+        printable(&format!("{named} can't be installed: {reason}"))
+    }
+
+    fn checked(&self) -> Result<(), String> {
+        let Asked::Release { repo, tag } = self else {
+            return Ok(());
+        };
+        if address(repo).is_none() {
+            return Err(
+                "its address isn't a GitHub repository's, such as https://github.com/kim/github-prs"
+                    .to_owned(),
+            );
+        }
+        tagged(tag)
+    }
+
+    fn named_by(&self, release: &Release) -> Result<(), String> {
+        let Asked::Release { repo, .. } = self else {
+            return Ok(());
+        };
+        let same = address(repo).is_some_and(|repo| repo.eq_ignore_ascii_case(&release.repo));
+        if same {
+            Ok(())
+        } else {
+            Err(format!(
+                "its release names {}; add it from there",
+                release.repo
+            ))
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct Files {
     pub description: Vec<u8>,
     pub archive: Vec<u8>,
@@ -179,8 +222,12 @@ pub fn address(given: &str) -> Option<String> {
     (named(owner) && named(name)).then(|| format!("{GITHUB}{owner}/{name}"))
 }
 
-fn tagged(tag: &str) -> bool {
-    plain(tag, "._+/-") && !tag.contains("..")
+pub fn tagged(tag: &str) -> Result<(), String> {
+    if plain(tag, "._+/-") && !tag.contains("..") {
+        Ok(())
+    } else {
+        Err("a release's tag holds only letters, digits, and ._+/-, without ..".to_owned())
+    }
 }
 
 fn zipped() -> GzEncoder<Vec<u8>> {
@@ -210,26 +257,26 @@ pub fn archived(files: &Held) -> Result<Vec<u8>, String> {
 }
 
 pub fn verify(
-    builtins: &Path,
+    paths: &Paths,
     asked: &Asked,
     files: &Files,
     into: &Path,
+    compiled: &Path,
 ) -> Result<Release, String> {
-    let repo = address(&asked.repo);
-    let named = repo.as_deref().unwrap_or(&asked.repo);
-    verified(builtins, repo.as_deref(), &asked.tag, files, into).map_err(|reason| {
-        printable(&format!(
-            "{named}'s release {} can't be installed: {reason}",
-            asked.tag
-        ))
-    })
+    let release = examined(&paths.builtins, asked, files, into)?;
+    mozaicd::check_folder(paths, into, compiled).map_err(|reason| asked.refused(&reason))?;
+    Ok(release)
 }
 
-fn printable(text: &str) -> String {
+fn examined(builtins: &Path, asked: &Asked, files: &Files, into: &Path) -> Result<Release, String> {
+    verified(builtins, asked, files, into).map_err(|reason| asked.refused(&reason))
+}
+
+pub fn printable(text: &str) -> String {
     text.chars()
         .map(|one| {
-            if one.is_control() && one != '\n' {
-                one.escape_default().to_string()
+            if hidden(one) {
+                one.escape_debug().to_string()
             } else {
                 one.to_string()
             }
@@ -237,19 +284,12 @@ fn printable(text: &str) -> String {
         .collect()
 }
 
-fn verified(
-    builtins: &Path,
-    repo: Option<&str>,
-    tag: &str,
-    files: &Files,
-    into: &Path,
-) -> Result<Release, String> {
-    let repo = repo.ok_or(
-        "its address isn't a GitHub repository's, such as https://github.com/kim/github-prs",
-    )?;
-    if !tagged(tag) {
-        return Err("a release's tag holds only letters, digits, and ._+/-, without ..".to_owned());
-    }
+fn hidden(one: char) -> bool {
+    !matches!(one, '\n' | '"' | '\'' | '\\') && one.escape_debug().len() > 1
+}
+
+fn verified(builtins: &Path, asked: &Asked, files: &Files, into: &Path) -> Result<Release, String> {
+    asked.checked()?;
     if files.description.len() > MOST_DESCRIBED {
         return Err(format!("its {DESCRIPTION} is over 256 KB"));
     }
@@ -257,12 +297,7 @@ fn verified(
         return Err(format!("its {ARCHIVE} is over 100 MB"));
     }
     let release = described(&files.description)?;
-    if !release.repo.eq_ignore_ascii_case(repo) {
-        return Err(format!(
-            "its release names {}; add it from there",
-            release.repo
-        ));
-    }
+    asked.named_by(&release)?;
     if digested(&files.archive) != release.archive {
         return Err(format!(
             "its {ARCHIVE} isn't the one its {DESCRIPTION} describes"
@@ -462,6 +497,51 @@ pub fn engine_files(manifest: &toml::Table) -> BTreeSet<String> {
                 .join("/")
         })
         .collect()
+}
+
+impl From<&Listed> for installed::File {
+    fn from(Listed { path, digested }: &Listed) -> Self {
+        installed::File {
+            path: path.clone(),
+            size: digested.size,
+            sha256: digested.sha256.clone(),
+        }
+    }
+}
+
+pub fn still_holds(folder: &Path, files: &[Listed]) -> Result<(), String> {
+    let listed: BTreeMap<String, Digested> = files
+        .iter()
+        .map(|file| (file.path.clone(), file.digested.clone()))
+        .collect();
+    if on_disk(folder, "")? == listed {
+        Ok(())
+    } else {
+        Err(format!(
+            "the files in {} changed after they were checked; run it again",
+            folder.display()
+        ))
+    }
+}
+
+fn on_disk(root: &Path, inside: &str) -> Result<BTreeMap<String, Digested>, String> {
+    let folder = root.join(inside);
+    let failed = |error: std::io::Error| format!("{}: {error}", folder.display());
+    let mut found = BTreeMap::new();
+    for entry in std::fs::read_dir(&folder).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let path = format!("{inside}{}", entry.file_name().to_string_lossy());
+        let kind = entry.file_type().map_err(failed)?;
+        if kind.is_dir() {
+            found.extend(on_disk(root, &format!("{path}/"))?);
+        } else if kind.is_file() {
+            let bytes = std::fs::read(entry.path()).map_err(failed)?;
+            found.insert(path, digested(&bytes));
+        } else {
+            return Err(format!("{} isn't a plain file", entry.path().display()));
+        }
+    }
+    Ok(found)
 }
 
 fn as_listed(release: &Release, held: &BTreeMap<String, Digested>) -> Result<(), String> {

@@ -5,6 +5,8 @@ use tempfile::TempDir;
 use super::*;
 
 const WIT: &str = "package kim:queue@0.3.0;\n";
+const FOLD: &str = include_str!("../../../../../fixtures/components/fold.wat");
+const REACTOR: &str = include_str!("../../../../../fixtures/components/reactor.wat");
 const ENGINE: &str = "[[script-engine]]\nlanguage = \"lines\"\nfile = \"./engines/lines.wasm\"\ndescription = \"One call a line.\"\n";
 
 struct Home {
@@ -35,9 +37,13 @@ impl Home {
     }
 }
 
-fn written(path: &Path, text: &str) {
+fn written(path: &Path, text: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
+}
+
+fn component(text: &str) -> Vec<u8> {
+    wat::parse_str(text).unwrap()
 }
 
 fn git(folder: &Path, args: &[&str]) {
@@ -73,8 +79,12 @@ fn home() -> Home {
     let paths = Paths {
         builtins: dir.path().join("builtins"),
         home: dir.path().canonicalize().unwrap().join("home"),
-        ..Paths::under(dir.path(), dir.path())
+        ..Paths::under(
+            dir.path(),
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        )
     };
+    std::fs::create_dir_all(&paths.builtins).unwrap();
     let home = Home { dir, paths };
     home.write("mozaic.toml", ENGINE);
     home.write("wit/queue.wit", WIT);
@@ -96,8 +106,8 @@ fn home() -> Home {
     committed(&source);
     written(&home.built().join("mozaic.toml"), ENGINE);
     written(&home.built().join("wit/queue.wit"), WIT);
-    written(&home.built().join("folds.wasm"), "release folds");
-    written(&home.built().join("reactor.wasm"), "release reactor");
+    written(&home.built().join("folds.wasm"), component(FOLD));
+    written(&home.built().join("reactor.wasm"), component(REACTOR));
     home
 }
 
@@ -138,7 +148,7 @@ fn a_built_folder_becomes_two_files_named_for_the_package() {
         .iter()
         .find(|file| file.path == "folds.wasm")
         .unwrap();
-    assert_eq!(folds.digested.size, "release folds".len() as u64);
+    assert_eq!(folds.digested.size, component(FOLD).len() as u64);
     let held: Vec<_> = std::fs::read_dir(&packed.folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -205,7 +215,7 @@ fn a_wasm_file_that_names_your_home_stops_it_and_nothing_is_written() {
     for named in [home.paths.home.clone(), given] {
         written(
             &home.built().join("reactor.wasm"),
-            &format!("\0asm{}/.cargo/registry/x.rs", named.display()),
+            format!("\0asm{}/.cargo/registry/x.rs", named.display()),
         );
         let folders = Folders::new(vec![(named.clone(), "/home")]);
         let source = Source::of(&home.source()).unwrap();
@@ -220,7 +230,7 @@ fn a_wasm_file_that_names_your_home_stops_it_and_nothing_is_written() {
             "{said}"
         );
     }
-    written(&home.built().join("reactor.wasm"), "release reactor");
+    written(&home.built().join("reactor.wasm"), component(REACTOR));
     home.write(
         "engines/lines.wasm",
         &format!("engine{}", home.paths.home.display()),
@@ -281,6 +291,39 @@ fn only_a_committed_repository_of_its_own_on_github_is_packed() {
     let plain = home.dir.path().join("plain");
     std::fs::create_dir_all(&plain).unwrap();
     assert!(refused(&plain).contains("isn't a git repository"));
+}
+
+#[test]
+fn a_file_git_was_told_to_hide_the_changes_of_is_refused_by_name() {
+    let home = home();
+    let source = home.source();
+    for path in ["ABOUT.md", "src/lib.rs"] {
+        for flag in ["skip-worktree", "assume-unchanged"] {
+            git(&source, &["update-index", &format!("--{flag}"), path]);
+            let kept = std::fs::read_to_string(source.join(path)).unwrap();
+            home.write(path, "changed here alone");
+            assert_eq!(
+                git::run_outside_hooks(&source, &["status", "--porcelain"]).unwrap(),
+                ""
+            );
+            assert_eq!(
+                Source::of(&source).unwrap_err(),
+                format!(
+                    "git was told to hide changes to {path}; run git update-index --no-{flag} {path}, then commit what changed"
+                )
+            );
+            home.write(path, &kept);
+            git(&source, &["update-index", &format!("--no-{flag}"), path]);
+            Source::of(&source).unwrap();
+        }
+    }
+    git(&source, &["update-index", "--skip-worktree", "ABOUT.md"]);
+    git(&source, &["update-index", "--assume-unchanged", "ABOUT.md"]);
+    assert!(
+        Source::of(&source)
+            .unwrap_err()
+            .contains("--no-skip-worktree ABOUT.md")
+    );
 }
 
 #[test]
