@@ -68,13 +68,13 @@ pub fn list_in_store(args: &[String]) -> Result<ExitCode, String> {
         return Err(format!("{name} isn't one of your extensions"));
     }
     let facts = gather("gh", &folder);
-    let missing = missing(&facts);
     if check {
-        for line in checked(&missing, advice("gh", &facts)) {
+        for line in checked("gh", &facts) {
             println!("{line}");
         }
         return Ok(ExitCode::SUCCESS);
     }
+    let missing = missing(&facts);
     if let Some(first) = missing.first() {
         let more = missing.len() - 1;
         let and = match more {
@@ -95,11 +95,11 @@ pub fn list_in_store(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn checked(missing: &[Missing], advice: Option<String>) -> Vec<String> {
-    let needs = missing
-        .iter()
+fn checked(gh: &str, facts: &Facts) -> Vec<String> {
+    let needs = missing(facts)
+        .into_iter()
         .map(|each| json!({"need": each.need, "said": each.said}));
-    let advice = advice.map(|said| json!({"advice": "release", "said": said}));
+    let advice = advice(gh, facts).map(|said| json!({"advice": "release", "said": said}));
     needs.chain(advice).map(|line| line.to_string()).collect()
 }
 
@@ -741,14 +741,18 @@ mod tests {
     fn the_check_prints_needs_and_then_advice_without_a_need() {
         let mut facts = ready();
         facts.description = String::new();
-        let lines: Vec<Value> = checked(&missing(&facts), Some(no_release()))
+        let tools = tempfile::tempdir().unwrap();
+        let gh = stand_in(tools.path(), "exit 1\n");
+        let lines: Vec<Value> = checked(&gh, &facts)
             .iter()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0]["need"], "description");
         assert_eq!(lines[1], json!({"advice": "release", "said": no_release()}));
-        assert!(checked(&[], None).is_empty());
+        facts = ready();
+        facts.newest = Newest::Unknown;
+        assert!(checked(&gh, &facts).is_empty());
     }
 
     #[test]
