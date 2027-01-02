@@ -24,7 +24,6 @@
       "_tag": "blockExited",
       "session": "s-1",
       "block": "b-2",
-      "exitCode": null,
       "durationMs": "0",
       "flags": {
         "collapsed": false,
@@ -67,8 +66,7 @@
       "source": {
         "_tag": "process",
         "value": 4242
-      },
-      "cursor": null
+      }
     },
     {
       "_tag": "cwdChanged",
@@ -77,8 +75,7 @@
       "source": {
         "_tag": "manual",
         "value": "typed"
-      },
-      "cursor": null
+      }
     },
     {
       "_tag": "sample",
