@@ -27,6 +27,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [command, rest @ ..] if command == "offer" => crate::offer::offer(rest),
         [command, rest @ ..] if command == "new" => scaffold::new(rest),
         [command, rest @ ..] if command == "bump" => crate::bump::bump(rest),
+        [command, rest @ ..] if command == "pack" => crate::pack::run(rest),
         [command, rest @ ..] if command == "add" => crate::share::add(rest),
         [command, rest @ ..] if command == "update" => crate::share::update(rest),
         [command, rest @ ..] if command == "reads" => crate::reads::run(rest),
@@ -158,7 +159,7 @@ fn again(folder: &Path) -> String {
     format!("mozaic ext link {} {YES}", shell_word(folder))
 }
 
-fn shell_word(path: &Path) -> String {
+pub fn shell_word(path: &Path) -> String {
     let text = path.display().to_string();
     let plain = |letter: char| letter.is_alphanumeric() || "/._-+".contains(letter);
     if text.chars().all(plain) {

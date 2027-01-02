@@ -1,9 +1,12 @@
 use std::collections::BTreeMap;
 
+use semver::Version;
 use wit_parser::{
     AstItem, PackageId, PackageName, Resolve, Type, TypeDefKind, TypeOwner, UnresolvedPackageGroup,
     WorldItem,
 };
+
+use crate::uses::{OutOfRange, Range, Uses};
 
 const USES: &str = "uses";
 const OPTIONAL: &str = "optional";
@@ -48,6 +51,7 @@ pub fn optional_packages(main: &UnresolvedPackageGroup) -> Vec<String> {
 pub struct Settled {
     pub text: String,
     pub missing: Vec<String>,
+    pub out_of_range: Option<OutOfRange>,
 }
 
 pub fn settled(
@@ -55,35 +59,53 @@ pub fn settled(
     main: &UnresolvedPackageGroup,
     available: &[PackageName],
     optional: &[String],
+    uses: &Uses,
 ) -> Settled {
     let mut text = text.to_owned();
     let mut missing = Vec::new();
+    let mut outside = Vec::new();
     for wanted in main.main.foreign_deps.keys() {
-        if available.contains(wanted) {
+        let package = package_of(wanted);
+        let pinned = wanted.version.as_ref();
+        let range = pinned.and(uses.range(&package));
+        if range.is_none() && available.contains(wanted) {
             continue;
         }
-        let package = package_of(wanted);
-        let compatible = available
+        let versions: Vec<&Version> = available
             .iter()
             .filter(|have| package_of(have) == package)
-            .find(|have| matches!((&wanted.version, &have.version), (Some(wanted), Some(have)) if caret(wanted, have)));
-        match (compatible, &wanted.version) {
-            (Some(have), Some(version)) => {
-                if let Some(to) = &have.version {
-                    text = repinned(&text, &package, &version.to_string(), &to.to_string());
-                }
-            }
-            _ if optional.contains(&package) => {
-                text = without(&text, &package);
-                missing.push(package);
-            }
-            _ => {}
+            .filter_map(|have| have.version.as_ref())
+            .collect();
+        let fits = pinned.and_then(|pinned| match range {
+            Some(range) => in_range(range, pinned, &versions),
+            None => versions.iter().copied().find(|have| caret(pinned, have)),
+        });
+        if fits.is_none() && optional.contains(&package) {
+            text = without(&text, &package);
+            missing.push(package);
+            continue;
+        }
+        let newest = range.and(versions.iter().copied().max());
+        if let (None, Some(range)) = (fits, range) {
+            outside.push(OutOfRange::new(&package, range, newest));
+        }
+        if let (Some(from), Some(to)) = (pinned, fits.or(newest)) {
+            text = repinned(&text, &package, &from.to_string(), &to.to_string());
         }
     }
-    Settled { text, missing }
+    Settled {
+        text,
+        missing,
+        out_of_range: outside.into_iter().min_by(|a, b| a.package.cmp(&b.package)),
+    }
 }
 
-pub(crate) fn caret(wanted: &semver::Version, have: &semver::Version) -> bool {
+fn in_range<'a>(range: &Range, pinned: &Version, versions: &[&'a Version]) -> Option<&'a Version> {
+    let held = || versions.iter().copied().filter(|have| range.holds(have));
+    held().find(|have| *have == pinned).or_else(|| held().max())
+}
+
+pub(crate) fn caret(wanted: &Version, have: &Version) -> bool {
     let same = if wanted.major == 0 {
         have.major == 0 && have.minor == wanted.minor
     } else {
@@ -243,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_pin_moves_to_a_compatible_version_and_no_further() {
-        let at = |text: &str| semver::Version::parse(text).unwrap();
+        let at = |text: &str| Version::parse(text).unwrap();
         assert!(caret(&at("0.5.0"), &at("0.5.3")));
         assert!(!caret(&at("0.5.0"), &at("0.6.0")));
         assert!(!caret(&at("0.5.2"), &at("0.5.1")));

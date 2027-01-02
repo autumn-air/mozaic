@@ -2598,13 +2598,13 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&options).unwrap(),
             json!([
-                {"id": "model", "name": "Model", "description": null, "category": "model",
+                {"id": "model", "name": "Model", "category": "model",
                  "value": {"_tag": "select", "current": "opus", "choices": [
-                     {"value": "opus", "name": "Opus 5.5", "description": "Everyday", "group": null}]}},
-                {"id": "voice", "name": "Voice", "description": null, "category": null,
+                     {"value": "opus", "name": "Opus 5.5", "description": "Everyday"}]}},
+                {"id": "voice", "name": "Voice",
                  "value": {"_tag": "select", "current": "plain", "choices": [
-                     {"value": "plain", "name": "Plain", "description": null, "group": "Calm"}]}},
-                {"id": "fast", "name": "Fast mode", "description": null, "category": null,
+                     {"value": "plain", "name": "Plain", "group": "Calm"}]}},
+                {"id": "fast", "name": "Fast mode",
                  "value": {"_tag": "boolean", "value": false}},
             ])
         );
@@ -2733,7 +2733,7 @@ mod tests {
         let read = |update: Value| serde_json::to_value(usage(&update)).unwrap();
         assert_eq!(
             read(json!({"sessionUpdate": "usage_update", "used": 15, "size": 1_000_000})),
-            json!({"used": "15", "size": "1000000", "cost": null})
+            json!({"used": "15", "size": "1000000"})
         );
         assert_eq!(
             read(

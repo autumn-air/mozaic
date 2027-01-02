@@ -225,6 +225,10 @@ pub fn tools(name: &str) -> Result<ExitCode, String> {
 
 fn shipped_package(paths: &Paths, name: &str) -> Result<bool, String> {
     let dirs = mozaic_witgen::repo_wit_dirs(&paths.sdk).map_err(|error| format!("{error:#}"))?;
+    holds(&dirs, name)
+}
+
+pub fn holds(dirs: &[PathBuf], name: &str) -> Result<bool, String> {
     let current: Vec<&Path> = dirs
         .iter()
         .map(PathBuf::as_path)

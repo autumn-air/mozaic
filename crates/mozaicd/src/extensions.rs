@@ -6,6 +6,7 @@ use anyhow::{Context, bail};
 use mozaic_catalog::{Offered, Source};
 use mozaic_host::{Cache, Installed, Role};
 use mozaic_window::DescribedSettings;
+use mozaic_witgen::uses::{self, OutOfRange};
 use mozaic_witgen::{Catalog, Entry, Used, Validator, WitPackage};
 use serde_json::{Value, json};
 
@@ -874,6 +875,16 @@ pub fn check(
 }
 
 pub fn load(builtins: &Path, yours: &Path, shared: &Path, cache: &Cache) -> anyhow::Result<Loaded> {
+    load_for(crate::RELEASE, builtins, yours, shared, cache)
+}
+
+fn load_for(
+    release: Option<&str>,
+    builtins: &Path,
+    yours: &Path,
+    shared: &Path,
+    cache: &Cache,
+) -> anyhow::Result<Loaded> {
     let builtin_roots = roots(builtins)?;
     let your_roots = if yours.is_dir() {
         roots(yours)?
@@ -895,7 +906,7 @@ pub fn load(builtins: &Path, yours: &Path, shared: &Path, cache: &Cache) -> anyh
         extensions: builtin_roots
             .iter()
             .map(|root| {
-                load_one(root, &wits, &kit, cache, false)
+                load_one(root, &wits, &kit, cache, release, false)
                     .with_context(|| format!("loading the extension in {}", root.display()))
             })
             .collect::<anyhow::Result<_>>()?,
@@ -912,16 +923,28 @@ pub fn load(builtins: &Path, yours: &Path, shared: &Path, cache: &Cache) -> anyh
             ));
             continue;
         }
-        match load_one(root, &wits, &kit, cache, true) {
+        match load_one(root, &wits, &kit, cache, release, true) {
             Ok(extension) => loaded.add_yours(extension),
             Err(error) => loaded.problems.push(format!(
-                "your extension in {} didn't load: {error:#}",
-                root.display()
+                "your extension in {} didn't load: {}",
+                root.display(),
+                why(&error)
             )),
         }
     }
     loaded.leave_out_items_without_a_place();
     Ok(loaded)
+}
+
+fn outside(manifest: &Path, release: &str) -> Option<OutOfRange> {
+    uses::outside_release(&std::fs::read_to_string(manifest).ok()?, release)
+}
+
+fn why(error: &anyhow::Error) -> String {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<OutOfRange>())
+        .map_or_else(|| format!("{error:#}"), OutOfRange::while_running)
 }
 
 impl Loaded {
@@ -1035,9 +1058,14 @@ fn load_one(
     wits: &[&Path],
     kit: &Kit,
     cache: &Cache,
+    release: Option<&str>,
     yours: bool,
 ) -> anyhow::Result<Extension> {
-    let manifest = Manifest::load(&root.join("mozaic.toml"))?;
+    let manifest = root.join("mozaic.toml");
+    if let Some(out) = release.and_then(|release| outside(&manifest, release)) {
+        return Err(out.into());
+    }
+    let manifest = Manifest::load(&manifest)?;
     let wit = WitPackage::load_beside(&package_file(&root.join("wit"))?, wits)?;
     let package = package_of(&wit);
     let catalog = Catalog::new(&wit.resolve, wit.package)?;
@@ -1384,6 +1412,114 @@ mod tests {
             error.to_string().starts_with("t:test's [[theme]] #1"),
             "{error}"
         );
+    }
+
+    fn written(folder: &Path, name: &str, wit: &str, manifest: &str) {
+        let root = folder.join(name);
+        std::fs::create_dir_all(root.join("wit")).unwrap();
+        std::fs::write(root.join("mozaic.toml"), manifest).unwrap();
+        std::fs::write(
+            root.join("wit").join(format!("{name}.wit")),
+            format!("package t:{name}@{wit}"),
+        )
+        .unwrap();
+    }
+
+    fn loaded_for(release: Option<&str>, dir: &Path) -> Loaded {
+        let (builtins, yours) = (dir.join("builtins"), dir.join("yours"));
+        std::fs::create_dir_all(&builtins).unwrap();
+        let cache = Cache::new(dir.join("folds"), mozaic_host::engine().unwrap());
+        let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
+        load_for(release, &builtins, &yours, &wit, &cache).unwrap()
+    }
+
+    fn packages(loaded: &Loaded) -> Vec<&str> {
+        loaded
+            .extensions
+            .iter()
+            .map(|extension| extension.package.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn one_out_of_range_is_a_problem_and_the_ones_beside_it_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let (builtins, yours) = (dir.path().join("builtins"), dir.path().join("yours"));
+        let hears = "0.1.0; interface types { use t:agent/types@0.13.0.{id}; }";
+        written(
+            &builtins,
+            "agent",
+            "0.15.0; interface types { type id = string; }",
+            "",
+        );
+        written(
+            &yours,
+            "other",
+            "0.1.0; interface types { type id = string; }",
+            "",
+        );
+        written(
+            &yours,
+            "queue",
+            hears,
+            "[uses]\n\"t:agent\" = \">=0.13, <0.15\"\n",
+        );
+        let loaded = loaded_for(None, dir.path());
+        assert_eq!(packages(&loaded), ["t:agent", "t:other"]);
+        assert_eq!(
+            loaded.problems,
+            [format!(
+                "your extension in {} didn't load: it works with t:agent >=0.13, <0.15, and 0.15.0 is running",
+                yours.join("queue").display()
+            )]
+        );
+        written(
+            &yours,
+            "queue",
+            hears,
+            "[uses]\n\"t:agent\" = \">=0.13, <0.16\"\n",
+        );
+        let loaded = loaded_for(None, dir.path());
+        assert_eq!(packages(&loaded), ["t:agent", "t:other", "t:queue"]);
+        assert_eq!(loaded.problems, Vec::<String>::new());
+    }
+
+    #[test]
+    fn one_for_a_newer_mozaic_says_so_before_anything_this_one_cant_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let yours = dir.path().join("yours");
+        let newer = "brand-new = true\n[uses]\nmozaic = \">=0.3\"\n";
+        written(&yours, "queue", "0.1.0; interface {", newer);
+        let said = |release: Option<&str>| {
+            let loaded = loaded_for(release, dir.path());
+            assert!(loaded.extensions.is_empty());
+            assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+            loaded.problems[0].clone()
+        };
+        assert_eq!(
+            said(Some("0.2.0")),
+            format!(
+                "your extension in {} didn't load: it works with Mozaic >=0.3, and this is Mozaic 0.2.0",
+                yours.join("queue").display()
+            )
+        );
+        for release in [Some("0.3.0-rc.1"), None] {
+            let said = said(release);
+            assert!(said.contains("unknown field `brand-new`"), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_build_with_no_release_loads_one_that_names_a_mozaic() {
+        let dir = tempfile::tempdir().unwrap();
+        written(
+            &dir.path().join("yours"),
+            "queue",
+            "0.1.0; interface types { type id = string; }",
+            "[uses]\nmozaic = \">=0.3\"\n",
+        );
+        assert_eq!(packages(&loaded_for(None, dir.path())), ["t:queue"]);
+        assert!(packages(&loaded_for(Some("0.2.0"), dir.path())).is_empty());
     }
 
     #[test]
