@@ -56,6 +56,7 @@ Every table besides `[[section]]`, `[[tool]]`, and `[[preset]]` is a record in `
 |---|---|---|
 | `icon`, `color` | How Extensions draws it, in place of its letters in a color worked out from its name | `icon`, one of the names `[[section]]` takes; `color`, one of red, orange, yellow, green, teal, cyan, blue, purple, or pink |
 | `[settings]` | Defaults for the settings its WIT declares | One key per setting |
+| `[uses]` | The versions of other extensions, and of Mozaic, it works with | One range of versions per package, and `mozaic` for the app itself. See [Versions you work with](#versions-you-work-with) |
 | `[[section]]` | An app on the rail | `id`, `title`, `icon` (wrench, server, box, list, bell, bolt, folder, sparkle, puzzle, explain, claude, sketch, sliders, terminal, file, globe, branch, update), `query` that draws it, `opens` (`sidebar`, the default, `dialog`, `panel`, or `popover` by its rail button), `badge` (a query answering `mozaic:ui`'s `count`, shown on its rail button), `status` (a query answering `mozaic:ui`'s `option<item>`, shown on its rail button in place of the badge, which hides while it answers none: its text in its tone, with its detail read out and shown on hover, as agent's Claude usage shows the percent of your limit and devtools' update chip shows Update waiting), `rail` (`left`, `top`, or `right`, where its button starts), `here = true` when its query takes `here` (where you are: the workspace's panels, your pick in its `choice`, your home folder, and the folders its Files shows), and `stream` when it reads another stream than its own |
 | `[[preset]]` | A named set of values for its own settings, offered in Settings and ⌘P | `id`, `name`, `description`, and `[preset.settings]`, the values it sets (the rest stay as they are). Ship one for each way of working someone would switch between, such as terminal's Quiet and Detailed or attention's Do not disturb; settings that hold paths or a single switch don't need any |
 | `[[feature]]` | An entry in What's new | `id`, `date`, `title`, `how` (how to try it), and `app` or `settings` for its Open it button; `welcome = true` makes its `app` where the Welcome guide's last step opens, as catalog's Extensions app is; `ask` is a prompt Ask your agent puts in the terminal for you to send, and `developer = true` files it under For Mozaic developers |
@@ -146,7 +147,7 @@ Everything that happens is recorded as a **fact** in Mozaic's log, on a **stream
 
   Each arrives on the stream it happened on, such as one terminal's, so pair a `block-started` with its `block-finished` by the event's `stream`.
 - **Each handler gets an `Event`**: `payload` (the fact or request), `stream` (where it happened), `id`, `seq`, `ts` (milliseconds), `source` (the extension that recorded it), `caused_by` (the event that led to it, if any), `type_name`, and `version`. A reactor is one long-lived value, so it can keep what it needs between calls in its own struct; that goes when it restarts (below), while facts last.
-- **Depending** on other extensions: name what you ask of them in `world uses` (`import mozaic:terminal/queries@0.6.0;`) and what you can do without in `world optional` (`import mozaic:agent/facts@0.13.0;`). When an optional package isn't installed, Mozaic drops every `use` and `import` of it before reading your WIT, so you still load and simply don't hear or reach it; a package you use without marking it optional must be installed. A pin like `@0.5.0` accepts an installed `0.5.x`, and from 1.0 any `1.x` at or above it. The Extensions page lists what each extension uses.
+- **Depending** on other extensions: name what you ask of them in `world uses` (`import mozaic:terminal/queries@0.6.0;`) and what you can do without in `world optional` (`import mozaic:agent/facts@0.13.0;`). When an optional package isn't installed, Mozaic drops every `use` and `import` of it before reading your WIT, so you still load and simply don't hear or reach it; a package you use without marking it optional must be installed. A pin like `@0.5.0` accepts an installed `0.5.x`, and from 1.0 any `1.x` at or above it. To say which versions you work with yourself, give the package a [range](#versions-you-work-with). The Extensions page lists what each extension uses.
 - **Recording**: `mozaic_reactor::emit(stream, &fact, caused_by)` records a fact; `record(stream, &request_id, result, reply)` records it and answers the request in one step.
 - **Asking others**: `mozaic_reactor::query(stream, &query)` reads, and `mozaic_reactor::request(stream, &request).await` asks another extension to act, through its client crate (`mozaic-git`, `mozaic-workspace`, and so on).
 - **Building blocks in Rust**: write a `mozaic_ui` record with the fields you set and `..Default::default()`, as `Row { label, detail: Some(text), ..Default::default() }` does. Mozaic adds optional fields to its blocks from time to time, and a record written out in full stops compiling when one arrives; with `..Default::default()` it keeps building and draws as before. Every generated record whose fields can all default has `Default`: options, text, lists, numbers, `bool`, and records and flags that have it. A record holding an enum or a variant has it when the `wit` file marks one case of that enum or variant as its default, by a doc-comment line `/// @default` on the case: `Entry` has it because `tone` defaults to `idle` and `does` to `heading`, so `Entry { label: "Find".into(), does: Does::Request(find), ..Default::default() }` builds. Every record in `mozaic:ui` has it; a record of your own holding an enum or variant with no mark has none, and neither does one holding a `char` or a result; write each of its fields. A variant's marked case must have a payload that can default.
@@ -165,6 +166,30 @@ Everything that happens is recorded as a **fact** in Mozaic's log, on a **stream
 ### Who can build on it
 
 Everything in an extension's WIT is public (D160), and each extension publishes its whole job (D167): anything a person can do through it is a request, anything they can see is a query, and anything that happens is a fact, each with a doc comment. Its Extensions page lists them as what you can build on.
+
+## Versions you work with
+
+A pin in your WIT names one version, and accepts only the ones that should fit it. To say which versions you work with, add a `[uses]` table to `mozaic.toml`:
+
+```toml
+[uses]
+mozaic = ">=0.2"
+"mozaic:agent" = ">=0.13, <0.15"
+```
+
+Each key is a package your WIT names, or `mozaic`, the app itself. Each value is a range written as Cargo writes them. All of it is optional, and a package without a range follows its pin as described above.
+
+- **The pin stays.** It names the version you build against. While that version is there and in range, it's the one used; otherwise the newest version in range is.
+- **Out of range**, a package you need stops your extension from loading, and the reason says both versions: "it works with mozaic:agent >=0.13, <0.15, and 0.15.0 is running". Everything else still loads. `mozaic build` can also use the older versions an extension keeps in `wit/history`, so it stops, with "is installed" in place of "is running", only when none of those is in range either. A package in `world optional` drops out instead, as one that isn't installed does.
+- **`mozaic`** is checked when your extension loads, before the rest of `mozaic.toml` is read. Only a packaged Mozaic has a version to check; one run from a checkout loads your extension whatever the range says.
+- **A prerelease** such as 0.2.0-rc.1 counts as 0.2.0, unless the range names a prerelease of 0.2.0 itself.
+- **A Mozaic from before `[uses]`** refuses it as a field it doesn't know, so your extension doesn't load there.
+
+`mozaic lint` doesn't check three things, so look at them yourself:
+
+- Pin the oldest version you work with, so you don't build against something an older one lacks.
+- End a package's range before the next minor version you haven't tried, as `<0.15` does above. Before 1.0, a new minor version can change what you use.
+- Use the `mozaic` key when you need something added to `mozaic:ui`. That package grows in place and stays at 0.1.0, so a range on it says nothing.
 
 ## Changing a shape: versions and upcasters
 

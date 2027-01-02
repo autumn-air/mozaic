@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
+use semver::Version;
 use wit_parser::{
     PackageId, PackageName, Record, Resolve, Type, TypeDefKind, TypeId, TypeOwner,
     UnresolvedPackageGroup,
@@ -14,11 +15,14 @@ mod events;
 mod history;
 pub mod lints;
 mod strategies;
+pub mod uses;
 mod validate;
 
 pub use catalog::{Catalog, Entry};
 pub use depends::Used;
 pub use validate::{Invalid, Validator};
+
+use uses::Uses;
 
 pub const TS_RUNTIME: &str = "@mozaic/wit-json";
 const RS_RUNTIME: &str = "mozaic_wit_json";
@@ -36,6 +40,7 @@ pub struct WitPackage {
     pub resolve: Resolve,
     pub package: PackageId,
     pub uses: Vec<Used>,
+    pub resolved: BTreeMap<String, Version>,
 }
 
 impl WitPackage {
@@ -62,7 +67,7 @@ impl WitPackage {
 
     fn loaded(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
         let main = parse_text(path, text)?;
-        let mut read = Vec::new();
+        let mut available = Vec::new();
         for dir in packages {
             for other in wit_files(dir)? {
                 if other == path {
@@ -74,35 +79,36 @@ impl WitPackage {
                 if let Ok(group) = parse_text(&other, &contents)
                     && !same_package(&group.main.name, &main.main.name)
                 {
-                    read.push((other, contents, group));
+                    available.push(Neighbor {
+                        path: other,
+                        text: contents,
+                        group,
+                    });
                 }
             }
         }
-        let names: Vec<PackageName> = read
+        let names: Vec<PackageName> = available
             .iter()
-            .map(|(_, _, group)| group.main.name.clone())
-            .collect();
-        let available = read
-            .into_iter()
-            .map(|(other, contents, group)| {
-                let optional = depends::optional_packages(&group);
-                let settled = depends::settled(&contents, &group, &names, &optional);
-                let group = (settled.text != contents)
-                    .then(|| parse_text(&other, &settled.text).ok())
-                    .flatten()
-                    .unwrap_or(group);
-                (other, group)
-            })
+            .map(|neighbor| neighbor.group.main.name.clone())
             .collect();
         let optional = depends::optional_packages(&main);
-        let settled = depends::settled(text, &main, &names, &optional);
+        let settled = depends::settled(text, &main, &names, &optional, &Uses::beside(path)?);
+        if let Some(out) = settled.out_of_range {
+            return Err(out.into());
+        }
         let main = if settled.text == text {
             main
         } else {
             parse_text(path, &settled.text)?
         };
+        let resolved = main
+            .main
+            .foreign_deps
+            .keys()
+            .filter_map(|name| Some((depends::package_of(name), name.version.clone()?)))
+            .collect();
         let (sources, others): (Vec<PathBuf>, Vec<UnresolvedPackageGroup>) =
-            used_by(&main, available).into_iter().unzip();
+            used_by(&main, available, &names).into_iter().unzip();
         let mut resolve = Resolve::default();
         let package = resolve
             .push_groups(main, others)
@@ -114,6 +120,7 @@ impl WitPackage {
                 resolve,
                 package,
                 uses,
+                resolved,
             },
             sources,
         ))
@@ -177,6 +184,7 @@ impl WitPackage {
             resolve,
             package,
             uses: Vec::new(),
+            resolved: BTreeMap::new(),
         })
     }
 
@@ -220,9 +228,29 @@ fn parse_text(path: &Path, text: &str) -> anyhow::Result<UnresolvedPackageGroup>
         .map_err(|(map, error)| anyhow!("{}", error.render(&map)))
 }
 
+struct Neighbor {
+    path: PathBuf,
+    text: String,
+    group: UnresolvedPackageGroup,
+}
+
+impl Neighbor {
+    fn settled(self, names: &[PackageName]) -> (PathBuf, UnresolvedPackageGroup) {
+        let optional = depends::optional_packages(&self.group);
+        let uses = Uses::beside(&self.path).unwrap_or_default();
+        let settled = depends::settled(&self.text, &self.group, names, &optional, &uses);
+        let group = (settled.text != self.text)
+            .then(|| parse_text(&self.path, &settled.text).ok())
+            .flatten()
+            .unwrap_or(self.group);
+        (self.path, group)
+    }
+}
+
 fn used_by(
     main: &UnresolvedPackageGroup,
-    mut available: Vec<(PathBuf, UnresolvedPackageGroup)>,
+    mut available: Vec<Neighbor>,
+    names: &[PackageName],
 ) -> Vec<(PathBuf, UnresolvedPackageGroup)> {
     let mut wanted: Vec<PackageName> = main.main.foreign_deps.keys().cloned().collect();
     let mut used: Vec<(PathBuf, UnresolvedPackageGroup)> = Vec::new();
@@ -232,9 +260,9 @@ fn used_by(
         }
         if let Some(at) = available
             .iter()
-            .position(|(_, group)| group.main.name == name)
+            .position(|neighbor| neighbor.group.main.name == name)
         {
-            let (path, group) = available.remove(at);
+            let (path, group) = available.remove(at).settled(names);
             wanted.extend(group.main.foreign_deps.keys().cloned());
             used.push((path, group));
         }

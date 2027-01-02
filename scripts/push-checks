@@ -1,0 +1,10 @@
+#!/bin/sh
+cd "$(dirname "$0")/.."
+choice=${MOZAIC_PUSH_CHECKS:-$(head -n 1 "$HOME/.config/mozaic/push-checks" 2>/dev/null)}
+case "$choice" in
+  ci)
+    echo "Leaving the full suite to the pull request's CI, as MOZAIC_PUSH_CHECKS or ~/.config/mozaic/push-checks says."
+    exec scripts/budget "light tier" 15 bun x lefthook run light
+    ;;
+  *) exec scripts/budget "real tier" 180 bun x lefthook run real ;;
+esac
