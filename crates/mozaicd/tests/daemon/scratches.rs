@@ -77,7 +77,7 @@ async fn scratches_are_kept_in_the_log_and_nothing_is_offered_before_one_is_dism
     let open = answer_where(&mut client, 10, |_| true).await;
     assert_eq!(
         open,
-        json!([{"panel": "terminal:2", "kind": "mozaic:terminal", "cwd": "/tmp", "used": false, "text": "", "dismissed": null}])
+        json!([{"panel": "terminal:2", "kind": "mozaic:terminal", "cwd": "/tmp", "used": false, "text": ""}])
     );
 }
 

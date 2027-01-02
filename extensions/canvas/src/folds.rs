@@ -224,7 +224,7 @@ mod tests {
         let mut folded = folded();
         assert_eq!(
             folded.layout(),
-            json!({"panels": [], "camera": null, "tabs": {"open": [], "active": null, "tiling": "one"}, "collapsed": [], "view": "canvas", "collapsedPanels": [], "sections": null})
+            json!({"panels": [], "tabs": {"open": [], "tiling": "one"}, "collapsed": [], "view": "canvas", "collapsedPanels": []})
         );
         folded.fold(
             "panel-placed",
@@ -408,7 +408,7 @@ mod tests {
         );
         assert_eq!(
             folded.layout()["tabs"],
-            json!({"open": ["terminal:1", "terminal:2"], "active": null, "tiling": "sideBySide"})
+            json!({"open": ["terminal:1", "terminal:2"], "tiling": "sideBySide"})
         );
     }
 

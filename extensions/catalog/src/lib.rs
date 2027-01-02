@@ -25,6 +25,8 @@ mod guide;
 #[cfg(feature = "reactor")]
 mod inbox;
 #[cfg(feature = "folds")]
+mod offer;
+#[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
 mod panels;

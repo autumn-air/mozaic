@@ -52,7 +52,7 @@ It can't forget two things yet. The facts the extension recorded stay in the log
 
 ## Uninstall Mozaic
 
-Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Rust, wasm-tools), those are yours to keep or remove.
+Mozaic is built from source, so it has no installer to run backwards. It keeps its files in the places above and in the checkout you built, and it doesn't edit your shell's startup files; its terminals load their own shell integration. If `mozaic doctor` installed tools for you (Apple's command line tools, Rust, wasm-tools), those are yours to keep or remove.
 
 1. Quit the window.
 2. Stop the daemon: `mozaic stop`. Shells you left running keep their own processes (`mozaic-pty`); check Activity Monitor for any left and quit them.

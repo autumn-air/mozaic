@@ -143,9 +143,9 @@ mod tests {
         assert_eq!(
             folded.ask("open", json!({})),
             json!([
-                {"panel": "terminal:1", "kind": SHELL, "cwd": "/tmp", "used": true, "text": "", "dismissed": null},
-                {"panel": "terminal:2", "kind": SPARE, "cwd": "/tmp", "used": false, "text": "", "dismissed": null},
-                {"panel": "terminal:3", "kind": "mozaic:agent/ask", "cwd": "/tmp", "used": true, "text": "", "dismissed": null},
+                {"panel": "terminal:1", "kind": SHELL, "cwd": "/tmp", "used": true, "text": ""},
+                {"panel": "terminal:2", "kind": SPARE, "cwd": "/tmp", "used": false, "text": ""},
+                {"panel": "terminal:3", "kind": "mozaic:agent/ask", "cwd": "/tmp", "used": true, "text": ""},
             ])
         );
         folded.fold("scratch-kept", json!({"panel": "terminal:1"}));

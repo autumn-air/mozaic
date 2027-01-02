@@ -1,8 +1,9 @@
 use crate::mozaic_catalog::{
-    About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
-    DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
-    GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
-    LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
+    About, BuildingToolsNoted, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted,
+    DropProgress, DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped,
+    ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel,
+    KeepPanelReply, KeptPanels, LetGoPanel, LetGoPanelReply, NoteBuildingTools,
+    NoteBuildingToolsReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
     NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
     NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
     OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
@@ -593,6 +594,23 @@ impl Reactor for Pages {
         } = event;
         let noted = CheckoutNoted {
             checkout: payload.checkout,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_building_tools(
+        &mut self,
+        event: Event<NoteBuildingTools>,
+    ) -> Result<Answer<NoteBuildingToolsReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = BuildingToolsNoted {
+            missing: payload.missing,
+            setting_up: payload.setting_up,
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
