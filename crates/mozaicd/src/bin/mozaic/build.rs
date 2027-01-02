@@ -6,6 +6,8 @@ use mozaicd::{BUILDING, Paths, write_extensions_workspace};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::tools;
+
 const CARGO: &str = "Cargo.toml";
 const BUILT: [&str; 2] = ["folds.wasm", "reactor.wasm"];
 const FOLDS_BUILD: &str = "folds/build";
@@ -266,7 +268,7 @@ pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Re
         cargo.build_folds(&krate)?;
         let folds = into.join("folds.wasm");
         run_tool(
-            Command::new("wasm-tools")
+            tools::command("wasm-tools")
                 .args(["component", "new"])
                 .arg(
                     folds_dir
@@ -367,7 +369,7 @@ fn sdk_lock(sdk: &Path) -> Option<(u64, u64)> {
 }
 
 fn rustc_version() -> String {
-    Command::new("rustc")
+    tools::command("rustc")
         .arg("-V")
         .stdin(Stdio::null())
         .output()
@@ -494,7 +496,7 @@ fn read_crate(folder: &Path) -> Result<Crate, String> {
 }
 
 fn metadata(folder: &Path) -> Result<(PathBuf, PathBuf), String> {
-    let output = Command::new("cargo")
+    let output = tools::command("cargo")
         .stdin(Stdio::null())
         .current_dir(folder)
         .args([
@@ -564,7 +566,7 @@ impl<'a> Cargo<'a> {
         features: &[&str],
         rustflags: Option<&str>,
     ) -> Result<(), Problems> {
-        let mut command = Command::new("cargo");
+        let mut command = tools::command("cargo");
         command.stdin(Stdio::null()).current_dir(self.folder).args([
             "build",
             "--quiet",
@@ -645,7 +647,7 @@ fn compiler_errors(messages: &str, root: &Path) -> Vec<Problem> {
 }
 
 fn refuse_imports(folds: &Path) -> Result<(), String> {
-    let output = Command::new("wasm-tools")
+    let output = tools::command("wasm-tools")
         .stdin(Stdio::null())
         .args(["component", "wit"])
         .arg(folds)
