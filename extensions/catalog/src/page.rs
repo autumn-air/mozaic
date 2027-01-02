@@ -4946,6 +4946,58 @@ mod tests {
     }
 
     #[test]
+    fn a_row_whose_build_failed_keeps_that_badge_when_an_update_is_out() {
+        let all = [yours_named_kim_git()];
+        let updates = [update(
+            "kim-git",
+            "/me/extensions/kim-git",
+            UpdateState::Ready,
+        )];
+        let failing = [Progress {
+            folder: "/me/extensions/kim-git".into(),
+            built: Some(crate::mozaic_catalog::Outcome {
+                ok: false,
+                said: "error[E0308]".into(),
+                output: None,
+            }),
+            ..unchanged()
+        }];
+        let known = Known {
+            progress: &failing,
+            updates: noted(&updates),
+            ..known(&all)
+        };
+        let blocks = section(&known, Shown::Overview, None);
+        let entry = &the_listing(&blocks).entries[0];
+        assert!(
+            entry.badges.iter().all(|badge| badge.text != "Update"),
+            "{:?}",
+            entry.badges
+        );
+        assert!(entry.tags.iter().any(|tag| tag == updates::TAG));
+    }
+
+    #[test]
+    fn a_shipped_or_linked_extension_in_a_folder_of_the_same_name_has_no_update() {
+        let yours = [update("git", "/me/extensions/git", UpdateState::Ready)];
+        let linked = Extension {
+            source: Source::Linked,
+            folder: "/code/git".into(),
+            ..shipped("me:git")
+        };
+        let shipped = Extension {
+            folder: "/app/extensions/git".into(),
+            ..shipped("mozaic:git")
+        };
+        for other in [shipped, linked] {
+            assert_eq!(updates::own(&other, &yours), None);
+            assert_eq!(updates::of(&other, &yours), None);
+        }
+        let added = kim_gits_fork();
+        assert_eq!(updates::own(&added, &yours), Some(&yours[0]));
+    }
+
+    #[test]
     fn a_page_says_an_update_is_out_below_that_it_stopped_and_above_what_your_agent_can_read() {
         let all = [kim_git()];
         let updates = [kim_gits_update()];
