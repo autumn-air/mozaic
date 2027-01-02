@@ -764,10 +764,7 @@ async fn claudes_questions_wait_in_the_inbox_one_each_and_go_back_once_all_are_s
             ))
             .collect::<Vec<_>>(),
         [
-            (
-                key(0),
-                json!({"_tag": "answered", "picked": ["Postgres"], "other": null})
-            ),
+            (key(0), json!({"_tag": "answered", "picked": ["Postgres"]})),
             (key(1), json!({"_tag": "skipped"})),
         ]
     );

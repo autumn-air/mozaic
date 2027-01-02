@@ -14,7 +14,7 @@ use crate::share::agreed;
 const USAGE: &str =
     "usage: mozaic storage [--json] | mozaic storage clear-caches [--build] [--yes]";
 const BUILT_IN_SWEPT: [&str; 2] = ["block-output", "file-text"];
-const BUILD_FOLDERS: [&str; 2] = ["build", "warm-up"];
+const BUILD_FOLDERS: [&str; 3] = ["build", "warm-up", crate::pack::PACKING];
 const TOP_FACT_TYPES: usize = 8;
 const DAY_MS: u64 = 86_400_000;
 
@@ -1246,7 +1246,7 @@ mod tests {
     #[test]
     fn build_clears_the_build_cache_folders_only_when_asked() {
         let (_dir, paths) = fixture();
-        for name in ["build", "warm-up", "extensions", "shipped"] {
+        for name in ["build", "warm-up", "packing", "extensions", "shipped"] {
             std::fs::create_dir_all(paths.cache.join(name)).unwrap();
             std::fs::write(paths.cache.join(name).join("file"), "x").unwrap();
         }
@@ -1255,6 +1255,7 @@ mod tests {
         clear_in(&paths, "key", true, |_, _| true).unwrap();
         assert!(!paths.cache.join("build").exists());
         assert!(!paths.cache.join("warm-up").exists());
+        assert!(!paths.cache.join("packing").exists());
         assert!(paths.cache.join("extensions/file").is_file());
         assert!(paths.cache.join("shipped/file").is_file());
         assert!(paths.home.join(".Trash/Mozaic build/file").is_file());

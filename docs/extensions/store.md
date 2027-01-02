@@ -36,3 +36,13 @@ Your extension's page in Extensions does both for you. Once it builds and passes
 On the command line, `mozaic ext list-in-store <name> --check` says what yours still needs, and `mozaic ext list-in-store <name>` opens that pull request for you.
 
 The review is a person reading the pull request. It checks that the extension builds, says what it does, and asks only for what it needs; it isn't a security audit, and a listing isn't a promise the extension is safe.
+
+## Attach a release
+
+Adding an extension from its repository builds it, so whoever adds it needs Rust and `wasm-tools`. You can also build it for them and attach the files to a GitHub release:
+
+1. Commit your changes, and run `mozaic ext pack` in the extension's folder. It builds the extension, leaves the folders of your Mac out of it, and makes `mozaic-extension.tar.gz` and `mozaic-extension.json`.
+2. Push the commit it names.
+3. Run the `gh release create` command it prints, or attach both files to a release on GitHub yourself. Keep their names, since Mozaic looks for them.
+
+Bump the version in your WIT's `package` line before you pack a change, so each release has a version of its own. Nobody can check that the files were built from the commit they name, so people who install them trust you, as they do when they build your code.

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use common::generate_wit as generate;
 use mozaic_witgen::uses::OutOfRange;
-use mozaic_witgen::{WitPackage, WitSource, package_line, wit_sources};
+use mozaic_witgen::{WitPackage, WitSource, declared, package_line, wit_sources};
 
 #[test]
 fn a_package_generates_one_file_with_each_used_type_defined_once() {
@@ -610,4 +610,24 @@ fn downloads_that_cant_be_read_are_left_out() {
         mode(0o755);
         assert_eq!(named(&dirs.unwrap(), dir.path()), ["extensions/mine/wit"]);
     }
+}
+
+#[test]
+fn what_a_wit_file_declares_is_read_without_the_packages_it_uses() {
+    let wit = "/*\npackage me:other@9.0.0;\n*/\npackage kim:queue@0.3.0-rc.1;
+        interface reacts { use mozaic:git/facts@0.5.0.{seen}; }
+        world optional { import mozaic:agent/requests@0.13.0; }";
+    let declared = declared(Path::new("wit/queue.wit"), wit).unwrap();
+    assert_eq!(declared.package, "kim:queue");
+    assert_eq!(declared.version, "0.3.0-rc.1");
+    assert_eq!(declared.optional, ["mozaic:agent"]);
+}
+
+#[test]
+fn a_wit_file_with_no_version_declares_nothing() {
+    let said = declared(Path::new("wit/queue.wit"), "package kim:queue;")
+        .err()
+        .unwrap()
+        .to_string();
+    assert_eq!(said, "wit/queue.wit's package line has no version");
 }

@@ -1342,6 +1342,93 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
     assert!(String::from_utf8_lossy(&tested.stdout).contains("is data only"));
 }
 
+fn apart(mut command: Command, root: &Path) -> Output {
+    for (name, _) in std::env::vars_os() {
+        let name = name.to_string_lossy().into_owned();
+        if name.starts_with("GIT_") || name.starts_with("MOZAIC_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .env("HOME", root.join("home"))
+        .env("MOZAIC_CONFIG_DIR", root.join("config"))
+        .env("MOZAIC_DATA_DIR", root.join("data"))
+        .env("MOZAIC_BUILTINS", root.join("builtins"))
+        .env("MOZAIC_SDK", repo())
+        .env("MOZAIC_WIT", repo().join("wit"))
+        .output()
+        .unwrap()
+}
+
+fn mozaic_apart(root: &Path, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    command.args(args);
+    apart(command, root)
+}
+
+#[test]
+fn a_committed_theme_packs_into_two_files_that_name_its_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::create_dir_all(root.join("builtins")).unwrap();
+    std::fs::create_dir_all(root.join("home")).unwrap();
+    let made = mozaic_apart(&root, &["ext", "new", "ocean", "--template", "theme"]);
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let folder = root.join("config/extensions/ocean");
+    let shown = folder.display().to_string();
+    let pack = || mozaic_apart(&root, &["ext", "pack", &shown]);
+    let early = pack();
+    assert_eq!(early.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&early.stderr).contains("has no origin on GitHub"),
+        "{}",
+        String::from_utf8_lossy(&early.stderr)
+    );
+
+    let in_folder = |args: &[&str]| {
+        let mut git = Command::new("git");
+        git.current_dir(&folder).args(args);
+        let done = apart(git, &root);
+        assert!(done.status.success(), "{done:?}");
+        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    };
+    in_folder(&["remote", "add", "origin", "git@github.com:kim/ocean.git"]);
+    let commit = in_folder(&["rev-parse", "HEAD"]);
+    let packed = pack();
+    assert!(
+        packed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&packed.stderr)
+    );
+    let release = root.join("data/cache/packed/me-ocean-0.1.0");
+    let said = String::from_utf8_lossy(&packed.stdout);
+    assert!(
+        said.starts_with(&format!("packed me:ocean 0.1.0 at {}\n", &commit[..12])),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("gh release create v0.1.0 --target {commit} ")),
+        "{said}"
+    );
+    assert!(release.join("mozaic-extension.tar.gz").is_file());
+    let described: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(release.join("mozaic-extension.json")).unwrap())
+            .unwrap();
+    assert_eq!(described["repo"], "https://github.com/kim/ocean");
+    assert_eq!(described["commit"], commit);
+    let paths: Vec<&str> = described["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|file| file["path"].as_str())
+        .collect();
+    assert_eq!(paths, ["ABOUT.md", "mozaic.toml", "wit/ocean.wit"]);
+}
+
 #[test]
 fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
     let dir = tempfile::tempdir().unwrap();

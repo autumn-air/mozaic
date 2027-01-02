@@ -226,6 +226,26 @@ fn named_in(
     }
 }
 
+pub struct Declared {
+    pub package: String,
+    pub version: String,
+    pub optional: Vec<String>,
+}
+
+pub fn declared(path: &Path, text: &str) -> anyhow::Result<Declared> {
+    let group = parse_text(path, text)?;
+    let name = &group.main.name;
+    let version = name
+        .version
+        .as_ref()
+        .with_context(|| format!("{}'s package line has no version", path.display()))?;
+    Ok(Declared {
+        package: depends::package_of(name),
+        version: version.to_string(),
+        optional: depends::optional_packages(&group),
+    })
+}
+
 fn parse_text(path: &Path, text: &str) -> anyhow::Result<UnresolvedPackageGroup> {
     UnresolvedPackageGroup::parse(path, text)
         .map_err(|(map, error)| anyhow!("{}", error.render(&map)))
@@ -836,6 +856,14 @@ fn serde_rename(name: &str) -> String {
     }
 }
 
+fn left_out_when_unset(resolve: &Resolve, ty: Type) -> &'static str {
+    if is_option(resolve, ty) {
+        "#[serde(skip_serializing_if = \"Option::is_none\")]\n    "
+    } else {
+        ""
+    }
+}
+
 impl<'a> Generator<'a> {
     fn new(resolve: &'a Resolve, package: PackageId) -> Self {
         Self {
@@ -1014,7 +1042,12 @@ impl<'a> Generator<'a> {
         self.rs.push_str(&format!("{rs}\n\n"));
     }
 
-    fn record(&self, name: &str, fields: &[(&str, Type)]) -> anyhow::Result<(String, String)> {
+    fn record(
+        &self,
+        name: &str,
+        fields: &[(&str, Type)],
+        strict: bool,
+    ) -> anyhow::Result<(String, String)> {
         self.serde_derives();
         let ts_fields = fields
             .iter()
@@ -1024,8 +1057,9 @@ impl<'a> Generator<'a> {
             .iter()
             .map(|(field, ty)| {
                 Ok(format!(
-                    "\n    {}pub {}: {},",
+                    "\n    {}{}pub {}: {},",
                     serde_rename(field),
+                    left_out_when_unset(self.resolve, *ty),
                     snake(field),
                     self.rs_type(*ty)?
                 ))
@@ -1037,10 +1071,11 @@ impl<'a> Generator<'a> {
         } else {
             ""
         };
+        let unknown = if strict { ", deny_unknown_fields" } else { "" };
         Ok((
             format!("Schema.Struct({{{ts_fields}{newline}}})"),
             format!(
-                "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{{rs_fields}{newline}}}"
+                "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\"{unknown})]\npub struct {name} {{{rs_fields}{newline}}}"
             ),
         ))
     }
@@ -1061,7 +1096,7 @@ impl<'a> Generator<'a> {
             .iter()
             .map(|param| (param.name.as_str(), param.ty))
             .collect();
-        let (ts, rs) = self.record(&name, &fields)?;
+        let (ts, rs) = self.record(&name, &fields, true)?;
         self.push(&name, ts, rs);
         let reply = format!("{name}Reply");
         self.claim(&reply, &format!("{}-reply", call.name), interface)?;
@@ -1291,7 +1326,7 @@ impl<'a> Generator<'a> {
                     .iter()
                     .map(|f| (f.name.as_str(), f.ty))
                     .collect();
-                self.record(&name, &fields)?
+                self.record(&name, &fields, false)?
             }
             TypeDefKind::Variant(variant) => {
                 self.serde_derives();
@@ -1366,7 +1401,7 @@ impl<'a> Generator<'a> {
                 (
                     format!("Schema.Union([\n{}\n])", ts_cases.join("\n")),
                     format!(
-                        "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\", deny_unknown_fields)]\npub enum {name} {{\n{}\n}}{default_impl}",
+                        "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\")]\npub enum {name} {{\n{}\n}}{default_impl}",
                         rs_cases.join("\n")
                     ),
                 )
@@ -1418,7 +1453,7 @@ impl<'a> Generator<'a> {
                             .join("\n")
                     ),
                     format!(
-                        "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{\n{}\n}}",
+                        "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct {name} {{\n{}\n}}",
                         flags
                             .flags
                             .iter()
