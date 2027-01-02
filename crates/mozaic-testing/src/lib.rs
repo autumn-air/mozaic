@@ -1,5 +1,6 @@
 pub mod anthropic;
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -32,6 +33,45 @@ pub fn throwaway_home(under: &Path, name: &str) -> PathBuf {
             .expect("linking a dotfile into the throwaway HOME");
     }
     dir
+}
+
+const LISTING_TOOLS: [&str; 7] = [
+    "/bin/sh",
+    "/bin/test",
+    "/usr/bin/awk",
+    "/usr/bin/find",
+    "/usr/bin/sort",
+    "/usr/bin/tr",
+    "/usr/bin/xargs",
+];
+
+pub fn path_without_git(under: &Path) -> String {
+    let dir = under.join("without-git");
+    std::fs::create_dir_all(&dir).expect("creating a folder of programs");
+    for tool in LISTING_TOOLS {
+        let name = Path::new(tool).file_name().expect("a program has a name");
+        std::os::unix::fs::symlink(tool, dir.join(name)).expect("linking a program");
+    }
+    dir.display().to_string()
+}
+
+pub fn path_without_apples_tools(under: &Path) -> String {
+    let dir = under.join("without-apples-tools");
+    std::fs::create_dir_all(&dir).expect("creating a folder of programs");
+    let program = dir.join("xcode-select");
+    std::fs::write(&program, "#!/bin/sh\n[ -e \"$0.installed\" ] || exit 2\n")
+        .expect("writing a stand-in xcode-select");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("making the stand-in xcode-select run");
+    format!("{}:/usr/bin:/bin", dir.display())
+}
+
+pub fn install_apples_tools(under: &Path) {
+    std::fs::write(
+        under.join("without-apples-tools/xcode-select.installed"),
+        "",
+    )
+    .expect("installing the stand-in tools");
 }
 
 #[derive(Debug, PartialEq, Eq)]

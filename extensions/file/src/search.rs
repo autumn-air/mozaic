@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mozaic_reactor::Command;
+use mozaic_reactor::{Command, git};
 use mozaic_ui::CodePlace;
 
 use crate::finding;
@@ -57,11 +57,8 @@ pub fn command(folder: &str, query: &str, left_out: &[String], show_hidden: bool
         LARGEST_SEARCHED.to_string(),
     ];
     let listed = finding::listing_args(finding::FOUND_AT_MOST, show_hidden, left_out);
-    let args: Vec<&str> = ["-c", &script, "sh"]
-        .into_iter()
-        .chain(limits.iter().chain(&listed).map(String::as_str))
-        .collect();
-    Command::new("/bin/sh", &args, folder)
+    let args: Vec<&str> = limits.iter().chain(&listed).map(String::as_str).collect();
+    git::command(&script, &args, folder)
 }
 
 fn units(text: &str) -> u32 {
@@ -220,6 +217,29 @@ mod tests {
             [at("-v", 1), at("a b.md", 1), at("c.js", 1)]
         );
         assert_eq!((found.places[1].column, found.places[1].end), (3, 8));
+    }
+
+    #[test]
+    fn a_mac_without_apples_tools_says_searching_needs_git() {
+        let root = tempfile::tempdir().unwrap();
+        write(root.path(), "a.txt", b"total\n");
+        let programs = tempfile::tempdir().unwrap();
+        for path in [
+            mozaic_testing::path_without_git(programs.path()),
+            mozaic_testing::path_without_apples_tools(programs.path()),
+        ] {
+            let folder = root.path().display().to_string();
+            let command = command(&folder, "total", &[".git".to_owned()], false);
+            let output = Process::new(&command.program)
+                .args(&command.args)
+                .current_dir(&command.cwd)
+                .env_clear()
+                .env("PATH", path)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(NO_GIT));
+            assert!(output.stdout.is_empty());
+        }
     }
 
     #[test]

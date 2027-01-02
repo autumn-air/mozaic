@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use mozaic_file::{FileClosed, FileOpened, FilePreviewed, FileSaved};
-use mozaic_reactor::{Command, FolderWatch, Process, Restarted, Watch};
+use mozaic_reactor::{Command, FolderWatch, Output, Process, Restarted, Watch};
 use mozaic_terminal::{BlockFinished, CurrentSession, CwdChanged, SessionEnded, SessionStarted};
 use mozaic_wit_json::{Answer, Event};
 
@@ -22,6 +22,7 @@ const MAX_REFLOG: u32 = 1000;
 const WITHIN: Duration = Duration::from_secs(20);
 const SETTLE_MS: u32 = 250;
 const NOT_A_REPO: &str = "this terminal's folder isn't in a git repo";
+const NO_GIT: &str = "git isn't installed";
 const NO_FILE: &str = "this panel shows no file";
 
 #[derive(Clone, Default)]
@@ -103,8 +104,8 @@ fn settings() -> Settings {
 }
 
 async fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
-    let quietly = [&["-c", "git \"$@\" 2>/dev/null", "sh"], args].concat();
-    let output = Process::run(&Command::new("/bin/sh", &quietly, cwd)).await;
+    let quietly = mozaic_reactor::git::command("git \"$@\" 2>/dev/null", args, cwd);
+    let output = Process::run(&quietly).await;
     if output.succeeded() {
         Ok(output.text())
     } else {
@@ -370,11 +371,20 @@ impl Git {
     }
 }
 
+fn loudly(folder: &str, args: &[&str]) -> Command {
+    mozaic_reactor::git::command("git \"$@\" 2>&1", args, folder)
+}
+
 async fn said(folder: &str, args: &[&str], otherwise: &str) -> Result<(), String> {
-    let loudly = [&["-c", "git \"$@\" 2>&1", "sh"], args].concat();
-    let output = Process::run(&Command::new("/bin/sh", &loudly, folder)).await;
+    told(&Process::run(&loudly(folder, args)).await, otherwise)
+}
+
+fn told(output: &Output, otherwise: &str) -> Result<(), String> {
     if output.succeeded() {
         return Ok(());
+    }
+    if mozaic_reactor::git::missing(output) {
+        return Err(NO_GIT.to_owned());
     }
     let said = output.tail(1);
     Err(if said.is_empty() {
@@ -545,33 +555,79 @@ impl Reactor for Git {
             let value = NOT_A_REPO.to_owned();
             return Ok(Answer::Now(SwitchBranchReply::Err { value }));
         };
-        let mut args = vec!["-c", "git switch \"$@\" 2>&1", "sh"];
-        if payload.create {
-            args.push("-c");
-        }
-        args.push(&name);
-        let switching = Command::new("/bin/sh", &args, &cwd);
         follow(&self.shared, &stream, Kind::Terminal);
         let shared = self.shared.clone();
         mozaic_reactor::spawn(async move {
-            let output = Process::run(&switching).await;
-            let reply = if output.succeeded() {
-                SwitchBranchReply::Ok { value: () }
+            let args: &[&str] = if payload.create {
+                &["switch", "-c", &name]
             } else {
-                let said = output.tail(1);
-                SwitchBranchReply::Err {
-                    value: if said.is_empty() {
-                        "git switch failed".to_owned()
-                    } else {
-                        said
-                    },
-                }
+                &["switch", &name]
             };
+            let switched = said(&cwd, args, "git switch failed").await;
             look(shared, stream, cwd).await;
-            if let Err(reason) = mozaic_reactor::reply::<SwitchBranch>(&id, &reply) {
+            if let Err(reason) = mozaic_reactor::reply::<SwitchBranch>(&id, &switched.into()) {
                 eprintln!("couldn't answer {id}: {reason}");
             }
         });
         Ok(Answer::Later(WITHIN))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn switched(path: &str) -> Result<(), String> {
+        let command = loudly("/", &["switch", "side"]);
+        let output = std::process::Command::new(&command.program)
+            .args(&command.args)
+            .current_dir(&command.cwd)
+            .env_clear()
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        let output = Output {
+            code: output.status.code(),
+            lines: String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect(),
+        };
+        told(&output, "git switch failed")
+    }
+
+    #[test]
+    fn what_you_ask_of_git_says_when_git_is_not_installed() {
+        let programs = tempfile::tempdir().unwrap();
+        let none = Err("git isn't installed".to_owned());
+        assert_eq!(
+            switched(&mozaic_testing::path_without_git(programs.path())),
+            none
+        );
+        assert_eq!(
+            switched(&mozaic_testing::path_without_apples_tools(programs.path())),
+            none
+        );
+    }
+
+    #[test]
+    fn what_git_says_last_is_why_it_failed() {
+        let failed = |code: i32, lines: &[&str]| {
+            let output = Output {
+                code: Some(code),
+                lines: lines.iter().map(|line| (*line).to_owned()).collect(),
+            };
+            told(&output, "git switch failed")
+        };
+        assert_eq!(
+            failed(1, &["hint: try", "fatal: no such branch"]),
+            Err("fatal: no such branch".to_owned())
+        );
+        assert_eq!(failed(1, &[]), Err("git switch failed".to_owned()));
+        let hook = "post-checkout: line 2: husky: command not found";
+        assert_eq!(
+            failed(127, &["Switched to branch 'side'", hook]),
+            Err(hook.to_owned())
+        );
     }
 }

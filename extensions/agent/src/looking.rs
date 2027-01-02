@@ -28,9 +28,13 @@ const PRUNED: [&str; 7] = [
 
 pub const WITHIN: std::time::Duration = std::time::Duration::from_millis(WITHIN_MS as u64 + 2_000);
 
-async fn printed(program: &str, args: &[&str], cwd: &str) -> Option<Vec<String>> {
-    let output = Process::run(&Command::new(program, args, cwd)).await;
+async fn printed(command: &Command) -> Option<Vec<String>> {
+    let output = Process::run(command).await;
     output.succeeded().then_some(output.lines)
+}
+
+async fn git(args: &[&str], cwd: &str) -> Option<Vec<String>> {
+    printed(&mozaic_reactor::git::command("git \"$@\"", args, cwd)).await
 }
 
 fn named_in(input: &ContentRef) -> Option<String> {
@@ -57,7 +61,9 @@ fn touched(stream: &str, turn: u32) -> Vec<String> {
 }
 
 async fn exists(path: &str) -> bool {
-    printed("test", &["-e", path], "/").await.is_some()
+    printed(&Command::new("test", &["-e", path], "/"))
+        .await
+        .is_some()
 }
 
 enum Source {
@@ -111,7 +117,9 @@ async fn found_by_find(folder: &str, depth: &str, tail: &[String]) -> Vec<String
         .into();
     args.extend(tail.iter().cloned());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    printed("find", &args, folder).await.unwrap_or_default()
+    printed(&Command::new("find", &args, folder))
+        .await
+        .unwrap_or_default()
 }
 
 async fn repositories_inside(folder: &str) -> Vec<String> {
@@ -124,8 +132,7 @@ async fn repositories_inside(folder: &str) -> Vec<String> {
 }
 
 async fn tracked_in(root: &str) -> Option<Vec<String>> {
-    printed(
-        "git",
+    git(
         &["ls-files", "--cached", "--others", "--exclude-standard"],
         root,
     )
@@ -133,7 +140,7 @@ async fn tracked_in(root: &str) -> Option<Vec<String>> {
 }
 
 async fn listed(folder: &str) -> Source {
-    if let Some(root) = printed("git", &["rev-parse", "--show-toplevel"], folder)
+    if let Some(root) = git(&["rev-parse", "--show-toplevel"], folder)
         .await
         .and_then(|lines| lines.into_iter().next())
     {

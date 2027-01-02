@@ -1,4 +1,4 @@
-use mozaic_reactor::Command;
+use mozaic_reactor::{Command, git};
 
 pub const FOUND_AT_MOST: usize = 200_000;
 pub const TOO_MANY: i32 = 3;
@@ -102,11 +102,8 @@ fn command_for_at_most(
 ) -> Command {
     let script = listing_script();
     let listed = listing_args(at_most, show_hidden, left_out);
-    let args: Vec<&str> = ["-c", &script, "sh"]
-        .into_iter()
-        .chain(listed.iter().map(String::as_str))
-        .collect();
-    Command::new("/bin/sh", &args, folder)
+    let args: Vec<&str> = listed.iter().map(String::as_str).collect();
+    git::command(&script, &args, folder)
 }
 
 #[cfg(test)]
@@ -223,6 +220,42 @@ mod tests {
         let (code, lines) = run(&root.path().join("only"), false, FOUND_AT_MOST);
         assert_eq!(code, Some(0));
         assert_eq!(lines, ["src/main.rs"]);
+    }
+
+    fn run_with(path: &str, folder: &Path) -> (Option<i32>, Vec<String>) {
+        let command = command(&folder.display().to_string(), &left_out(), false);
+        let output = Process::new(&command.program)
+            .args(&command.args)
+            .current_dir(&command.cwd)
+            .env_clear()
+            .env("PATH", path)
+            .output()
+            .expect("running the listing");
+        let lines = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect();
+        (output.status.code(), lines)
+    }
+
+    #[test]
+    fn a_mac_without_apples_tools_lists_what_one_with_no_git_does() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        for path in ["notes.md", "api/main.rs"] {
+            write(root.path(), path);
+        }
+        for folder in ["objects", "refs"] {
+            fs::create_dir_all(root.path().join("api/.git").join(folder))
+                .expect("making a repository");
+        }
+        fs::write(root.path().join("api/.git/HEAD"), "ref: refs/heads/main\n")
+            .expect("making a repository");
+        let programs = tempfile::tempdir().expect("a folder of programs");
+        let no_git = mozaic_testing::path_without_git(programs.path());
+        let no_tools = mozaic_testing::path_without_apples_tools(programs.path());
+        let listed = (Some(0), vec!["notes.md".to_owned()]);
+        assert_eq!(run_with(&no_git, root.path()), listed);
+        assert_eq!(run_with(&no_tools, root.path()), listed);
     }
 
     #[test]

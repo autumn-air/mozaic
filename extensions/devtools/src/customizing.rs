@@ -101,7 +101,7 @@ impl Tools {
         }
         let script = [
             "-c",
-            "exec nice -n 19 \"$0\" build --warm >/dev/null 2>&1",
+            "xcode-select -p >/dev/null 2>&1 || exit 0; exec nice -n 19 \"$0\" build --warm >/dev/null 2>&1",
             &self.mozaic,
         ];
         Some(self.command("/bin/sh", &script))
@@ -1240,6 +1240,8 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
     }
 
+    use std::os::unix::fs::PermissionsExt;
+
     use mozaic_workspace::{ListedPanel, ListedWorkspace};
 
     use super::*;
@@ -1254,6 +1256,37 @@ mod tests {
         };
         assert!(tools.warm(true).is_some());
         assert!(tools.warm(false).is_none());
+    }
+
+    #[test]
+    fn warming_builds_waits_for_apples_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let mozaic = dir.path().join("mozaic");
+        let warmed = dir.path().join("mozaic.ran");
+        std::fs::write(&mozaic, "#!/bin/sh\necho \"$*\" > \"$0.ran\"\n").unwrap();
+        std::fs::set_permissions(&mozaic, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tools = Tools {
+            mozaic: mozaic.display().to_string(),
+            config: "/config".to_owned(),
+            cache: "/cache".to_owned(),
+            sdk: "/sdk".to_owned(),
+        };
+        let path = mozaic_testing::path_without_apples_tools(dir.path());
+        let warm = || {
+            let command = tools.warm(true).unwrap();
+            let status = std::process::Command::new(&command.program)
+                .args(&command.args)
+                .env_clear()
+                .env("PATH", &path)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        warm();
+        assert!(!warmed.exists());
+        mozaic_testing::install_apples_tools(dir.path());
+        warm();
+        assert_eq!(std::fs::read_to_string(&warmed).unwrap(), "build --warm\n");
     }
 
     #[test]
