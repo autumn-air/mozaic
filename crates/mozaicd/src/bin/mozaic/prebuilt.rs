@@ -81,8 +81,8 @@ impl<'a> Flags<'a> {
         Ok(flags)
     }
 
-    pub fn expected(&self) -> Result<Option<String>, String> {
-        self.valued.get(EXPECT).copied().map(digest).transpose()
+    pub fn expected(&self) -> Option<String> {
+        self.valued.get(EXPECT).map(|id| (*id).to_owned())
     }
 }
 
@@ -108,21 +108,20 @@ fn wanted(args: &[String]) -> Result<Wanted, String> {
     Ok(Wanted {
         from: what.to_owned(),
         rev: rev.map(str::to_owned),
-        expect: flags.expected()?,
+        expect: flags.expected().as_deref().map(digest).transpose()?,
         yes,
         json: flags.given.contains(JSON),
     })
 }
 
-fn digest(given: &str) -> Result<String, String> {
-    let hex = given.len() == DIGEST_DIGITS && given.bytes().all(|one| one.is_ascii_hexdigit());
-    if hex {
-        Ok(given.to_ascii_lowercase())
-    } else {
-        Err(format!(
-            "{given:?} isn't a sha256, which has {DIGEST_DIGITS} hex digits"
-        ))
-    }
+pub fn digest(given: &str) -> Result<String, String> {
+    hex_of(given, &[DIGEST_DIGITS])
+        .ok_or_else(|| format!("{given:?} isn't a sha256, which has {DIGEST_DIGITS} hex digits"))
+}
+
+pub fn hex_of(given: &str, digits: &[usize]) -> Option<String> {
+    let hex = digits.contains(&given.len()) && given.bytes().all(|one| one.is_ascii_hexdigit());
+    hex.then(|| given.to_ascii_lowercase())
 }
 
 pub fn add(args: &[String]) -> Result<ExitCode, String> {
@@ -167,7 +166,7 @@ impl Adding<'_> {
         let release = package::verify(paths, &asked, &files, &staged, &staging.compiled())?;
         drop(files);
         unclaimed(paths, &asked, &release.package)?;
-        as_expected(wanted.expect.as_deref(), &release)?;
+        release_as_expected(wanted.expect.as_deref(), &release)?;
         let marked = reads::flagged(&staged)?;
         let reviewed = review::shown(&share::reviewed(paths, &staged)?, None);
         let defined = share::defined(paths, &staged);
@@ -269,12 +268,15 @@ fn taken(folder: &Path) -> String {
     format!("its folder, {own}, is taken by {by}")
 }
 
-pub fn as_expected(expect: Option<&str>, release: &Release) -> Result<(), String> {
-    let now = &release.archive.sha256;
+pub fn release_as_expected(expect: Option<&str>, release: &Release) -> Result<(), String> {
+    let name = mozaicd::short_name(&release.package);
+    as_expected(expect, name, &release.archive.sha256)
+}
+
+pub fn as_expected(expect: Option<&str>, name: &str, now: &str) -> Result<(), String> {
     match expect {
         Some(expected) if expected != now => Err(format!(
-            "{} changed after you looked at it: it's at {now} now, not {expected}; look at it again",
-            mozaicd::short_name(&release.package)
+            "{name} changed after you looked at it: it's at {now} now, not {expected}; look at it again"
         )),
         _ => Ok(()),
     }

@@ -58,7 +58,7 @@ fn wanted(args: &[String]) -> Result<Wanted, String> {
         name: what.to_owned(),
         rev: rev.map(str::to_owned),
         from: flags.valued.get(FROM).map(PathBuf::from),
-        expect: flags.expected()?,
+        expect: flags.expected(),
         yes,
         json,
         back,
@@ -66,7 +66,7 @@ fn wanted(args: &[String]) -> Result<Wanted, String> {
 }
 
 pub fn of_a_download(paths: &Paths, args: &[String]) -> Result<Option<ExitCode>, String> {
-    let wanted = wanted(args)?;
+    let mut wanted = wanted(args)?;
     let download = match staging::found(paths, &wanted.name)? {
         Some(Found::Download(download)) => download,
         Some(Found::Yours(folder)) => {
@@ -74,6 +74,7 @@ pub fn of_a_download(paths: &Paths, args: &[String]) -> Result<Option<ExitCode>,
         }
         None => return Ok(None),
     };
+    wanted.expect = wanted.expect.as_deref().map(prebuilt::digest).transpose()?;
     let updating = Updating {
         paths,
         fetcher: Fetcher::default(),
@@ -154,7 +155,7 @@ impl Updating<'_> {
             let said = format!("{name} is up to date at {}", before.version);
             return nothing_newer(&before, &said, wanted, out);
         }
-        prebuilt::as_expected(wanted.expect.as_deref(), &release)?;
+        prebuilt::release_as_expected(wanted.expect.as_deref(), &release)?;
         let older = share::newer(&before.version, &release.version);
         if older && wanted.rev.is_none() && wanted.from.is_none() {
             let said = too_old(&before, &asked, &release.version);

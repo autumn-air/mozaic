@@ -5,13 +5,14 @@ use std::process::{Command, ExitCode};
 use mozaicd::Paths;
 
 use super::*;
-use crate::share::{Given, update_in};
+use crate::share::{Sources, Wanted};
+use crate::staging::WAIT;
 
-const NAME: &str = "pr-watch";
+pub const NAME: &str = "pr-watch";
 const TOOL: &str = "[[tool]]\nfunction = \"section\"\n";
-const IGNORED: &str = "/.building\n/folds.wasm\n/reactor.wasm\n";
+pub const IGNORED: &str = "/.building\n/folds.wasm\n/reactor.wasm\n";
 const WATCHES: &str = r#"(module (import "mozaic:reactor/host@0.1.0" "watch" (func)))"#;
-const NOTIFIES: &str = r#"(module (import "mozaic:reactor/host@0.1.0" "notify" (func)))"#;
+pub const NOTIFIES: &str = r#"(module (import "mozaic:reactor/host@0.1.0" "notify" (func)))"#;
 const BEFORE_ITS_DONE: [Step; 5] = [
     Step::Kept,
     Step::Marked,
@@ -22,21 +23,21 @@ const BEFORE_ITS_DONE: [Step; 5] = [
 const PUTTING_BACK: [Step; 3] = [Step::BackReset, Step::BackPlaced, Step::BackRecorded];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
+pub enum Kind {
     Crate,
     Panel,
 }
 
-struct Home {
-    dir: tempfile::TempDir,
-    paths: Paths,
-    theirs: PathBuf,
-    folder: PathBuf,
+pub struct Home {
+    pub dir: tempfile::TempDir,
+    pub paths: Paths,
+    pub theirs: PathBuf,
+    pub folder: PathBuf,
 }
 
 #[derive(Debug, PartialEq)]
-struct Looks {
-    head: String,
+pub struct Looks {
+    pub head: String,
     config: Vec<Option<String>>,
     files: BTreeMap<PathBuf, Vec<u8>>,
 }
@@ -53,17 +54,17 @@ fn run(program: &str, folder: &Path, args: &[&str]) -> Option<String> {
     output.status.success().then_some(said)
 }
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub fn git(folder: &Path, args: &[&str]) -> String {
     run("git", folder, args).unwrap_or_else(|| panic!("git {args:?} failed"))
 }
 
-fn put(folder: &Path, name: &str, text: &str) {
+pub fn put(folder: &Path, name: &str, text: &str) {
     let path = folder.join(name);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
 }
 
-fn commit(folder: &Path, message: &str) -> String {
+pub fn commit(folder: &Path, message: &str) -> String {
     git(folder, &["add", "--all"]);
     let name = ["-c", "user.name=T", "-c", "user.email=t@localhost"];
     let args = [&name[..], &["commit", "--quiet", "--message", message]].concat();
@@ -83,7 +84,7 @@ fn panel_wit(version: &str) -> String {
     )
 }
 
-fn source(theirs: &Path, kind: Kind, version: &str) {
+pub fn source(theirs: &Path, kind: Kind, version: &str) {
     match kind {
         Kind::Crate => {
             put(theirs, ".gitignore", IGNORED);
@@ -98,7 +99,7 @@ fn source(theirs: &Path, kind: Kind, version: &str) {
     put(theirs, "mozaic.toml", &format!("{TOOL}# {version}\n"));
 }
 
-fn built_as(folder: &Path, folds: &str, reactor: Option<&str>) -> Result<(), String> {
+pub fn built_as(folder: &Path, folds: &str, reactor: Option<&str>) -> Result<(), String> {
     put(folder, "folds.wasm", folds);
     if let Some(reactor) = reactor {
         std::fs::write(
@@ -113,7 +114,7 @@ fn built_as(folder: &Path, folds: &str, reactor: Option<&str>) -> Result<(), Str
     Ok(())
 }
 
-fn built_new(folder: &Path) -> Result<(), String> {
+pub fn built_new(folder: &Path) -> Result<(), String> {
     built_as(folder, "new folds", Some(NOTIFIES))
 }
 
@@ -155,7 +156,7 @@ fn added(kind: Kind, reactor: Option<&str>) -> Home {
     home
 }
 
-fn with_an_update(kind: Kind) -> Home {
+pub fn with_an_update(kind: Kind) -> Home {
     let home = added(kind, Some(WATCHES));
     source(&home.theirs, kind, "0.2.0");
     put(&home.theirs, "ABOUT.md", "New in this version.\n");
@@ -163,7 +164,7 @@ fn with_an_update(kind: Kind) -> Home {
     home
 }
 
-fn looks(home: &Home) -> Looks {
+pub fn looks(home: &Home) -> Looks {
     let keys = [COMMIT, ADDED, PINNED, pins::PINNED];
     let files = files_under(&home.folder)
         .unwrap()
@@ -187,37 +188,53 @@ fn settled(home: &Home) {
     assert_eq!(git(&home.folder, &["status", "--porcelain"]), "");
 }
 
+pub fn sources<'a>(home: &'a Home, build: &'a dyn Fn(&Path) -> Result<(), String>) -> Sources<'a> {
+    Sources {
+        paths: &home.paths,
+        wait: Duration::ZERO,
+        build,
+        loads: &|_, _, _| Ok(()),
+    }
+}
+
 fn updated_with(
     home: &Home,
     rev: Option<&str>,
-    agree: impl FnMut(&str, &str) -> bool,
+    mut agree: impl FnMut() -> bool,
     after: After<'_>,
 ) -> Result<ExitCode, String> {
-    let given = Given {
-        what: NAME,
-        yes: false,
+    let wanted = Wanted {
+        what: NAME.to_owned(),
         build: true,
-        rev,
+        rev: rev.map(str::to_owned),
+        ..Wanted::default()
     };
-    update_in(
-        &home.paths,
-        &given,
-        false,
-        Duration::ZERO,
-        built_new,
-        agree,
-        after,
-    )
+    let mut answer = |question: &str| question.starts_with("Update ") && agree();
+    let out = &mut std::io::sink();
+    sources(home, &built_new).update(&wanted, Some(&mut answer), out, after)
+}
+
+fn updated_at_once(
+    home: &Home,
+    build: &dyn Fn(&Path) -> Result<(), String>,
+    after: After<'_>,
+) -> Result<ExitCode, String> {
+    let wanted = Wanted {
+        what: NAME.to_owned(),
+        yes: true,
+        ..Wanted::default()
+    };
+    sources(home, build).update(&wanted, None, &mut std::io::sink(), after)
 }
 
 fn updated(home: &Home, yes: bool) -> Result<ExitCode, String> {
-    updated_with(home, None, |_, _| yes, &mut |_| Ok(()))
+    updated_with(home, None, || yes, &mut |_| Ok(()))
 }
 
 fn stopped_after(home: &Home, yes: bool, last: Step, failing: Option<Step>) {
     let reached = Cell::new(false);
     let stopped = catch_unwind(AssertUnwindSafe(|| {
-        updated_with(home, None, |_, _| yes, &mut |step| {
+        updated_with(home, None, || yes, &mut |step| {
             if step == last {
                 reached.set(true);
                 resume_unwind(Box::new(()));
@@ -300,7 +317,7 @@ fn a_step_that_fails_puts_the_old_version_back_at_once_and_says_why() {
         let home = with_an_update(kind);
         let before = looks(&home);
         for failing in [Step::Reset, Step::Placed, Step::Recorded] {
-            let said = updated_with(&home, None, |_, _| true, &mut |step| {
+            let said = updated_with(&home, None, || true, &mut |step| {
                 if step == failing {
                     return Err("no space left".to_owned());
                 }
@@ -346,7 +363,7 @@ fn putting_an_old_panel_back_can_be_stopped_and_done_again() {
 fn what_couldnt_be_put_back_is_put_back_by_the_next_update() {
     let home = with_an_update(Kind::Crate);
     let before = looks(&home);
-    let said = updated_with(&home, None, |_, _| true, &mut |step| match step {
+    let said = updated_with(&home, None, || true, &mut |step| match step {
         Step::Placed => Err("no space left".to_owned()),
         Step::BackPlaced => Err("still none".to_owned()),
         _ => Ok(()),
@@ -378,24 +395,8 @@ fn a_built_file_only_one_version_has_goes_with_it() {
     assert_eq!(updated(&home, true), Ok(ExitCode::SUCCESS));
     source(&home.theirs, Kind::Crate, "0.3.0");
     commit(&home.theirs, "Third");
-    let given = Given {
-        what: NAME,
-        yes: true,
-        build: false,
-        rev: None,
-    };
     let build = |folder: &Path| built_as(folder, "newest folds", None);
-    let nobody = |_: &str, _: &str| panic!("no question");
-    update_in(
-        &home.paths,
-        &given,
-        false,
-        Duration::ZERO,
-        build,
-        nobody,
-        &mut |_| Ok(()),
-    )
-    .unwrap();
+    updated_at_once(&home, &build, &mut |_| Ok(())).unwrap();
     assert!(!home.folder.join("reactor.wasm").exists());
     settled(&home);
 }
@@ -519,21 +520,8 @@ fn locks_git_left_when_it_was_stopped_dont_keep_the_old_version_away() {
 fn a_version_that_doesnt_build_leaves_the_old_one_untouched() {
     let home = with_an_update(Kind::Crate);
     let before = looks(&home);
-    let given = Given {
-        what: NAME,
-        yes: true,
-        build: false,
-        rev: None,
-    };
-    let said = update_in(
-        &home.paths,
-        &given,
-        false,
-        Duration::ZERO,
-        |_| Err("it doesn't compile".to_owned()),
-        |_, _| panic!("no question"),
-        &mut |step| panic!("{step:?}"),
-    );
+    let fails = |_: &Path| Err("it doesn't compile".to_owned());
+    let said = updated_at_once(&home, &fails, &mut |step| panic!("{step:?}"));
     assert_eq!(said, Err("it doesn't compile".to_owned()));
     assert_eq!(looks(&home), before);
     settled(&home);
@@ -576,7 +564,7 @@ fn another_update_that_is_still_running_is_named() {
     let said = updated_with(
         &home,
         None,
-        |_, _| {
+        || {
             held = Some(hold());
             true
         },
@@ -604,7 +592,7 @@ fn an_update_goes_on_once_the_one_it_waits_for_ends() {
 #[test]
 fn a_folder_that_changed_while_the_question_waited_isnt_updated() {
     let home = with_an_update(Kind::Crate);
-    let mine = |_: &str, _: &str| {
+    let mine = || {
         put(&home.folder, "mozaic.toml", "# mine\n");
         true
     };
@@ -616,7 +604,7 @@ fn a_folder_that_changed_while_the_question_waited_isnt_updated() {
     );
 
     let home = with_an_update(Kind::Crate);
-    let another = |_: &str, _: &str| {
+    let another = || {
         source(&home.theirs, Kind::Crate, "0.3.0");
         commit(&home.theirs, "Third");
         updated(&home, true).unwrap();
@@ -631,9 +619,25 @@ fn a_folder_that_changed_while_the_question_waited_isnt_updated() {
 }
 
 #[test]
+fn another_update_of_the_same_repository_never_changes_what_this_one_built() {
+    let home = with_an_update(Kind::Crate);
+    let shown = git(&home.theirs, &["rev-parse", "HEAD"]);
+    let meanwhile = |folder: &Path| {
+        built_new(folder)?;
+        source(&home.theirs, Kind::Crate, "0.3.0");
+        commit(&home.theirs, "Third");
+        assert_eq!(updated(&home, false), Ok(ExitCode::from(1)));
+        Ok(())
+    };
+    let done = updated_at_once(&home, &meanwhile, &mut |_| Ok(()));
+    assert_eq!(done, Ok(ExitCode::SUCCESS));
+    assert_eq!(looks(&home).head, shown);
+}
+
+#[test]
 fn an_update_stopped_during_the_question_of_another_is_put_back_before_it_goes_on() {
     let home = with_an_update(Kind::Crate);
-    let stops = |_: &str, _: &str| {
+    let stops = || {
         stopped_after(&home, true, Step::Placed, None);
         true
     };
@@ -652,13 +656,13 @@ fn putting_back_keeps_a_pin_and_leaves_unset_what_was_never_recorded() {
         Step::Recorded => Err("no space left".to_owned()),
         _ => Ok(()),
     };
-    assert!(updated_with(&home, Some("v2"), |_, _| true, fails).is_err());
+    assert!(updated_with(&home, Some("v2"), || true, fails).is_err());
     assert_eq!(looks(&home), before);
 
     for key in [COMMIT, ADDED, PINNED, pins::PINNED] {
         git(&home.folder, &["config", "--unset", key]);
     }
-    assert!(updated_with(&home, None, |_, _| true, fails).is_err());
+    assert!(updated_with(&home, None, || true, fails).is_err());
     let now = looks(&home);
     assert_eq!(now.config, [Some(before.head.clone()), None, None, None]);
     assert_eq!((now.head, now.files), (before.head, before.files));

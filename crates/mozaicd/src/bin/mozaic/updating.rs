@@ -12,7 +12,6 @@ use crate::share::{COMMIT, PINNED, unsaved};
 use crate::source::short;
 use crate::{git, panel, pins};
 
-pub const WAIT: Duration = Duration::from_secs(10);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 const UPDATING: &str = "mozaic.updating";
 const LOCK: &str = ".git/mozaic-updating.lock";
@@ -370,4 +369,4 @@ impl Alone<'_> {
 
 #[cfg(test)]
 #[path = "updating_tests.rs"]
-mod tests;
+pub mod tests;

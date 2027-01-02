@@ -19,6 +19,8 @@ pub const FILES: &str = "files";
 const COMPILED: &str = "compiled";
 const BUSY: &str =
     "another mozaic ext command is changing your downloads; try again when it's done";
+const CLEARING: &str =
+    "another mozaic ext command is clearing what was left in the cache; try again when it's done";
 
 #[derive(Debug)]
 pub struct Alone {
@@ -31,22 +33,26 @@ pub struct Staging {
     _lock: File,
 }
 
-pub fn alone(installed: &Path, wait: Duration) -> Result<Alone, String> {
-    let path = installed.join(CHANGING);
+fn locked(root: &Path, wait: Duration, busy: &str) -> Result<File, String> {
+    let path = root.join(CHANGING);
     let failed = |error: std::io::Error| format!("{}: {error}", path.display());
-    std::fs::create_dir_all(installed).map_err(failed)?;
+    std::fs::create_dir_all(root).map_err(failed)?;
     let lock = File::create(&path).map_err(failed)?;
     let until = Instant::now() + wait;
     loop {
         match lock.try_lock() {
-            Ok(()) => break,
+            Ok(()) => return Ok(lock),
             Err(TryLockError::WouldBlock) if Instant::now() < until => {
                 std::thread::sleep(LOOK_AGAIN);
             }
-            Err(TryLockError::WouldBlock) => return Err(BUSY.to_owned()),
+            Err(TryLockError::WouldBlock) => return Err(busy.to_owned()),
             Err(TryLockError::Error(error)) => return Err(failed(error)),
         }
     }
+}
+
+pub fn alone(installed: &Path, wait: Duration) -> Result<Alone, String> {
+    let lock = locked(installed, wait, BUSY)?;
     clean(installed)?;
     Ok(Alone { _lock: lock })
 }
@@ -91,6 +97,18 @@ fn clean(installed: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn clear_left_in(root: &Path) {
+    for left in inside(root) {
+        if !left.is_dir() {
+            if left != root.join(CHANGING) {
+                drop(std::fs::remove_file(left));
+            }
+        } else if !in_use(&left) {
+            drop(std::fs::remove_dir_all(left));
+        }
+    }
+}
+
 fn inside(folder: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(folder)
         .into_iter()
@@ -114,12 +132,21 @@ fn without_a_folder(installed: &Path, kept: &Path) -> bool {
 impl Staging {
     pub fn new(installed: &Path, wait: Duration) -> Result<Self, String> {
         let _alone = alone(installed, wait)?;
-        let root = installed.join(STAGING);
+        Self::within(&installed.join(STAGING))
+    }
+
+    pub fn of_sources(root: &Path, wait: Duration) -> Result<Self, String> {
+        let _lock = locked(root, wait, CLEARING)?;
+        clear_left_in(root);
+        Self::within(root)
+    }
+
+    fn within(root: &Path) -> Result<Self, String> {
         let failed = |error: std::io::Error| format!("{}: {error}", root.display());
-        std::fs::create_dir_all(&root).map_err(failed)?;
+        std::fs::create_dir_all(root).map_err(failed)?;
         let folder = tempfile::Builder::new()
             .prefix("")
-            .tempdir_in(&root)
+            .tempdir_in(root)
             .map_err(failed)?
             .keep();
         let lock = File::create(folder.join(IN_USE)).map_err(failed)?;
@@ -176,6 +203,35 @@ mod tests {
         assert!(second.files().is_dir());
         drop(second);
         assert_eq!(staged(dir.path()), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn a_source_gets_a_folder_of_its_own_and_what_ended_runs_left_is_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let running = Staging::of_sources(dir.path(), AT_ONCE).unwrap();
+        for left in ["ended/files", "pr-watch/.git", ".cargo"] {
+            std::fs::create_dir_all(dir.path().join(left)).unwrap();
+        }
+        std::fs::write(dir.path().join("ended").join(IN_USE), "").unwrap();
+        std::fs::write(dir.path().join("Cargo.toml"), "").unwrap();
+        let second = Staging::of_sources(dir.path(), AT_ONCE).unwrap();
+        let mut kept = inside(dir.path());
+        kept.sort();
+        let mut wanted = [
+            dir.path().join(CHANGING),
+            running.folder.clone(),
+            second.folder.clone(),
+        ];
+        wanted.sort();
+        assert_eq!(kept, wanted);
+        drop((running, second));
+        assert_eq!(inside(dir.path()), [dir.path().join(CHANGING)]);
+        let held = locked(dir.path(), AT_ONCE, CLEARING).unwrap();
+        assert_eq!(
+            Staging::of_sources(dir.path(), AT_ONCE).unwrap_err(),
+            CLEARING
+        );
+        drop(held);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use mozaicd::{BUILDING, Paths, write_workspace_in};
 
 use crate::build::{
-    Cargo, Packing, Problems, Profile, REACTOR_BUILD, Report, built, copy_description,
+    Cargo, Packing, Problems, Profile, REACTOR_BUILD, Report, alone, built, copy_description,
     mark_building,
 };
 
@@ -268,6 +268,12 @@ pub fn shim_folder(paths: &Paths, folder: &Path) -> PathBuf {
     paths.cache.join(PANELS).join(name)
 }
 
+fn shim_lock(paths: &Paths, folder: &Path) -> PathBuf {
+    let mut lock = shim_folder(paths, folder).into_os_string();
+    lock.push(".lock");
+    lock.into()
+}
+
 fn write_shim(paths: &Paths, folder: &Path, made: &Installed) -> Result<PathBuf, String> {
     let name = folder
         .file_name()
@@ -384,6 +390,7 @@ pub fn built_unopened(
         packing,
     );
     let made = write_installed(folder)?;
+    let _alone = alone(&shim_lock(&paths, folder))?;
     let shim = write_shim(&paths, folder, &made)?;
     std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
     mark_building(into)?;
@@ -465,7 +472,9 @@ impl Drop for Marker {
 pub fn tested(folder: &Path) -> Result<bool, String> {
     let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
+    let alone = alone(&shim_lock(&paths, folder))?;
     let shim = write_shim(&paths, folder, &made)?;
+    drop(alone);
     crate::tools::command("cargo")
         .stdin(std::process::Stdio::null())
         .current_dir(&shim)
