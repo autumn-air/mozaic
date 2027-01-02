@@ -943,12 +943,23 @@ fn load_for<'a>(
     } else {
         Vec::new()
     };
-    let downloads = downloads(installed);
+    let shipped: Vec<String> = builtin_roots
+        .iter()
+        .filter_map(|root| package_in(root))
+        .collect();
+    let (mut to_load, mut never_run) = (Vec::new(), Vec::new());
+    for root in downloads(installed) {
+        match download_problem(&root, &shipped) {
+            Some(problem) => never_run.push((root, problem)),
+            None => to_load.push(root),
+        }
+    }
     let wits: Vec<PathBuf> = builtin_roots
         .iter()
         .map(|root| root.join("wit"))
         .chain(mozaic_witgen::extension_wit_dirs_beside(yours, installed)?)
         .filter(|wit| wit.is_dir() && wit.parent().is_some_and(has_manifest))
+        .filter(|wit| !never_run.iter().any(|(root, _)| wit.starts_with(root)))
         .collect();
     let mut loaded = Loaded {
         extensions: Vec::new(),
@@ -990,17 +1001,13 @@ fn load_for<'a>(
         }
         loaded.load(root, Whose::Yours);
     }
-    let shipped: Vec<String> = builtin_roots
-        .iter()
-        .filter_map(|root| package_in(root))
-        .collect();
-    for root in &downloads {
-        match download_problem(root, &shipped) {
-            Some(problem) => loaded
-                .problems
-                .push(didnt_load(root, Whose::Downloaded, &problem)),
-            None => loaded.load(root, Whose::Downloaded),
-        }
+    for (root, problem) in &never_run {
+        loaded
+            .problems
+            .push(didnt_load(root, Whose::Downloaded, problem));
+    }
+    for root in &to_load {
+        loaded.load(root, Whose::Downloaded);
     }
     Ok(loaded)
 }
@@ -1161,6 +1168,18 @@ impl Extension {
         })
     }
 
+    fn may_fit_what_runs(&self, running: &[&WitSource]) -> bool {
+        running
+            .iter()
+            .filter(|source| self.wit.uses.range(&source.package()).is_none())
+            .any(|source| {
+                let package = source.package();
+                let newer =
+                    |all: &BTreeSet<Version>| all.iter().any(|each| Some(each) > source.version());
+                self.does_without(&package) || self.resolved.get(&package).is_some_and(newer)
+            })
+    }
+
     fn unheard(&self, running: &[&WitSource]) -> Vec<String> {
         let ranges = &self.wit.uses;
         ranges
@@ -1288,7 +1307,9 @@ impl Loaded<'_> {
         let running = self.running(before);
         let again: Vec<String> = self
             .checked()
-            .filter(|extension| extension.resolved_otherwise(&running))
+            .filter(|extension| {
+                extension.resolved_otherwise(&running) || extension.may_fit_what_runs(&running)
+            })
             .map(|extension| extension.package.clone())
             .collect();
         let mut gave_way = false;
@@ -3180,6 +3201,41 @@ mod tests {
         reloaded.runs("t:agent", YOURS, "0.14.0");
         assert_eq!(reloaded.stamps("t:queue"), ["0.13.0"]);
         assert!(reloaded.problems[0].starts_with(&folders.didnt_load("queue", "")));
+    }
+
+    #[test]
+    fn one_pinned_to_the_download_is_matched_to_it_while_your_newer_copy_doesnt_run() {
+        let folders = Folders::new();
+        folders.provide(DOWNLOADED, "0.13.0");
+        folders.write(YOURS, "queue", "0.1.0", LOGS_AGENT, &[]);
+        folders.write(YOURS, "hears", "0.1.0", MAY_HEAR_AGENT, &[]);
+        let hears = |loaded: &Settled| !loaded.of("t:hears").catalog.reacts().is_empty();
+        for version in ["0.13.5", "0.14.0"] {
+            folders.broken("agent", version);
+            let loaded = folders.start();
+            loaded.runs("t:agent", DOWNLOADED, "0.13.0");
+            loaded.says_only(&folders.didnt_load("agent", ""));
+            assert_eq!(loaded.stamps("t:queue"), ["0.13.0"]);
+            assert!(hears(&loaded));
+        }
+    }
+
+    #[test]
+    fn nothing_loads_against_a_download_that_never_runs() {
+        let folders = Folders::new();
+        folders.provide(SHIPPED, "0.12.0");
+        folders.provide(DOWNLOADED, "0.13.0");
+        written(
+            &folders.holder(DOWNLOADED),
+            "base",
+            &format!("0.1.0; {PLAIN}"),
+            "",
+        );
+        folders.write(YOURS, "queue", "0.1.0", LOGS_AGENT, &[]);
+        folders.write(YOURS, "turns", "0.1.0", TURNS_AT_BASE, &[]);
+        let loaded = folders.start();
+        assert_eq!(packages(&loaded), ["t:agent"]);
+        assert_eq!(loaded.problems.len(), 4, "{:?}", loaded.problems);
     }
 
     #[test]
