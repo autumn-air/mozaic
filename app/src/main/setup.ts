@@ -49,12 +49,12 @@ const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`
 
 export const setupCommand = (mozaic: string) => `${quoted(mozaic)} doctor --setup --json`
 
-export const lookAtSetup = (mozaic: string): Promise<Setup> =>
+export const lookAtSetup = (mozaic: string, env: NodeJS.ProcessEnv): Promise<Setup> =>
   new Promise((resolve) => {
     execFile(
       "/bin/zsh",
       ["-lic", setupCommand(mozaic)],
-      { timeout: SETUP_TIMEOUT_MS, encoding: "utf8" },
+      { timeout: SETUP_TIMEOUT_MS, encoding: "utf8", env },
       (error, stdout) => {
         const checks = parseSetup(stdout)
         if (checks !== null) return resolve({ checks })

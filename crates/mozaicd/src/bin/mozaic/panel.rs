@@ -311,7 +311,7 @@ pub fn built_panel(
     report: Report,
     profile: Profile,
 ) -> Result<(), Problems> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
     std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
@@ -396,7 +396,7 @@ impl Drop for Marker {
 }
 
 pub fn tested(folder: &Path) -> Result<bool, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
     Command::new("cargo")

@@ -23,7 +23,7 @@ pub fn new(args: &[String]) -> Result<ExitCode, String> {
             "`{name}` can't name an extension: use lowercase letters, digits, and dashes, starting with a letter, like branch-notes"
         ));
     }
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let source = paths.sdk.join("templates").join(template);
     let example = example_of(&source).ok_or_else(|| {
         format!(
@@ -144,7 +144,7 @@ fn installed_extensions(paths: &Paths) -> BTreeMap<String, Installed> {
 }
 
 pub fn list() -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     for (name, Installed { folder, yours }) in installed_extensions(&paths) {
         let mine = if yours { " (yours)" } else { "" };
         println!("{name}{mine}: {}", package_doc(&folder));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ANSWER_MS, type Restart, restartDaemon } from "../../scripts/deployDaemon.ts"
+import { ANSWER_MS, goneForGood, type Restart, restartDaemon } from "../../scripts/deployDaemon.ts"
 
 const fake = (overrides: Partial<Restart> = {}) => {
   const calls: string[] = []
@@ -138,5 +138,28 @@ describe("restarting the daemon", () => {
       why: "the new daemon stopped before it answered",
     })
     expect(checks).toBe(2)
+  })
+
+  it("keeps waiting for the other daemon when the new one exits because the folder is taken", async () => {
+    let time = 0
+    const { restart } = fake({
+      now: () => time,
+      sleep: async (ms) => {
+        time += ms
+      },
+      answers: async () => time >= 5_000,
+      exited: () => goneForGood(75, null),
+    })
+    expect(await restartDaemon(restart)).toEqual({ kind: "restarted" })
+  })
+
+  it.each([
+    [null, null, false],
+    [75, null, false],
+    [0, null, true],
+    [1, null, true],
+    [null, "SIGKILL", true],
+  ] as const)("takes exit code %s and signal %s as gone for good: %s", (code, signal, gone) => {
+    expect(goneForGood(code, signal)).toBe(gone)
   })
 })

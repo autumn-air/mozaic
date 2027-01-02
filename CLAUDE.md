@@ -55,7 +55,7 @@ Run every heavy command through `scripts/heavy`: cargo builds, tests, and runs, 
 
 ## Checks by tier
 
-Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs only on push, through the pre-push hook.
+Run only what your change needs, once. The full suite (`scripts/test-rust`, `bun run test`) runs only on push, through the pre-push hook. To leave it to the pull request's CI instead, put `ci` in the one-line file `~/.config/mozaic/push-checks` or set `MOZAIC_PUSH_CHECKS=ci`; a push then checks only formatting, Biome, and the window's purity.
 
 | Changed | Run |
 |---|---|

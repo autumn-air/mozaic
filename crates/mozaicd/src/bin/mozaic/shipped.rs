@@ -10,7 +10,7 @@ pub const BRANCH: &str = "shipped";
 const HEAD: &str = "refs/heads/shipped";
 
 pub fn newer(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     let base = crate::offer::shipped(&copy, name)?;
     take_in(&paths, &copy, name)?;
@@ -22,7 +22,7 @@ pub fn newer(name: &str) -> Result<ExitCode, String> {
 }
 
 pub fn tip_of(name: &str) -> Result<ExitCode, String> {
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
     let copy = paths.your_extensions().join(name);
     crate::offer::shipped(&copy, name)?;
     take_in(&paths, &copy, name)?;
