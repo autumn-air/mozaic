@@ -1683,6 +1683,76 @@ async fn a_prebuilt_theme_is_added_updated_taken_back_and_forked_while_mozaic_ru
     }
 }
 
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn the_add_page_adds_the_release_it_checked_into_its_own_mozaics_data_folder() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let next = packed_next(&packing, &folder);
+    let offered = packing.join("offered");
+    copy_dir(&release, &offered);
+    let offer = |from: &Path, file: &str| {
+        std::fs::copy(from.join(file), offered.join(file)).unwrap();
+    };
+    let [described, archive] = ["mozaic-extension.json", "mozaic-extension.tar.gz"];
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let installed = daemon.paths.data.join("installed/me-ocean");
+
+    let unchecked = sharing(&mut client, 1, "add-extension", &offered).await;
+    assert_eq!(unchecked, check_again());
+    let checked = sharing(&mut client, 2, "preview-extension", &offered).await;
+    assert_eq!(checked["_tag"], "ok", "{checked}");
+
+    offer(&next, described);
+    offer(&next, archive);
+    let changed = sharing(&mut client, 3, "add-extension", &offered).await;
+    assert_eq!(changed["_tag"], "err", "{changed}");
+    let changed = changed["value"].as_str().unwrap();
+    assert!(
+        changed.contains("ocean changed after you looked at it"),
+        "{changed}"
+    );
+
+    offer(&release, described);
+    let refused = sharing(&mut client, 4, "preview-extension", &offered).await;
+    assert_eq!(refused["_tag"], "ok", "{refused}");
+    offer(&release, archive);
+    let forgotten = sharing(&mut client, 5, "add-extension", &offered).await;
+    assert_eq!(forgotten, check_again());
+    assert!(!installed.exists());
+
+    sharing(&mut client, 6, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 7, "add-extension", &offered).await;
+    assert_eq!(
+        added,
+        json!({ "_tag": "ok", "value": "added me:ocean 0.1.0; Mozaic loads it within a few seconds" })
+    );
+    assert!(installed.join("mozaic.toml").is_file());
+    assert!(!daemon.paths.your_extensions().join("ocean").exists());
+}
+
+async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {
+    let request = format!("mozaic:devtools/{request}");
+    ask(
+        client,
+        id,
+        "mozaic:devtools",
+        &request,
+        json!({ "url": from }),
+    )
+    .await
+}
+
+fn check_again() -> serde_json::Value {
+    json!({ "_tag": "err", "value": "Check it again first" })
+}
+
 async fn ocean(client: &mut Client, id: u32) -> Option<String> {
     listed(client, id, "theme")
         .await

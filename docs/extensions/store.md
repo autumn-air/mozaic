@@ -10,7 +10,7 @@ Pick an extension below, then ask your agent to add it, or run:
 mozaic ext add <its GitHub link>
 ```
 
-Mozaic shows you the repository and commit, whether it has build scripts or proc macros, and how many dependencies it has, and asks before it builds it. Add `--rev <commit or tag>` to pin a commit. Then it shows you the abilities its code was built to use (run programs, read and write files, notify, open panels) what it adds, and the tools your agent can call without asking when Quiet reads is on, and asks before it goes into your extensions. Extensions aren't sandboxed: an extension runs with your rights, and that list isn't enforced. Read the [threat model](../threat-model.md), and add only extensions you trust. The **Store** tab at the top of Extensions lists this page's extensions, and **Add…** on one does the same; so does **Add from a git URL…** under the list.
+Mozaic shows you the repository and commit, whether it has build scripts or proc macros, and how many dependencies it has, and asks before it builds it. Add `--rev <commit or tag>` to pin a commit. Then it shows you the abilities its code was built to use (run programs, read and write files, notify, open panels) what it adds, and the tools your agent can call without asking when Quiet reads is on, and asks before it goes into your extensions. Extensions aren't sandboxed: an extension runs with your rights, and that list isn't enforced. Read the [threat model](../threat-model.md), and add only extensions you trust. The **Store** tab at the top of Extensions lists this page's extensions, and **Add…** on one does the same when its author attached no release; so does **Add from a git URL…** under the list.
 
 If its author attached a release, you can add the files they built instead, with no Rust or `wasm-tools`:
 
@@ -18,7 +18,7 @@ If its author attached a release, you can add the files they built instead, with
 mozaic ext add <its GitHub link> --prebuilt
 ```
 
-Mozaic downloads them from GitHub, checks that they are whole and would load here, and shows the same list before it asks. It can't check that they were built from the repository's code, so you trust the author for that. Add `--rev <tag>` for a release other than the latest. If there is no release, it says so, and the command without `--prebuilt` builds it. `mozaic ext update <name>` takes in its newest release, after showing what is new in it, and `mozaic ext update <name> --back` returns to the version before.
+Mozaic downloads them from GitHub, checks that they are whole and would load here, and shows the same list before it asks. It can't check that they were built from the repository's code, so you trust the author for that. Add `--rev <tag>` for a release other than the latest. If there is no release, it says so, and the command without `--prebuilt` builds it. In Extensions, **Check it** uses the release when there is one, and **Add it** installs the files you looked at; to build from source instead, use the command. `mozaic ext update <name>` takes in its newest release, after showing what is new in it, and `mozaic ext update <name> --back` returns to the version before.
 
 To change one you added this way, run `mozaic ext fork <name>`. It makes your own copy from the author's source, which builds on your Mac, runs in place of the download, and keeps your settings and data. Updating the download doesn't change your fork; to take in the author's later work, merge it with git, as the fork's `AGENTS.md` says.
 
