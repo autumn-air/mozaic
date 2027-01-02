@@ -5427,6 +5427,21 @@ mod tests {
     }
 
     #[test]
+    fn an_update_of_what_isnt_listed_has_its_page_and_leads_back_to_all_of_them() {
+        let all = [kim_git()];
+        let gone = UpdateReview {
+            have: String::new(),
+            latest: None,
+            ..review("jar", UpdateStage::Failed)
+        };
+        let page = beside(&updating(&all, &[], &gone), ":update:jar");
+        assert!(matches!(&page[0], Block::Back(back) if back.label == "All extensions"));
+        assert_eq!(header_of(&page).title, "Update jar");
+        assert_eq!(header_of(&page).subtitle, None);
+        assert_eq!(banner_of(&page).title, "Couldn't update jar");
+    }
+
+    #[test]
     fn what_building_an_update_misses_takes_the_banners_place_until_it_is_there() {
         let all = [kim_git()];
         let updates = [kim_gits_update()];

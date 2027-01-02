@@ -62,7 +62,7 @@ const DIDNT_LOAD: (&str, &str) = ("your extension in ", " didn't load: ");
 const FIXING_FORK: &str = "Mozaic said that about {download}, which I downloaded. This folder is my own copy of it, built here just now: check whether it still happens before you change anything, and change only this copy.";
 const ADDED_OR_FORKED: &str = "git -C \"$0\" config --get-regexp '^mozaic\\.(added|forked)$'";
 const SOCKET: &str = "MOZAIC_SOCKET";
-const REVIEWING: &str = "exec 3>&1; warned=$(\"$0\" \"$@\" 2>&1 >&3); code=$?; [ $code -le 1 ] || printf '%s\\n' \"$warned\"; exit $code";
+const REVIEWING: &str = "exec 3>&1; warned=$(\"$0\" \"$@\" 2>&1 >&3 3>&-); code=$?; [ $code -le 1 ] || printf '%s\\n' \"$warned\"; exit $code";
 
 #[derive(Clone)]
 pub struct Tools {
@@ -1421,6 +1421,20 @@ mod tests {
             let all = "It can\nunused import\n".to_owned();
             assert_eq!(said(code), (Some(code), all));
         }
+    }
+
+    #[test]
+    fn what_a_review_leaves_running_does_not_hold_its_output_open() {
+        let tools = Tools {
+            mozaic: "/bin/sh".to_owned(),
+            ..tools()
+        };
+        let command = tools.reviewing(&["-c", "echo done; echo held 2>/dev/null >&3"]);
+        let output = std::process::Command::new(&command.program)
+            .args(&command.args)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "done\n");
     }
 
     #[test]

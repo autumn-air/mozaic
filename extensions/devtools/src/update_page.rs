@@ -218,16 +218,21 @@ async fn taken(
     going: UpdateReview,
 ) -> Result<(), String> {
     noted(going.clone()).await?;
-    if *step == Step::Look {
-        customizing::show(Some(format!("{PAGE}{}", going.name))).await?;
+    let name = going.name.clone();
+    if *step == Step::Look
+        && let Err(reason) = customizing::show(Some(format!("{PAGE}{name}"))).await
+    {
+        eprintln!("couldn't show the update of {name} in Extensions: {reason}");
     }
-    let output = Process::run(&tools.reviewing(&step.args(&going.name))).await;
+    let output = Process::run(&tools.reviewing(&step.args(&name))).await;
     let lacks_tools = output.code == Some(tooling::LACKING) && tooling::lacks_any(tools).await;
     let after = after(step, going, &output, lacks_tools);
-    let changed = matches!(step, Step::Update(_)) || after.stage == UpdateStage::Current;
+    let nothing_newer = after.stage == UpdateStage::Current;
     drop(busy);
     noted(after).await?;
-    if changed {
+    if nothing_newer {
+        updating::check_one(tools, &updates, &name).await?;
+    } else if matches!(step, Step::Update(_)) {
         updating::look(tools.clone(), updates).await;
     }
     Ok(())

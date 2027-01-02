@@ -2172,9 +2172,12 @@ async fn checking_for_updates_notes_what_is_out_for_a_download_in_its_own_mozaic
     assert_eq!(current["updates"][0]["folder"], json!(installed));
     assert_eq!(current["updates"][0]["have"], "0.1.0");
 
-    for file in ["mozaic-extension.json", "mozaic-extension.tar.gz"] {
-        std::fs::copy(next.join(file), offered.join(file)).unwrap();
-    }
+    let offer = |release: &Path| {
+        for file in ["mozaic-extension.json", "mozaic-extension.tar.gz"] {
+            std::fs::copy(release.join(file), offered.join(file)).unwrap();
+        }
+    };
+    offer(&next);
     let mut check = async |id: u32| {
         let request = "mozaic:devtools/check-updates";
         ask(&mut client, id, "mozaic:devtools", request, json!({})).await
@@ -2199,6 +2202,18 @@ async fn checking_for_updates_notes_what_is_out_for_a_download_in_its_own_mozaic
     assert_eq!(ready["updates"][0]["state"], "ready", "{ready}");
     assert_eq!(ready["updates"][0]["latest"], "0.2.0");
     assert_ne!(ready["checked"], "");
+
+    offer(&release);
+    let look = json!({ "name": "me:ocean" });
+    let request = "mozaic:devtools/preview-extension-update";
+    let withdrawn = ask(&mut client, 6, "mozaic:devtools", request, look).await;
+    assert_eq!(withdrawn, json!({ "_tag": "ok", "value": null }));
+    let nothing = answer_where(&mut client, 3, |notes| {
+        notes["updates"][0]["state"] == "current"
+    })
+    .await;
+    assert_eq!(nothing["updates"][0]["have"], "0.1.0");
+    offer(&next);
 
     let id = ready["updates"][0]["id"].as_str().unwrap();
     updated_from_its_page(&mut client, id, &installed).await;
@@ -2229,6 +2244,15 @@ async fn updated_from_its_page(client: &mut Client, id: &str, folder: &Path) {
         "mozaic:catalog",
         "mozaic:catalog/last-update-review",
         json!({}),
+    )
+    .await;
+    let here = json!({"workspace": null, "panels": [], "chosen": null, "home": "/Users/me"});
+    watch(
+        client,
+        30,
+        "mozaic:catalog",
+        "mozaic:catalog/section",
+        json!({ "here": here }),
     )
     .await;
     let name = "me:ocean";
@@ -2275,6 +2299,11 @@ async fn updated_from_its_page(client: &mut Client, id: &str, folder: &Path) {
         } else {
             assert_eq!(review["latest"], "0.2.0");
             assert_eq!(review["id"], id);
+            let title = match stage {
+                "updated" => "Updated to 0.2.0",
+                _ => "Ready to update to 0.2.0",
+            };
+            answer_where(client, 30, |page| titled(page, title).is_some()).await;
         }
     }
 }

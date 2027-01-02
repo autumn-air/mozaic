@@ -366,6 +366,12 @@ pub async fn check(tools: Tools, updates: Updates, id: String) {
     answer::<CheckUpdates>(&id, looked(&tools, &updates, By::You).await);
 }
 
+pub async fn check_one(tools: &Tools, updates: &Updates, name: &str) -> Result<(), String> {
+    let _alone = updates.0.lock().await;
+    let mut notes = mozaic_reactor::query(CATALOG, &UpdateNotes {})?;
+    checked_each(tools, &mut notes, &[name.to_owned()]).await
+}
+
 pub async fn follow(tools: Tools, updates: Updates) {
     mozaic_reactor::sleep(FIRST_MS).await;
     loop {
