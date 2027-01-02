@@ -8,6 +8,7 @@ use mozaicd::Paths;
 use crate::dependents::{Version, accepts, kept_versions, version};
 use crate::git;
 
+pub(crate) const HEAD: &str = "HEAD";
 const PACKAGE: &str = "package ";
 const UPCASTERS: &str = "Upcasters for ";
 
@@ -146,7 +147,7 @@ fn bump_in(folder: &Path, to: Option<String>) -> Result<ExitCode, String> {
         package: &package,
         beside: &beside,
     };
-    let head = committed(folder, &wit);
+    let head = committed(folder, &wit, HEAD).ok();
     let head_version = head
         .as_deref()
         .and_then(package_of)
@@ -206,9 +207,14 @@ pub(crate) fn still_accepted(from: &str, to: &str) -> bool {
 }
 
 fn stepped(version: &str, since: &Since) -> Result<String, String> {
-    match since {
-        Since::Added if before_1(version) => next_patch(version),
-        _ => next_version(version),
+    version_after(version, !matches!(since, Since::Added))
+}
+
+pub(crate) fn version_after(version: &str, breaks: bool) -> Result<String, String> {
+    if !breaks && before_1(version) {
+        next_patch(version)
+    } else {
+        next_version(version)
     }
 }
 
@@ -350,15 +356,10 @@ fn next_patch(version: &str) -> Result<String, String> {
     Ok(format!("{major}.{minor}.{}", patch + 1))
 }
 
-pub(crate) fn committed(folder: &Path, wit: &Path) -> Option<String> {
-    let inside = wit.strip_prefix(folder).ok()?;
-    let shown = git::output(
-        folder,
-        &["show", &format!("HEAD:./{}", inside.display())],
-        &[],
-    )
-    .ok()?;
-    String::from_utf8(shown).ok()
+pub(crate) fn committed(folder: &Path, wit: &Path, commit: &str) -> Result<String, String> {
+    let inside = wit.strip_prefix(folder).unwrap_or(wit).display();
+    let shown = git::output(folder, &["show", &format!("{commit}:./{inside}")], &[])?;
+    String::from_utf8(shown).map_err(|error| format!("{inside} isn't text: {error}"))
 }
 
 fn unchanged_since(history: &Path, package: &Package, text: &str) -> bool {

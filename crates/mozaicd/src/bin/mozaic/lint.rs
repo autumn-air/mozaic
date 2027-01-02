@@ -11,13 +11,17 @@ use mozaicd::Paths;
 
 use crate::build::{Location, Problem};
 use crate::bump::{
-    committed, next_version, package_of, package_wit, read, still_accepted, wit_dirs,
+    HEAD, Package, committed, next_version, package_of, package_wit, read, still_accepted,
+    version_after, wit_dirs,
 };
+use crate::dependents::version;
 use crate::engines;
+use crate::since::{Against, SINCE, wit_at};
 
 pub const DOCS: &str = "docs";
 pub const HELD_RECORDS: &str = "held-records";
 pub const BUMP: &str = "bump";
+pub const UNCOMPARED: &str = "bump-uncompared";
 pub const PINS: &str = "pins";
 pub const RANGES: &str = "ranges";
 pub const FOLD_TESTS: &str = "fold-tests";
@@ -29,6 +33,8 @@ pub const UI_DEFAULTS: &str = "ui-defaults";
 pub const RISK: &str = "risk";
 pub const ENGINES: &str = "engines";
 
+const LAST_COMMIT: &str = "the last commit";
+const RUN_BUMP: &str = "run mozaic ext bump";
 const HISTORY: &str = "history";
 const FIXTURES: &str = "fixtures";
 const BLOCKS_FIXTURE: &str = ".blocks.json";
@@ -63,13 +69,23 @@ impl From<Finding> for Problem {
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
-    let folder = match args {
-        [] => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
-        [folder] => PathBuf::from(folder),
+    let (folder, since) = match args {
+        [] => (None, None),
+        [flag, named] if flag == SINCE => (None, Some(named)),
+        [folder] if folder != SINCE => (Some(folder), None),
+        [folder, flag, named] if flag == SINCE => (Some(folder), Some(named)),
         _ => return Err(crate::USAGE.to_owned()),
     };
+    let folder = match folder {
+        Some(folder) => PathBuf::from(folder),
+        None => std::env::current_dir().map_err(|error| format!("finding this folder: {error}"))?,
+    };
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
-    let found = lint(&folder, &paths)?;
+    let against = match since {
+        Some(named) => Against::named(&folder, named)?,
+        None => Against::LastCommit,
+    };
+    let found = lint_against(&folder, &paths, &against)?;
     for finding in &found {
         println!("{finding}");
     }
@@ -81,6 +97,10 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
 }
 
 pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
+    lint_against(folder, paths, &Against::LastCommit)
+}
+
+fn lint_against(folder: &Path, paths: &Paths, against: &Against) -> Result<Vec<Finding>, String> {
     let panel = crate::panel::is_panel(folder);
     let wit = if panel {
         folder.join(crate::panel::SOURCE)
@@ -96,8 +116,8 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
     let own = wit.parent().map(Path::to_path_buf);
     let beside: Vec<&Path> = dirs.iter().chain(&own).map(PathBuf::as_path).collect();
     let current = match WitPackage::load_text_beside(&wit, &text, &beside) {
-        Ok(current) => Some(current),
-        Err(error) if error.is::<OutOfRange>() => None,
+        Ok(current) => Ok(current),
+        Err(error) if error.is::<OutOfRange>() => Err(wit_error(error)),
         Err(error) => return Err(wit_error(error)),
     };
     let source = Source {
@@ -105,12 +125,20 @@ pub fn lint(folder: &Path, paths: &Paths) -> Result<Vec<Finding>, String> {
         text: &text,
     };
     let mut found = Vec::new();
-    if let Some(current) = &current {
+    if let Ok(current) = &current {
         found.extend(undocumented(&source, current)?);
         found.extend(repeated(&source, current)?);
-        found.extend(unbumped(folder, &source, current, &beside)?);
+        if let Against::LastCommit = against {
+            found.extend(unbumped(folder, &source, current, &beside)?);
+        }
         found.extend(unoffered(folder, &source, current, paths)?);
         found.extend(risks(folder, current)?);
+    }
+    if let Against::Ref { named, commit } = against {
+        let current = current.as_ref().map_err(String::as_str);
+        found.extend(unbumped_since(
+            folder, &source, current, &beside, named, commit,
+        ));
     }
     let installed: Vec<&Path> = beside
         .iter()
@@ -295,6 +323,12 @@ impl Source<'_> {
         })
     }
 
+    fn changed(&self, type_name: &str, package: &Package, message: String) -> Finding {
+        let mut needles = self.declared(type_name);
+        needles.push(format!("package {}@", package.name));
+        self.finding(BUMP, message, &needles)
+    }
+
     fn declared(&self, type_name: &str) -> Vec<String> {
         match type_name.split_once('/') {
             Some((_, name)) => ["record", "variant", "enum"]
@@ -348,7 +382,7 @@ fn unbumped(
     current: &WitPackage,
     beside: &[&Path],
 ) -> Result<Option<Finding>, String> {
-    let Some(head) = committed(folder, source.path).map(|head| {
+    let Some(head) = committed(folder, source.path, HEAD).ok().map(|head| {
         if crate::panel::is_panel(folder) {
             crate::panel::installed(&head).map_or(head, |made| made.text)
         } else {
@@ -374,39 +408,130 @@ fn unbumped(
         Err(error) if !same || error.is::<OutOfRange>() => return Ok(None),
         Err(error) => return Err(wit_error(error)),
     };
+    let Some(type_name) = changed_type(&old, current, same)? else {
+        return Ok(None);
+    };
+    let message = if same {
+        unbumped_message(&type_name, LAST_COMMIT, &package, RUN_BUMP)
+    } else {
+        let needed = next_version(&published.version)?;
+        too_low_message(&type_name, LAST_COMMIT, &needed, &package.version, RUN_BUMP)
+    };
+    Ok(Some(source.changed(&type_name, &package, message)))
+}
+
+fn unbumped_since(
+    folder: &Path,
+    source: &Source,
+    current: Result<&WitPackage, &str>,
+    beside: &[&Path],
+    named: &str,
+    commit: &str,
+) -> Option<Finding> {
+    compared_since(folder, source, current, beside, named, commit).unwrap_or_else(|why| {
+        let why = why.split_whitespace().collect::<Vec<_>>().join(" ");
+        let message = format!("couldn't compare this with {named}: {why}");
+        Some(source.finding(UNCOMPARED, message, &["package ".to_owned()]))
+    })
+}
+
+fn compared_since(
+    folder: &Path,
+    source: &Source,
+    current: Result<&WitPackage, &str>,
+    beside: &[&Path],
+    named: &str,
+    commit: &str,
+) -> Result<Option<Finding>, String> {
+    let panel = crate::panel::is_panel(folder);
+    let Some(kept) = wit_at(folder, source.path, commit)? else {
+        return Ok(None);
+    };
+    let kept = if panel {
+        crate::panel::installed(&kept)?.text
+    } else {
+        kept
+    };
+    if kept == source.text {
+        return Ok(None);
+    }
+    let package = package_of(source.text).ok_or("it has no versioned package line")?;
+    let released = package_of(&kept).ok_or("it had no versioned package line there")?;
+    if released.name != package.name {
+        return Ok(None);
+    }
+    let same = released.version == package.version;
+    if !same && !still_accepted(&released.version, &package.version) {
+        return went_on(&released, &package).map(|()| None);
+    }
+    let old = WitPackage::load_text_beside(source.path, &kept, beside)
+        .map_err(|error| format!("its WIT there doesn't load: {}", wit_error(error)))?;
+    let current = current.map_err(|why| format!("its WIT doesn't load now: {why}"))?;
+    let Some(type_name) = changed_type(&old, current, same)? else {
+        return Ok(None);
+    };
+    let breaks = !same || changed_type(&old, current, false)?.is_some();
+    let needed = version_after(&released.version, breaks)?;
+    let remedy = if panel {
+        format!(
+            "a panel has no upcasters, so put it back and add something new beside it, or set the package line to {needed}"
+        )
+    } else {
+        format!(
+            "keep the WIT from {named} as wit/history/{}@{}.wit, set the package line to {needed}, then {RUN_BUMP} to add the upcasters",
+            released.short, released.version
+        )
+    };
+    let message = if same {
+        unbumped_message(&type_name, named, &package, &remedy)
+    } else {
+        too_low_message(&type_name, named, &needed, &package.version, &remedy)
+    };
+    Ok(Some(source.changed(&type_name, &package, message)))
+}
+
+fn went_on(released: &Package, package: &Package) -> Result<(), String> {
+    match (version(&released.version), version(&package.version)) {
+        (Some(then), Some(now)) if now > then => Ok(()),
+        _ => Err(format!(
+            "{} was {} there and is {} now, which isn't a later version",
+            package.name, released.version, package.version
+        )),
+    }
+}
+
+fn changed_type(
+    old: &WitPackage,
+    current: &WitPackage,
+    same: bool,
+) -> Result<Option<String>, String> {
     let changed = if same {
         lints::changed
     } else {
         lints::breaking
     };
-    let Some(type_name) = changed(&old, current).map_err(wit_error)? else {
-        return Ok(None);
-    };
-    let message = if same {
-        unbumped_message(&type_name, &package.name, &package.version)
-    } else {
-        let needed = next_version(&published.version)?;
-        too_low_message(&type_name, &needed, &package.version)
-    };
-    let mut needles = source.declared(&type_name);
-    needles.push(format!("package {}@", package.name));
-    Ok(Some(source.finding(BUMP, message, &needles)))
+    changed(old, current).map_err(wit_error)
 }
 
 fn only_commit(folder: &Path) -> bool {
     crate::git::run(folder, &["rev-list", "--count", "HEAD"]).is_ok_and(|count| count == "1")
 }
 
-fn unbumped_message(type_name: &str, package: &str, version: &str) -> String {
+fn unbumped_message(type_name: &str, since: &str, package: &Package, remedy: &str) -> String {
     format!(
-        "`{type_name}` changed since the last commit, but {package} is still {version}, so its events already in the log won't read; run mozaic ext bump"
+        "`{type_name}` changed since {since}, but {} is still {}, so its events already in the log won't read; {remedy}",
+        package.name, package.version
     )
 }
 
-fn too_low_message(type_name: &str, needed: &str, version: &str) -> String {
-    format!(
-        "`{type_name}` changed since the last commit, so this needs {needed}, not {version}; run mozaic ext bump"
-    )
+fn too_low_message(
+    type_name: &str,
+    since: &str,
+    needed: &str,
+    version: &str,
+    remedy: &str,
+) -> String {
+    format!("`{type_name}` changed since {since}, so this needs {needed}, not {version}; {remedy}")
 }
 
 fn unoffered(

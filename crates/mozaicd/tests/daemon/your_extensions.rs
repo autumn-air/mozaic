@@ -201,7 +201,7 @@ fn customize(config: &Path, name: &str) -> Output {
         .unwrap()
 }
 
-fn apart_from_git(program: &str) -> Command {
+pub(crate) fn apart_from_git(program: &str) -> Command {
     let mut command = Command::new(program);
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -211,7 +211,7 @@ fn apart_from_git(program: &str) -> Command {
     command
 }
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub(crate) fn git(folder: &Path, args: &[&str]) -> String {
     let output = apart_from_git("git")
         .current_dir(folder)
         .args(args)
@@ -435,7 +435,7 @@ async fn customize_makes_your_copy_opens_its_workspace_and_rebuilds_it_as_it_cha
     assert!(again["value"].as_str().unwrap().contains("yours already"));
 }
 
-fn committed(folder: &Path, message: &str) {
+pub(crate) fn committed(folder: &Path, message: &str) {
     for args in [
         vec!["add", "--all"],
         vec![
@@ -458,7 +458,7 @@ fn committed(folder: &Path, message: &str) {
     }
 }
 
-fn written(path: &Path, text: &str) {
+pub(crate) fn written(path: &Path, text: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
 }
@@ -976,7 +976,7 @@ fn notes(root: &Path, name: &str) -> PathBuf {
     folder
 }
 
-fn bumped(root: &Path, folder: &Path) -> String {
+pub(crate) fn bumped(root: &Path, folder: &Path) -> String {
     bumped_to(root, folder, &[])
 }
 
