@@ -188,6 +188,14 @@ pub fn installed(source: &str) -> Result<Installed, String> {
     })
 }
 
+pub fn wit_of(folder: &Path) -> Result<String, String> {
+    if is_panel(folder) {
+        let source = crate::bump::read(&folder.join(SOURCE))?;
+        return installed(&source).map(|made| made.text);
+    }
+    crate::bump::read(&crate::bump::package_wit(folder)?)
+}
+
 pub fn write_installed(folder: &Path) -> Result<Installed, String> {
     let source = crate::bump::read(&folder.join(SOURCE))?;
     let made = installed(&source)?;
@@ -311,11 +319,24 @@ pub fn built_panel(
     report: Report,
     profile: Profile,
 ) -> Result<(), Problems> {
+    let first = !into.join("folds.wasm").is_file();
+    let made = built_unopened(folder, into, report, profile)?;
+    if first {
+        open_beside_terminal(&made.package);
+    }
+    Ok(())
+}
+
+pub fn built_unopened(
+    folder: &Path,
+    into: &Path,
+    report: Report,
+    profile: Profile,
+) -> Result<Installed, Problems> {
     let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
     let made = write_installed(folder)?;
     let shim = write_shim(&paths, folder, &made)?;
     std::fs::create_dir_all(into).map_err(|error| format!("{}: {error}", into.display()))?;
-    let first = !into.join("folds.wasm").is_file();
     mark_building(into)?;
     let marker = Marker(into.join(BUILDING));
     let reactor = prebuilt_reactor(&paths, report, profile)?;
@@ -331,10 +352,7 @@ pub fn built_panel(
         copy_description(folder, into)?;
     }
     drop(marker);
-    if first {
-        open_beside_terminal(&made.package);
-    }
-    Ok(())
+    Ok(made)
 }
 
 fn blocking<T>(future: impl std::future::Future<Output = T>) -> Result<T, String> {
@@ -483,6 +501,18 @@ mod tests {
             "{source}\ninterface requests {{\n  /// Add.\n  add: func() -> result<_, string>;\n}}\n"
         );
         assert!(installed(&asking).unwrap_err().contains("remove it"));
+    }
+
+    #[test]
+    fn a_panels_wit_is_read_from_its_source_before_anything_is_built() {
+        let panel = repo().join("templates/panel");
+        assert!(!panel.join("wit").exists());
+        assert_eq!(
+            wit_of(&panel).unwrap(),
+            installed(&template()).unwrap().text
+        );
+        let theme = repo().join("templates/theme");
+        assert!(wit_of(&theme).unwrap().contains("package me:dusk@"));
     }
 
     #[test]
