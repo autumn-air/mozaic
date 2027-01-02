@@ -419,6 +419,10 @@ fn a_panel_that_becomes_a_crate_leaves_none_of_its_built_wit() {
         assert_eq!(updated(&home, false), Ok(ExitCode::from(1)));
         assert_eq!(looks(&home), before, "{last:?}");
     }
+    stopped_after(&home, true, Step::Marked, None);
+    put(&home.folder, "wit/main.wit", "pack");
+    assert_eq!(updated(&home, false), Ok(ExitCode::from(1)));
+    assert_eq!(looks(&home), before);
     assert_eq!(updated(&home, true), Ok(ExitCode::SUCCESS));
     settled(&home);
     let wit = files_under(&home.folder.join(WIT)).unwrap();
@@ -463,6 +467,13 @@ fn a_folder_changed_since_an_update_was_cut_short_is_left_alone() {
     }
 }
 
+fn leave_locks(home: &Home) {
+    let branch = git(&home.folder, &["symbolic-ref", "HEAD"]);
+    for left in ["index", "config", "HEAD", &branch] {
+        put(&home.folder, &format!("{GIT}/{left}.lock"), "");
+    }
+}
+
 #[test]
 fn the_command_shown_mends_a_folder_git_was_stopped_in_the_middle_of_changing() {
     let home = with_an_update(Kind::Crate);
@@ -470,12 +481,10 @@ fn the_command_shown_mends_a_folder_git_was_stopped_in_the_middle_of_changing() 
     stopped_after(&home, true, Step::Marked, None);
     put(&home.folder, "ABOUT.md", "New in");
     put(&home.folder, "mozaic.toml", "");
-    for left in LEFT_BY_GIT {
-        put(&home.folder, left, "");
-    }
+    leave_locks(&home);
     let said = updated(&home, true).unwrap_err();
     let command = command_in(&said);
-    assert_eq!(command.matches("rm -f ").count(), 2, "{command}");
+    assert_eq!(command.matches("rm -f ").count(), 4, "{command}");
     assert_eq!(command.matches("reset --hard ").count(), 2, "{command}");
     run("sh", home.dir.path(), &["-c", &command]).unwrap();
     assert_eq!(updated(&home, false), Ok(ExitCode::from(1)));
@@ -499,12 +508,11 @@ fn locks_git_left_when_it_was_stopped_dont_keep_the_old_version_away() {
     let home = with_an_update(Kind::Crate);
     let before = looks(&home);
     stopped_after(&home, true, Step::Reset, None);
-    for left in LEFT_BY_GIT {
-        put(&home.folder, left, "");
-    }
+    leave_locks(&home);
     assert_eq!(updated(&home, false), Ok(ExitCode::from(1)));
     assert_eq!(looks(&home), before);
     settled(&home);
+    assert!(home.folder.join(LOCK).is_file());
 }
 
 #[test]
@@ -551,7 +559,7 @@ fn a_version_that_cant_be_read_is_updated_to_one_that_can() {
 }
 
 #[test]
-fn another_update_that_is_running_is_waited_for_and_then_named() {
+fn another_update_that_is_still_running_is_named() {
     let busy = "another update of pr-watch is running; try again when it's done";
     let home = with_an_update(Kind::Crate);
     let before = looks(&home);
@@ -577,6 +585,20 @@ fn another_update_that_is_running_is_waited_for_and_then_named() {
     assert_eq!(said.unwrap_err(), busy);
     assert_eq!(looks(&home), before);
     settled(&home);
+}
+
+#[test]
+fn an_update_goes_on_once_the_one_it_waits_for_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(GIT)).unwrap();
+    let held = locked(dir.path(), NAME, Duration::ZERO).unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(LOOK_AGAIN);
+            drop(held);
+        });
+        assert!(locked(dir.path(), NAME, WAIT).is_ok());
+    });
 }
 
 #[test]

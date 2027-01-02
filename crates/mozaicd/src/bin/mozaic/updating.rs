@@ -19,7 +19,8 @@ const LOCK: &str = ".git/mozaic-updating.lock";
 const KEPT: &str = ".git/mozaic-updating";
 const BEFORE: &str = "before.json";
 const PLACING: &str = ".git/mozaic-placing";
-const LEFT_BY_GIT: [&str; 2] = [".git/index.lock", ".git/config.lock"];
+const GIT: &str = ".git";
+const REFS: &str = ".git/refs";
 const WASM: [&str; 2] = ["folds.wasm", "reactor.wasm"];
 const WIT: &str = "wit";
 
@@ -278,7 +279,7 @@ impl Alone<'_> {
     }
 
     fn put_back(&self, before: &Before, after: After<'_>) -> Result<(), String> {
-        for left in self.left_by_git() {
+        for left in self.left_by_git()? {
             std::fs::remove_file(&left).map_err(failed(&left))?;
         }
         let kept = self.folder.join(KEPT);
@@ -301,12 +302,16 @@ impl Alone<'_> {
         Ok(())
     }
 
-    fn left_by_git(&self) -> Vec<PathBuf> {
-        LEFT_BY_GIT
-            .iter()
-            .map(|lock| self.folder.join(lock))
-            .filter(|lock| lock.exists())
-            .collect()
+    fn left_by_git(&self) -> Result<Vec<PathBuf>, String> {
+        let git = self.folder.join(GIT);
+        let mut left = files_under(&self.folder.join(REFS))?;
+        for entry in std::fs::read_dir(&git).map_err(failed(&git))? {
+            left.push(entry.map_err(failed(&git))?.path());
+        }
+        let ours = self.folder.join(LOCK);
+        left.retain(|path| path.extension().is_some_and(|end| end == "lock") && *path != ours);
+        left.sort();
+        Ok(left)
     }
 
     fn before(&self) -> Result<Before, String> {
@@ -339,14 +344,14 @@ impl Alone<'_> {
         if !edited && !half_written {
             return Err(unsaved(self.name));
         }
-        Err(self.cut_short(&before.commit, half_written.then_some(next)))
+        let left = self.left_by_git()?;
+        Err(self.cut_short(&before.commit, half_written.then_some(next), &left))
     }
 
-    fn cut_short(&self, commit: &str, through: Option<&str>) -> String {
+    fn cut_short(&self, commit: &str, through: Option<&str>, left: &[PathBuf]) -> String {
         let Self { name, .. } = self;
         let folder = shell_word(self.folder);
-        let command = self
-            .left_by_git()
+        let command = left
             .iter()
             .map(|lock| format!("rm -f {}", shell_word(lock)))
             .chain(
