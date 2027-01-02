@@ -1,31 +1,15 @@
 import { type ChildProcess, spawn } from "node:child_process"
-import { chmodSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs"
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ensureDaemon, place, reconnectWhenBack, stopDaemon } from "../src/main/daemon.ts"
-
-const scratch = () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "mozaic-app-"))
-  return { dir, socket: path.join(dir, "mozaicd.sock"), log: path.join(dir, "logs/mozaicd.log") }
-}
-
-const script = (dir: string, body: string) => {
-  const binary = path.join(dir, "mozaicd")
-  writeFileSync(binary, `#!/bin/sh\n${body}\n`)
-  chmodSync(binary, 0o755)
-  return binary
-}
+import { builtAt, scratch, script, serving } from "./fakeDaemon.ts"
 
 const answerOnce = (socket: string) =>
   `const server = require("net").createServer((client) => { client.destroy(); server.close() }); server.listen(${JSON.stringify(socket)}); setTimeout(() => process.exit(), 10000).unref()`
-
-const builtAt = (binary: string, seconds: number) => {
-  const at = Date.now() / 1000 + seconds
-  utimesSync(binary, at, at)
-}
 
 const running = (socket: string, onTerm: string) =>
   new Promise<ChildProcess>((resolve) => {
@@ -46,7 +30,7 @@ const asking = (answer: boolean) => {
     asked.times += 1
     return answer
   })
-  return { asked, restart }
+  return { asked, asks: { restart } }
 }
 
 describe("starting the daemon", () => {
@@ -69,8 +53,8 @@ describe("starting the daemon", () => {
     const binary = script(dir, "exit 1")
     builtAt(binary, -60)
     const server = net.createServer((client) => client.destroy()).listen(socket)
-    const { asked, restart } = asking(false)
-    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks))
     server.close()
     expect(asked.times).toBe(0)
   })
@@ -80,8 +64,8 @@ describe("starting the daemon", () => {
     const binary = script(dir, "exit 1")
     builtAt(binary, 60)
     const server = net.createServer((client) => client.destroy()).listen(socket)
-    const { asked, restart } = asking(false)
-    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks))
     server.close()
     expect(asked.times).toBe(1)
   })
@@ -97,8 +81,8 @@ describe("starting the daemon", () => {
       `if kill -0 ${old.pid} 2>/dev/null; then echo "the old one was still running"; else echo "the old one had exited"; fi\nexec "${process.execPath}" -e '${answerOnce(socket)}'`,
     )
     builtAt(binary, 60)
-    const { asked, restart } = asking(true)
-    await Effect.runPromise(ensureDaemon({ socket, log, binary }, restart))
+    const { asked, asks } = asking(true)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks))
     expect(asked.times).toBe(1)
     expect(readFileSync(log, "utf8")).toBe("the old one had exited\n")
   }, 15_000)
@@ -108,7 +92,9 @@ describe("starting the daemon", () => {
     const old = await running(socket, "")
     const binary = script(dir, "exit 1")
     builtAt(binary, 60)
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, asking(true).restart, 2)))
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, asking(true).asks, { stop: 2 })),
+    )
     old.kill("SIGKILL")
     expect(error.message).toBe(`mozaicd (process ${old.pid}) didn't stop, so the rebuilt one wasn't started.`)
   })
@@ -137,12 +123,12 @@ describe("starting the daemon", () => {
     await Effect.runPromise(
       ensureDaemon(
         { socket, log, binary: debug, faster: { release, build: () => "debug-then-release" } },
-        waiting.restart,
+        waiting.asks,
       ),
     )
     const wanted = asking(false)
     await Effect.runPromise(
-      ensureDaemon({ socket, log, binary: debug, faster: { release, build: () => "release" } }, wanted.restart),
+      ensureDaemon({ socket, log, binary: debug, faster: { release, build: () => "release" } }, wanted.asks),
     )
     server.close()
     expect(waiting.asked.times).toBe(0)
@@ -159,8 +145,162 @@ describe("starting the daemon", () => {
   it("points to the log when the daemon never answers", async () => {
     const { dir, socket, log } = scratch()
     const binary = script(dir, "exit 1")
-    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, 2)))
+    const error = await Effect.runPromise(Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 2 })))
     expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+  })
+
+  it("waits for a daemon something else is starting, then checks it like one it found running", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, 'echo "refused"\nexit 75')
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 600)
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks, { againMs: 60_000 }))
+    server.close()
+    expect(asked.times).toBe(1)
+    expect(readFileSync(log, "utf8")).toBe("refused\n")
+  }, 15_000)
+
+  it("starts one again when the daemon that refused it was stopping", async () => {
+    const { dir, socket, log } = scratch()
+    const held = path.join(dir, "held")
+    writeFileSync(held, "")
+    const binary = script(dir, `if [ -e "${held}" ]; then exit 75; fi\necho "started"\n${serving(socket)}`)
+    builtAt(binary, 60)
+    setTimeout(() => rmSync(held), 300)
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks, { againMs: 100 }))
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(asked.times).toBe(0)
+    expect(readFileSync(log, "utf8")).toBe("started\n")
+  }, 15_000)
+
+  it("gives up at the limit when it is refused and nothing ever answers", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 75")
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 10, againMs: 100 })),
+    )
+    expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+  })
+
+  it.each([
+    ["exits", "exit 1"],
+    ["is killed", "kill -KILL $$"],
+  ])("fails at once when its daemon %s", async (_, body) => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, `echo "tried"\n${body}`)
+    const error = await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, undefined, { start: 2400, againMs: 100 })),
+    )
+    expect(error.message).toBe(`mozaicd (${binary}) didn't start answering. Its log is ${log}.`)
+    expect(readFileSync(log, "utf8")).toBe("tried\n")
+  })
+
+  it("looks once more when its daemon exits, in case another answers by then", async () => {
+    const { dir, socket, log } = scratch()
+    const other = path.join(dir, "other.sock")
+    const server = net.createServer((client) => client.destroy())
+    await new Promise<void>((resolve) => server.listen(other, resolve))
+    const binary = script(dir, `mv "${other}" "${socket}"\nexit 1`)
+    builtAt(binary, 60)
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks))
+    server.close()
+    expect(asked.times).toBe(1)
+  })
+
+  it("checks another daemon that answers while its own is still deciding", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exec sleep 5")
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 200)
+    const { asked, asks } = asking(false)
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, asks))
+    server.close()
+    expect(asked.times).toBe(1)
+  })
+
+  it("opens both windows on one daemon when two start it at once", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(
+      dir,
+      `mkdir "${path.join(dir, "lock")}" 2>/dev/null || exit 75\necho "started"\nsleep 0.3\n${serving(socket)}`,
+    )
+    const opening = () => Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, { againMs: 100 }))
+    await Promise.all([opening(), opening()])
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(readFileSync(log, "utf8")).toBe("started\n")
+  }, 15_000)
+
+  it("says when it starts a daemon and when one answers", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, serving(socket))
+    builtAt(binary, -60)
+    const said: string[] = []
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, {}, starting))
+    expect(said).toEqual(["begun", "answered"])
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, undefined, {}, starting))
+    await Effect.runPromise(stopDaemon({ socket }))
+    expect(said).toEqual(["begun", "answered"])
+  }, 15_000)
+
+  it("says a daemon answered before asking about one it didn't start", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, "exit 75")
+    builtAt(binary, 60)
+    const server = net.createServer((client) => client.destroy())
+    setTimeout(() => server.listen(socket), 200)
+    const said: string[] = []
+    const restart = Effect.sync(() => {
+      said.push("asked")
+      return false
+    })
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(ensureDaemon({ socket, log, binary }, { restart }, { againMs: 60_000 }, starting))
+    server.close()
+    expect(said).toEqual(["begun", "answered", "asked"])
+  }, 15_000)
+
+  it("says it started a daemon once, however often that one is refused", async () => {
+    const { dir, socket, log } = scratch()
+    const binary = script(dir, 'echo "refused"\nexit 75')
+    const begun = vi.fn()
+    await Effect.runPromise(
+      Effect.flip(
+        ensureDaemon({ socket, log, binary }, undefined, { start: 20, againMs: 100 }, { begun, answered: () => {} }),
+      ),
+    )
+    expect(readFileSync(log, "utf8").split("refused").length).toBeGreaterThan(2)
+    expect(begun).toHaveBeenCalledTimes(1)
+  }, 15_000)
+
+  it("says so again when it starts one in place of the daemon that answered", async () => {
+    const { dir, socket, log } = scratch()
+    const first = `mkdir "${path.join(dir, "once")}" 2>/dev/null`
+    const binary = script(dir, `if ${first}; then\n(${serving(socket)}) &\nexit 75\nfi\nexit 1`)
+    builtAt(binary, 60)
+    const said: string[] = []
+    const restart = Effect.sync(() => {
+      said.push("asked")
+      return true
+    })
+    const starting = { begun: () => said.push("begun"), answered: () => said.push("answered") }
+    await Effect.runPromise(
+      Effect.flip(ensureDaemon({ socket, log, binary }, { restart }, { againMs: 60_000 }, starting)),
+    )
+    expect(said).toEqual(["begun", "answered", "asked", "begun"])
+  }, 15_000)
+
+  it("never says it started a daemon it couldn't", async () => {
+    const { socket, log } = scratch()
+    const begun = vi.fn()
+    const missing = { socket, log, binary: "/nonexistent/mozaicd" }
+    await Effect.runPromise(Effect.flip(ensureDaemon(missing, undefined, {}, { begun, answered: () => {} })))
+    expect(begun).not.toHaveBeenCalled()
   })
 
   it("stops the daemon answering on a socket and waits for it to exit", async () => {
@@ -169,6 +309,13 @@ describe("starting the daemon", () => {
     await Effect.runPromise(stopDaemon({ socket }))
     expect(() => process.kill(daemon.pid ?? 0, 0)).toThrow()
   }, 15_000)
+
+  it("has a version to check only in an installed app that runs its own daemon", () => {
+    const resources = "/Applications/Mozaic.app/Contents/Resources"
+    expect(place(resources, {}, resources, "0.2.0").version).toBe("0.2.0")
+    expect(place(resources, { MOZAIC_DAEMON: "/bin/mozaicd" }, resources, "0.2.0").version).toBeNull()
+    expect(place("/repo/app", {}, null, "0.2.0").version).toBeNull()
+  })
 
   it("finds the socket, binary, and window profile from the environment", () => {
     expect(place("/repo/app", { MOZAIC_DATA_DIR: "/data", MOZAIC_DAEMON: "/bin/mozaicd" })).toMatchObject({

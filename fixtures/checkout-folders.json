@@ -1,0 +1,1280 @@
+[
+  {
+    "name": "a checkout with no choice file shares the folders in use",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a checkout that chose shared",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a checkout that chose separate",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "space around the choice is ignored",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "\n  separate \t\r\n\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a choice that is neither word",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "seperate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a choice with more than the word",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\nshared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a choice in other letters",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "Separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "an empty choice file",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "an installed app ignores the choice",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "an installed app with no choice file",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {},
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "an installed app keeps folders you set",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data",
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_CACHE_DIR": "/own/cache"
+      },
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/own/data",
+      "config": "/own/config",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a data folder is set, and the choice is shared",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/data/cache",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a config folder is set, and the choice is shared",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CONFIG_DIR": "/own/config"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/own/config",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a cache folder is set, and the choice is shared",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CACHE_DIR": "/own/cache"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a data folder is set, and the choice is separate",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/own/data/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a config folder is set, and the choice is separate",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CONFIG_DIR": "/own/config"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/own/config",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a cache folder is set, and the choice is separate",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CACHE_DIR": "/own/cache"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a data folder is set beside a config folder in use",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/data/cache",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "only a data folder is set beside a config folder in use, and the shared data is marked",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": null,
+      "found": {
+        "marked": true,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/data/cache",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a data and a cache folder are set",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data",
+        "MOZAIC_CACHE_DIR": "/own/cache"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "separate with every folder set is still Mozaic Dev",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data",
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_CACHE_DIR": "/own/cache"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/own/data",
+      "config": "/own/config",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "folders of your own count beside MOZAIC_BIN",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data",
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_CACHE_DIR": "/own/cache",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/own/data",
+      "config": "/own/config",
+      "cache": "/own/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a default folder you set yourself counts",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Application Support/Mozaic/cache",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "Mozaic Dev's own folders, set yourself, count",
+    "resolvers": [
+      "window",
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic Dev",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic-dev",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic Dev"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a launcher started from the installed app ignores the folders handed down",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [
+        "MOZAIC_DATA_DIR",
+        "MOZAIC_CONFIG_DIR",
+        "MOZAIC_CACHE_DIR"
+      ],
+      "record": null
+    }
+  },
+  {
+    "name": "a command in the installed app uses the folders handed down",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic"
+    }
+  },
+  {
+    "name": "a launcher started from Mozaic Dev ignores the folders handed down",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic Dev",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic-dev",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic Dev",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [
+        "MOZAIC_DATA_DIR",
+        "MOZAIC_CONFIG_DIR",
+        "MOZAIC_CACHE_DIR"
+      ],
+      "record": null
+    }
+  },
+  {
+    "name": "a command in Mozaic Dev uses the folders handed down",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic Dev",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic-dev",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic Dev",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "an installed app opened from Mozaic Dev ignores the folders handed down",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic Dev",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic-dev",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic Dev",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "name": "Mozaic",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic/mozaicd.log",
+      "ignored": [
+        "MOZAIC_DATA_DIR",
+        "MOZAIC_CONFIG_DIR",
+        "MOZAIC_CACHE_DIR"
+      ],
+      "record": null
+    }
+  },
+  {
+    "name": "an installed command in Mozaic Dev uses the folders handed down",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic Dev",
+        "MOZAIC_CONFIG_DIR": "/Users/me/.config/mozaic-dev",
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Caches/Mozaic Dev",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "a launcher ignores only what was handed down",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic",
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/own/config",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [
+        "MOZAIC_DATA_DIR"
+      ],
+      "record": null
+    }
+  },
+  {
+    "name": "a command keeps what was handed down and your own",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/Users/me/Library/Application Support/Mozaic",
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/own/config",
+      "cache": "/Users/me/Library/Application Support/Mozaic/cache"
+    }
+  },
+  {
+    "name": "another default's folder isn't a hand-me-down",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CACHE_DIR": "/Users/me/Library/Application Support/Mozaic",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Application Support/Mozaic",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "a launcher takes no folder from a socket",
+    "resolvers": [
+      "window"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic/mozaicd.sock",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "name": "Mozaic Dev",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev",
+      "log": "/Users/me/Library/Logs/Mozaic Dev/mozaicd.log",
+      "ignored": [],
+      "record": null
+    }
+  },
+  {
+    "name": "the installed app's socket means its folders",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic/mozaicd.sock",
+        "MOZAIC_BIN": "/Applications/Mozaic.app/Contents/Resources/sdk/target/release"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "data": "/Users/me/Library/Application Support/Mozaic",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/Users/me/Library/Caches/Mozaic"
+    }
+  },
+  {
+    "name": "Mozaic Dev's socket means its folders",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic Dev/mozaicd.sock",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "Mozaic Dev's socket means its folders with no choice file",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic Dev/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "an installed command in Mozaic Dev follows its socket",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic Dev/mozaicd.sock",
+        "MOZAIC_BIN": "/Users/me/mozaic/target/debug"
+      },
+      "home": "/Users/me",
+      "packaged": true,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "a socket in a folder of its own, and the choice is shared",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/own/data/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/data/cache"
+    }
+  },
+  {
+    "name": "a socket in a folder of its own, and the choice is separate",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/own/data/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/own/data/cache"
+    }
+  },
+  {
+    "name": "a socket in a folder of its own beside a config folder in use",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/own/data/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": null,
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "shared",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic",
+      "cache": "/own/data/cache"
+    }
+  },
+  {
+    "name": "a socket with another name says nothing about folders",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_SOCKET": "/own/data/other.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/Users/me/Library/Caches/Mozaic Dev"
+    }
+  },
+  {
+    "name": "a data folder comes before the socket",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_DATA_DIR": "/own/data",
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "separate\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/own/data",
+      "config": "/Users/me/.config/mozaic-dev",
+      "cache": "/own/data/cache"
+    }
+  },
+  {
+    "name": "config and cache folders come before the socket's",
+    "resolvers": [
+      "cli"
+    ],
+    "input": {
+      "env": {
+        "MOZAIC_CONFIG_DIR": "/own/config",
+        "MOZAIC_CACHE_DIR": "/own/cache",
+        "MOZAIC_SOCKET": "/Users/me/Library/Application Support/Mozaic Dev/mozaicd.sock"
+      },
+      "home": "/Users/me",
+      "packaged": false,
+      "choice": "shared\n",
+      "found": {
+        "marked": false,
+        "log": true,
+        "config": true
+      }
+    },
+    "answer": {
+      "kind": "separate",
+      "data": "/Users/me/Library/Application Support/Mozaic Dev",
+      "config": "/own/config",
+      "cache": "/own/cache"
+    }
+  }
+]

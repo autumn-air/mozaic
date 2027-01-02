@@ -41,16 +41,16 @@ const CHANGES_ASKED: &str = "Changes asked";
 const ANSWER: &str = "mozaic:devtools/answer-comments";
 const ANSWER_LABEL: &str = "Ask your agent to answer them";
 
+use crate::folder;
 pub use crate::folder::name as folder_name;
 
 pub fn of<'a>(extension: &Extension, progress: &'a [Progress]) -> Option<&'a Progress> {
     if extension.source == Source::Shipped {
         return None;
     }
-    let name = folder_name(&extension.folder);
     progress
         .iter()
-        .find(|each| folder_name(&each.folder) == name)
+        .find(|each| folder::same(&each.folder, &extension.folder))
 }
 
 pub fn needs(progress: &Progress) -> Option<(Tone, &'static str)> {
@@ -1546,6 +1546,20 @@ mod tests {
             folder: "/me/extensions/queue".into(),
             ..copy()
         }
+    }
+
+    #[test]
+    fn a_download_takes_nothing_from_a_folder_of_yours_with_its_name() {
+        let noted = [Progress {
+            folder: "/me/extensions/kim-queue".into(),
+            ..progress()
+        }];
+        let at = |folder: &str| Extension {
+            folder: folder.into(),
+            ..own()
+        };
+        assert!(super::of(&at("/data/installed/kim-queue"), &noted).is_none());
+        assert!(super::of(&at("/me/extensions/kim-queue"), &noted).is_some());
     }
 
     fn own_progress() -> Progress {

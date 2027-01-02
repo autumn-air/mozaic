@@ -1,8 +1,8 @@
-use mozaicd::{Paths, Settings};
+use mozaicd::Settings;
 
 pub const REPO: &str = "autumn-air/mozaic";
 const DEVTOOLS: &str = "mozaic:devtools";
-const HOSTS: [&str; 3] = [
+pub const HOSTS: [&str; 3] = [
     "https://github.com/",
     "ssh://git@github.com/",
     "git@github.com:",
@@ -18,7 +18,7 @@ fn chosen(given: Option<String>, set: impl FnOnce() -> Option<String>) -> Option
 }
 
 fn set_in_settings() -> Option<String> {
-    let paths = Paths::from_env().ok()?;
+    let paths = crate::folders::paths().ok()?;
     setting_in(&Settings::load(&paths.settings()).ok()?)
 }
 

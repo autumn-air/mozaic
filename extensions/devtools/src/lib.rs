@@ -35,6 +35,8 @@ mod listing;
 mod names;
 #[cfg(feature = "reactor")]
 mod origin;
+#[cfg(all(test, feature = "reactor"))]
+mod outside_hooks;
 #[cfg(feature = "reactor")]
 mod progress;
 #[cfg(feature = "reactor")]

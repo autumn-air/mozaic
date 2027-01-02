@@ -22,6 +22,7 @@ fn search(folder: &str, text: &str) -> Search {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_search_hands_the_text_to_the_shell_as_an_argument_and_draws_what_it_found() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path().display().to_string();
@@ -51,6 +52,7 @@ fn a_search_hands_the_text_to_the_shell_as_an_argument_and_draws_what_it_found()
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_search_that_cannot_run_says_why_and_an_empty_one_clears() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path().display().to_string();
@@ -68,6 +70,7 @@ fn a_search_that_cannot_run_says_why_and_an_empty_one_clears() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn a_new_search_stops_the_one_before_it_and_keeps_nothing_of_it() {
     let one = tempfile::tempdir().unwrap();
     let two = tempfile::tempdir().unwrap();
@@ -98,6 +101,7 @@ fn a_new_search_stops_the_one_before_it_and_keeps_nothing_of_it() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn one_character_searches_nothing() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path().display().to_string();
@@ -112,6 +116,7 @@ fn one_character_searches_nothing() {
 }
 
 #[test]
+#[ignore = "loads built extensions, which the real tier builds"]
 fn the_same_text_is_recorded_again_only_when_what_it_finds_changed() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path().display().to_string();

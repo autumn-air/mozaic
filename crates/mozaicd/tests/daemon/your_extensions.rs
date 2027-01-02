@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-use common::{Client, Daemon, answer_where, ask, built, copy_dir, repo, watch};
+use common::{
+    Client, Daemon, answer_where, ask, built, copy_dir, customized, keep_apart, mozaic_command,
+    repo, watch, without_git,
+};
 use mozaic_window::{ListContributions, OfferedSection, ToDaemon, ToWindow};
 use serde_json::json;
 
@@ -120,6 +123,12 @@ async fn catalog_is_told_which_of_your_extensions_didnt_load_at_start_and_after_
         lines.len() == 1 && lines[0].contains("second didn't load")
     })
     .await;
+
+    broken(&daemon.paths.installed(), "me-third");
+    problems_where(&mut client, 1, |lines| {
+        lines.len() == 2 && lines[1].contains("installed/me-third didn't load")
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -191,18 +200,22 @@ async fn an_item_for_a_place_no_extension_offers_is_left_out_and_its_extension_s
 }
 
 fn customize(config: &Path, name: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    customized(config)
         .args(["ext", "customize", name])
-        .env("MOZAIC_CONFIG_DIR", config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
         .output()
         .unwrap()
 }
 
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    without_git(&mut command);
+    command
+}
+
 fn git(folder: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = git_command()
         .current_dir(folder)
         .args(args)
         .output()
@@ -252,11 +265,9 @@ fn customizing_a_builtin_copies_its_source_into_a_repo_of_yours_and_builds_it() 
     let lib = copy.join("src/lib.rs");
     let source = std::fs::read_to_string(&lib).unwrap();
     std::fs::write(&lib, format!("{source}fn broken( {{}}\n")).unwrap();
-    let built = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let built = customized(&config)
         .args(["build", "--json"])
         .arg(&copy)
-        .env("MOZAIC_CONFIG_DIR", &config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
         .output()
@@ -439,7 +450,7 @@ fn committed(folder: &Path, message: &str) {
             message,
         ],
     ] {
-        let status = Command::new("git")
+        let status = git_command()
             .current_dir(folder)
             .args(&args)
             .status()
@@ -463,11 +474,9 @@ fn offer_with(root: &Path, name: &str, env: &[(&str, String)]) -> Output {
         &root.join("review.md"),
         "### Found\n- nothing\n\n### Checked\n- `mozaic test`: passed\n",
     );
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    mozaic_command(root)
         .args(["ext", "offer", name, "--review"])
         .arg(root.join("review.md"))
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
-        .env("MOZAIC_CACHE_DIR", root.join("cache"))
         .env(
             "MOZAIC_UPSTREAM",
             format!("file://{}", root.join("upstream.git").display()),
@@ -583,9 +592,8 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
         git(&copy, &["config", "--get", "mozaic.offered"]),
         "https://github.com/autumn-air/mozaic/pull/7"
     );
-    let viewed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let viewed = mozaic_command(root)
         .args(["ext", "offered", "git"])
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
         .env("PATH", format!("{}:{}", root.join("bin").display(), std::env::var("PATH").unwrap()))
         .env(
             "GH_VIEW",
@@ -616,9 +624,8 @@ fn offering_your_change_pushes_a_branch_upstream_and_opens_a_pull_request() {
     );
     assert!(!root.join("gh-log").exists());
 
-    let unreviewed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let unreviewed = mozaic_command(root)
         .args(["ext", "offer", "git"])
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
         .output()
         .unwrap();
     assert!(!unreviewed.status.success());
@@ -711,14 +718,103 @@ fn an_account_that_cant_push_forks_pushes_to_its_fork_and_opens_the_pull_request
 }
 
 fn ext(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    mozaic_command(root)
         .arg("ext")
         .args(args)
         .env("HOME", root.join("home"))
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
-        .env("MOZAIC_CACHE_DIR", root.join("cache"))
         .output()
         .unwrap()
+}
+
+#[test]
+fn a_command_run_from_a_mozaic_terminal_keeps_to_the_tests_own_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let (own, other) = (dir.path().join("own"), dir.path().join("other"));
+    let notes = |root: &Path| root.join("config/extensions/notes");
+    for root in [&own, &other] {
+        written(&notes(root).join("mozaic.toml"), "");
+    }
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    command
+        .env("MOZAIC_DATA_DIR", &other)
+        .env("MOZAIC_CONFIG_DIR", other.join("config"))
+        .env("MOZAIC_CACHE_DIR", other.join("cache"))
+        .env("MOZAIC_SOCKET", other.join("mozaicd.sock"))
+        .env("MOZAIC_BIN", other.join("bin"))
+        .env("MOZAIC_TERMINAL", "terminal:other");
+    keep_apart(&mut command, &own);
+    let passed_on: Vec<_> = command
+        .get_envs()
+        .filter(|(_, value)| value.is_some_and(|value| value.to_string_lossy().contains("other")))
+        .collect();
+    assert!(passed_on.is_empty(), "{passed_on:?}");
+    let removed = command
+        .args(["ext", "remove", "notes"])
+        .env("HOME", dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        removed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&removed.stderr)
+    );
+    assert!(!notes(&own).exists());
+    assert!(notes(&other).join("mozaic.toml").is_file());
+    assert_eq!(std::fs::read_dir(&other).unwrap().count(), 1);
+}
+
+#[test]
+fn a_download_is_listed_and_removed_by_name_and_never_changed_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("builtins")).unwrap();
+    std::fs::create_dir_all(root.join("installed/.records")).unwrap();
+    let folder = root.join("installed/kim-queue");
+    written(&folder.join("mozaic.toml"), "");
+    written(
+        &folder.join("wit/queue.wit"),
+        "/// Keeps a queue.\npackage kim:queue@0.3.0;\n",
+    );
+    let run = |args: &[&str]| {
+        mozaic_command(root)
+            .args(args)
+            .env("HOME", root.join("home"))
+            .env("MOZAIC_BUILTINS", root.join("builtins"))
+            .env("MOZAIC_SDK", repo())
+            .env("MOZAIC_WIT", repo().join("wit"))
+            .output()
+            .unwrap()
+    };
+    let list = || String::from_utf8(run(&["ext", "list"]).stdout).unwrap();
+    let listed = "kim:queue (downloaded, 0.3.0): Keeps a queue.\n";
+    assert!(list().starts_with(listed), "{}", list());
+    let given = folder.display().to_string();
+    for args in [
+        &["ext", "diff", "queue"][..],
+        &["ext", "bump", &given],
+        &["ext", "link", &given],
+        &["build", &given],
+        &["test", &given],
+    ] {
+        let refused = run(args);
+        assert_eq!(refused.status.code(), Some(2), "{args:?}");
+        let said = String::from_utf8_lossy(&refused.stderr);
+        assert_eq!(
+            said,
+            format!(
+                "mozaic {}: kim:queue is a download; mozaic ext fork kim:queue makes your own copy to change\n",
+                args[0]
+            )
+        );
+    }
+    let removed = run(&["ext", "remove", "queue"]);
+    assert_eq!(
+        String::from_utf8_lossy(&removed.stdout),
+        "removed kim:queue: it's in the Trash as kim-queue, and Mozaic stops running it when it next starts\n"
+    );
+    assert!(root.join("home/.Trash/kim-queue/mozaic.toml").is_file());
+    assert!(!root.join("config").exists());
+    assert_eq!(list(), "");
 }
 
 fn shipped_copy(root: &Path, name: &str) -> PathBuf {
@@ -830,11 +926,9 @@ fn a_newer_shipped_version_shows_until_your_copy_merges_it() {
     git(&copy, &["init", "--quiet"]);
     committed(&copy, "Shipped git\n\nFrom /mozaic/extensions/git at 1234");
     let shipped = |root: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        mozaic_command(root)
             .args(["ext", "shipped", "git"])
             .env("HOME", root.join("home"))
-            .env("MOZAIC_CONFIG_DIR", root.join("config"))
-            .env("MOZAIC_CACHE_DIR", root.join("cache"))
             .env("MOZAIC_SDK", root.join("sdk"))
             .output()
             .unwrap()
@@ -923,11 +1017,9 @@ fn a_copy_retires_only_once_the_shipped_one_has_everything_it_had() {
     );
     committed(&copy, "Show the stash count");
     let retire = |root: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_mozaic"))
+        mozaic_command(root)
             .args(["ext", "retire", "git"])
             .env("HOME", root.join("home"))
-            .env("MOZAIC_CONFIG_DIR", root.join("config"))
-            .env("MOZAIC_CACHE_DIR", root.join("cache"))
             .env("MOZAIC_SDK", root.join("sdk"))
             .output()
             .unwrap()
@@ -967,11 +1059,10 @@ fn notes(root: &Path, name: &str) -> PathBuf {
 }
 
 fn bumped(root: &Path, folder: &Path) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let output = mozaic_command(root)
         .args(["ext", "bump"])
         .arg(folder)
         .env("HOME", root.join("home"))
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
         .output()
         .unwrap();
     assert!(
@@ -989,11 +1080,10 @@ fn bump_changes_nothing_when_a_fact_was_removed_and_says_to_commit_instead() {
     let folder = notes(root, "removed");
     let without = "package me:notes@0.1.0;\n\ninterface facts {\n}\n";
     written(&folder.join("wit/notes.wit"), without);
-    let output = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let output = mozaic_command(root)
         .args(["ext", "bump"])
         .arg(&folder)
         .env("HOME", root.join("home"))
-        .env("MOZAIC_CONFIG_DIR", root.join("config"))
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&output.stderr);
@@ -1085,11 +1175,9 @@ fn bump_keeps_the_old_shape_in_history_and_stubs_its_upcasters_before_or_after_t
 }
 
 fn new_extension(config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    customized(config)
         .args(["ext", "new"])
         .args(args)
-        .env("MOZAIC_CONFIG_DIR", config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
@@ -1129,10 +1217,8 @@ fn a_new_extension_is_the_template_renamed_with_a_guide_that_points_to_mozaic_gu
     );
     assert_eq!(git(&folder, &["status", "--porcelain"]), "");
 
-    let listed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let listed = customized(&config)
         .args(["ext", "list"])
-        .env("MOZAIC_CONFIG_DIR", &config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .output()
         .unwrap();
@@ -1144,11 +1230,9 @@ fn a_new_extension_is_the_template_renamed_with_a_guide_that_points_to_mozaic_gu
     );
     assert!(listed.contains("/git/wit/git.wit\n"), "{listed}");
 
-    let tested = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let tested = customized(&config)
         .arg("test")
         .arg(&folder)
-        .env("MOZAIC_CONFIG_DIR", &config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
         .output()
@@ -1186,11 +1270,9 @@ fn scaffolded(template: &str, name: &str, adds: &str, human: &str) {
     assert!(text("AGENTS.md").starts_with(&format!("# Your new extension: {human}")));
     assert!(folder.join("folds.wasm").is_file());
     assert!(folder.join("reactor.wasm").is_file());
-    let tested = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let tested = customized(&config)
         .arg("test")
         .arg(&folder)
-        .env("MOZAIC_CONFIG_DIR", &config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
         .output()
@@ -1245,11 +1327,9 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
     let workspace =
         std::fs::read_to_string(config.join("extensions/Cargo.toml")).unwrap_or_default();
     assert!(!workspace.contains("\"ocean\""), "{workspace}");
-    let tested = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let tested = customized(&config)
         .arg("test")
         .arg(&folder)
-        .env("MOZAIC_CONFIG_DIR", &config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
         .output()
@@ -1262,6 +1342,492 @@ fn the_theme_template_makes_a_data_only_extension_with_nothing_to_compile() {
     assert!(String::from_utf8_lossy(&tested.stdout).contains("is data only"));
 }
 
+fn apart(mut command: Command, root: &Path) -> Output {
+    for (name, _) in std::env::vars_os() {
+        let name = name.to_string_lossy().into_owned();
+        if name.starts_with("GIT_") || name.starts_with("MOZAIC_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .env("HOME", root.join("home"))
+        .env("MOZAIC_CONFIG_DIR", root.join("config"))
+        .env("MOZAIC_DATA_DIR", root.join("data"))
+        .env("MOZAIC_BUILTINS", root.join("builtins"))
+        .env("MOZAIC_SDK", repo())
+        .env("MOZAIC_WIT", repo().join("wit"))
+        .output()
+        .unwrap()
+}
+
+fn mozaic_apart(root: &Path, args: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+    command.args(args);
+    apart(command, root)
+}
+
+struct PackedTheme {
+    folder: PathBuf,
+    release: PathBuf,
+    commit: String,
+    said: String,
+}
+
+fn packed_theme(root: &Path) -> PackedTheme {
+    std::fs::create_dir_all(root.join("builtins")).unwrap();
+    std::fs::create_dir_all(root.join("home")).unwrap();
+    worked(&mozaic_apart(
+        root,
+        &["ext", "new", "ocean", "--template", "theme"],
+    ));
+    let folder = root.join("config/extensions/ocean");
+    let shown = folder.display().to_string();
+    let pack = || mozaic_apart(root, &["ext", "pack", &shown]);
+    let early = pack();
+    assert_eq!(early.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&early.stderr).contains("has no origin on GitHub"),
+        "{}",
+        String::from_utf8_lossy(&early.stderr)
+    );
+    let in_folder = |args: &[&str]| {
+        let mut git = Command::new("git");
+        git.current_dir(&folder).args(args);
+        worked(&apart(git, root)).trim().to_owned()
+    };
+    in_folder(&["remote", "add", "origin", "git@github.com:kim/ocean.git"]);
+    PackedTheme {
+        commit: in_folder(&["rev-parse", "HEAD"]),
+        said: worked(&pack()),
+        release: root.join("data/cache/packed/me-ocean-0.1.0"),
+        folder,
+    }
+}
+
+fn packed_next(root: &Path, folder: &Path) -> PathBuf {
+    let edited = |path: &str, from: &str, to: &str| {
+        let file = folder.join(path);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(from), "{text}");
+        std::fs::write(&file, text.replace(from, to)).unwrap();
+    };
+    edited("wit/ocean.wit", "@0.1.0", "@0.2.0");
+    edited("mozaic.toml", "name = \"Ocean\"", "name = \"Deep Ocean\"");
+    let mut commit = Command::new("git");
+    commit.current_dir(folder).args([
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@localhost",
+        "commit",
+        "--quiet",
+        "--all",
+        "--message",
+        "Deeper",
+    ]);
+    worked(&apart(commit, root));
+    let shown = folder.display().to_string();
+    worked(&mozaic_apart(root, &["ext", "pack", &shown]));
+    root.join("data/cache/packed/me-ocean-0.2.0")
+}
+
+fn worked(done: &Output) -> String {
+    assert!(done.status.success(), "{done:?}");
+    String::from_utf8_lossy(&done.stdout).into_owned()
+}
+
+fn without_tools(mut command: Command, root: &Path) -> Command {
+    let empty = root.join("no-tools");
+    std::fs::create_dir_all(&empty).unwrap();
+    command.env("PATH", empty);
+    command
+}
+
+#[test]
+fn a_committed_theme_packs_into_two_files_and_installs_from_them_without_git_or_rust() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let PackedTheme {
+        folder,
+        release,
+        commit,
+        said,
+    } = packed_theme(&root);
+    assert!(
+        said.starts_with(&format!("packed me:ocean 0.1.0 at {}\n", &commit[..12])),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("gh release create v0.1.0 --target {commit} ")),
+        "{said}"
+    );
+    assert!(release.join("mozaic-extension.tar.gz").is_file());
+    let described: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(release.join("mozaic-extension.json")).unwrap())
+            .unwrap();
+    assert_eq!(described["repo"], "https://github.com/kim/ocean");
+    assert_eq!(described["commit"], commit);
+    let paths: Vec<&str> = described["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|file| file["path"].as_str())
+        .collect();
+    assert_eq!(paths, ["ABOUT.md", "mozaic.toml", "wit/ocean.wit"]);
+
+    let add = |from: &Path, more: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command
+            .args(["ext", "add", "--prebuilt"])
+            .arg(from)
+            .args(more);
+        apart(without_tools(command, &root), &root)
+    };
+    let source = add(&folder, &[]);
+    assert_eq!(source.status.code(), Some(3), "{source:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&source.stderr),
+        format!(
+            "mozaic ext: {} has no prebuilt release Mozaic can install; without --prebuilt, mozaic ext add builds it from source\n",
+            folder.display()
+        )
+    );
+    let yours = add(&release, &["--yes"]);
+    assert_eq!(yours.status.code(), Some(2), "{yours:?}");
+    std::fs::rename(&folder, root.join("ocean")).unwrap();
+    let digest = described["archive"]["sha256"].as_str().unwrap();
+    let asked = add(&release, &[]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.ends_with(&format!(
+            "Run mozaic ext add {} --prebuilt --expect {digest} --yes to add it.\n",
+            release.display()
+        )),
+        "{asked}"
+    );
+    let installed = root.join("data/installed/me-ocean");
+    assert!(!installed.exists());
+    let added = worked(&add(&release, &["--expect", digest, "--yes", "--json"]));
+    assert_eq!(
+        added.lines().last(),
+        Some(&*format!(
+            "{{\"result\":\"added\",\"from\":null,\"to\":\"0.1.0\",\"id\":\"{digest}\",\"link\":null}}"
+        ))
+    );
+    for path in paths {
+        assert!(installed.join(path).is_file(), "{path}");
+    }
+    let list = worked(&mozaic_apart(&root, &["ext", "list"]));
+    assert!(list.contains("me:ocean (downloaded, 0.1.0)"), "{list}");
+    let cloned = root.join("ocean").display().to_string();
+    let from_source = mozaic_apart(&root, &["ext", "add", &cloned, "--yes"]);
+    assert_eq!(from_source.status.code(), Some(2), "{from_source:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&from_source.stderr),
+        "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes\n"
+    );
+    assert!(!folder.exists());
+    updated_and_taken_back(&root, &packed_next(&root, &root.join("ocean")));
+    forked_and_removed(&root);
+    worked(&mozaic_apart(&root, &["ext", "remove", "ocean"]));
+    assert!(!installed.exists());
+    let kept = |folder: &str| {
+        std::fs::read_dir(root.join("data/installed").join(folder))
+            .unwrap()
+            .count()
+    };
+    assert_eq!((kept(".records"), kept(".previous")), (0, 0));
+}
+
+fn updated_and_taken_back(root: &Path, next: &Path) {
+    let update = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mozaic"));
+        command.args(["ext", "update"]).args(args);
+        apart(without_tools(command, root), root)
+    };
+    let version = || {
+        let list = worked(&mozaic_apart(root, &["ext", "list"]));
+        let (_, after) = list.split_once("me:ocean (downloaded, ").unwrap();
+        after.split_once(')').unwrap().0.to_owned()
+    };
+    let current = worked(&update(&["ocean"]));
+    assert_eq!(current, "me:ocean is up to date at 0.1.0\n");
+    let next = next.display().to_string();
+    let asked = update(&["me:ocean", "--from", &next]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.starts_with("me:ocean would go from 0.1.0 to 0.2.0\nWhat changed in its source: https://github.com/kim/ocean/compare/"),
+        "{asked}"
+    );
+    let run = asked.lines().last().unwrap();
+    let run = run
+        .strip_prefix("Run mozaic ext update ")
+        .and_then(|run| run.strip_suffix(" to update it."))
+        .unwrap();
+    assert_eq!(version(), "0.1.0");
+    worked(&update(&run.split(' ').collect::<Vec<_>>()));
+    assert_eq!(version(), "0.2.0");
+    for expected in ["0.1.0", "0.2.0"] {
+        assert_eq!(update(&["ocean", "--back"]).status.code(), Some(1));
+        worked(&update(&["ocean", "--back", "--yes"]));
+        assert_eq!(version(), expected);
+    }
+}
+
+fn published_at(home: &Path, repo: &Path) {
+    written(
+        &home.join(".gitconfig"),
+        &format!(
+            "[url \"{}\"]\n\tinsteadOf = https://github.com/kim/ocean\n",
+            repo.display()
+        ),
+    );
+}
+
+fn forked_and_removed(root: &Path) {
+    published_at(&root.join("home"), &root.join("ocean"));
+    let ext = |args: &[&str]| mozaic_apart(root, &[&["ext"], args].concat());
+    let fork = root.join("config/extensions/ocean");
+    let asked = ext(&["fork", "me:ocean"]);
+    assert_eq!(asked.status.code(), Some(1), "{asked:?}");
+    let asked = String::from_utf8_lossy(&asked.stdout).into_owned();
+    assert!(
+        asked.ends_with("Run mozaic ext fork me:ocean --yes to do it.\n"),
+        "{asked}"
+    );
+    assert!(!fork.exists());
+    let made = worked(&ext(&["fork", "ocean", "--yes", "--json"]));
+    let told: serde_json::Value = serde_json::from_str(made.lines().last().unwrap()).unwrap();
+    assert_eq!(told, json!({"name": "ocean", "folder": fork}));
+    assert!(!fork.join(".building").exists());
+    let list = worked(&ext(&["list"]));
+    for line in [
+        "me:ocean (downloaded, 0.2.0; your fork runs in its place): ",
+        "ocean (yours): ",
+    ] {
+        assert!(list.contains(line), "{list}");
+    }
+    let again = ext(&["fork", "me:ocean"]);
+    assert_eq!(
+        String::from_utf8_lossy(&again.stderr),
+        format!(
+            "mozaic ext: ocean is yours already, in {}\n",
+            fork.display()
+        )
+    );
+    let removed = worked(&ext(&["remove", "ocean", "--yours"]));
+    assert_eq!(
+        removed,
+        "removed ocean: it's in the Trash as ocean, and the downloaded me:ocean 0.2.0 loads again within a few seconds\n"
+    );
+    let kept = ext(&["remove", "ocean", "--yours"]);
+    assert_eq!(
+        String::from_utf8_lossy(&kept.stderr),
+        "mozaic ext: you have no folder of your own named ocean; me:ocean is a download, so it stays\n"
+    );
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn a_prebuilt_theme_is_added_updated_taken_back_and_forked_while_mozaic_runs() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let release = release.display().to_string();
+    let next = packed_next(&packing, &folder).display().to_string();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_owned();
+    let builtins = builtins(&root);
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    assert_eq!(ocean(&mut client, 1).await, None);
+    published_at(&root.join("home"), &folder);
+    let fork = root.join("config/extensions/ocean/mozaic.toml");
+    let steps: [(&[&str], &str); 5] = [
+        (&["add", "--prebuilt", "--yes", &release], "Ocean"),
+        (
+            &["update", "me:ocean", "--yes", "--from", &next],
+            "Deep Ocean",
+        ),
+        (&["update", "me:ocean", "--back", "--yes"], "Ocean"),
+        (&["fork", "me:ocean", "--yes"], "My Ocean"),
+        (&["remove", "ocean"], "Ocean"),
+    ];
+    let mut id = 2;
+    for (args, name) in steps {
+        let mut ext = mozaic_command(&root);
+        ext.arg("ext")
+            .args(args)
+            .env("HOME", root.join("home"))
+            .env("MOZAIC_BUILTINS", root.join("builtins"))
+            .env("MOZAIC_SDK", repo())
+            .env("MOZAIC_WIT", repo().join("wit"));
+        if args[0] == "fork" {
+            worked(&ext.output().unwrap());
+            let text = std::fs::read_to_string(&fork).unwrap();
+            std::fs::write(&fork, text.replace("\"Ocean\"", "\"My Ocean\"")).unwrap();
+        } else {
+            worked(&without_tools(ext, &root).output().unwrap());
+        }
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while ocean(&mut client, id).await.as_deref() != Some(name) {
+            assert!(Instant::now() < deadline, "{name} never loaded");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            id += 1;
+        }
+        id += 1;
+    }
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn the_add_page_adds_the_release_it_checked_into_its_own_mozaics_data_folder() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let next = packed_next(&packing, &folder);
+    let offered = packing.join("offered");
+    copy_dir(&release, &offered);
+    let offer = |from: &Path, file: &str| {
+        std::fs::copy(from.join(file), offered.join(file)).unwrap();
+    };
+    let [described, archive] = ["mozaic-extension.json", "mozaic-extension.tar.gz"];
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    let installed = daemon.paths.data.join("installed/me-ocean");
+
+    let unchecked = sharing(&mut client, 1, "add-extension", &offered).await;
+    assert_eq!(unchecked, check_again());
+    let checked = sharing(&mut client, 2, "preview-extension", &offered).await;
+    assert_eq!(checked["_tag"], "ok", "{checked}");
+
+    offer(&next, described);
+    offer(&next, archive);
+    let changed = sharing(&mut client, 3, "add-extension", &offered).await;
+    assert_eq!(changed["_tag"], "err", "{changed}");
+    let changed = changed["value"].as_str().unwrap();
+    assert!(
+        changed.contains("ocean changed after you looked at it"),
+        "{changed}"
+    );
+
+    offer(&release, described);
+    let refused = sharing(&mut client, 4, "preview-extension", &offered).await;
+    assert_eq!(refused["_tag"], "ok", "{refused}");
+    offer(&release, archive);
+    let forgotten = sharing(&mut client, 5, "add-extension", &offered).await;
+    assert_eq!(forgotten, check_again());
+    assert!(!installed.exists());
+
+    sharing(&mut client, 6, "preview-extension", &folder).await;
+    sharing(&mut client, 7, "preview-extension", &offered).await;
+    let added = sharing(&mut client, 8, "add-extension", &offered).await;
+    assert_eq!(
+        added,
+        json!({ "_tag": "ok", "value": "added me:ocean 0.1.0; Mozaic loads it within a few seconds" })
+    );
+    assert!(installed.join("mozaic.toml").is_file());
+    let from_source = sharing(&mut client, 9, "add-extension", &folder).await;
+    assert_eq!(
+        from_source,
+        json!({ "_tag": "err", "value": "mozaic ext: me:ocean is installed already; mozaic ext update me:ocean takes in its changes" })
+    );
+    assert!(!daemon.paths.your_extensions().join("ocean").exists());
+}
+
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn changing_a_download_by_its_package_makes_a_fork_of_yours() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    sharing(&mut client, 1, "preview-extension", &release).await;
+    let added = sharing(&mut client, 2, "add-extension", &release).await;
+    assert_eq!(added["_tag"], "ok", "{added}");
+    let record = daemon.paths.data.join("installed/.records/me-ocean.json");
+    let text = std::fs::read_to_string(&record).unwrap();
+    let author = folder.display().to_string();
+    std::fs::write(
+        &record,
+        text.replace("https://github.com/kim/ocean", &author),
+    )
+    .unwrap();
+
+    let fork = daemon.paths.your_extensions().join("ocean");
+    let mut change = async |id: u32, request: &str, name: &str| {
+        let request = format!("mozaic:devtools/{request}");
+        let name = json!({ "name": name });
+        ask(&mut client, id, "mozaic:devtools", &request, name).await
+    };
+    let refused = change(3, "change-copy", "me:ocean").await;
+    let refused = refused["value"].as_str().unwrap();
+    assert!(refused.contains("can't name an extension"), "{refused}");
+    assert!(!fork.exists());
+
+    change(4, "customize", "me:ocean").await;
+    let config = git(&fork, &["config", "--get", "mozaic.forked"]);
+    assert_eq!(config.trim(), author);
+    assert!(daemon.paths.data.join("installed/me-ocean").is_dir());
+
+    let again = change(5, "customize", "me:ocean").await;
+    let again = again["value"].as_str().unwrap();
+    assert!(again.contains("ocean is yours already, in "), "{again}");
+    watch(
+        &mut client,
+        6,
+        "mozaic:devtools",
+        "mozaic:devtools/yours",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut client, 6, |yours| {
+        yours.as_array().is_some_and(|yours| {
+            yours
+                .iter()
+                .any(|each| each["name"] == "ocean" && each["folder"] == json!(fork))
+        })
+    })
+    .await;
+}
+
+async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {
+    let request = format!("mozaic:devtools/{request}");
+    ask(
+        client,
+        id,
+        "mozaic:devtools",
+        &request,
+        json!({ "url": from }),
+    )
+    .await
+}
+
+fn check_again() -> serde_json::Value {
+    json!({ "_tag": "err", "value": "Check it again first" })
+}
+
+async fn ocean(client: &mut Client, id: u32) -> Option<String> {
+    listed(client, id, "theme")
+        .await
+        .iter()
+        .find(|theme| theme["id"] == "ocean")
+        .map(|theme| theme["name"].as_str().unwrap().to_owned())
+}
+
 #[test]
 fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
     let dir = tempfile::tempdir().unwrap();
@@ -1271,10 +1837,9 @@ fn a_data_only_extension_that_answers_requests_is_told_it_needs_rust() {
         &folder.join("wit/asker.wit"),
         "/// Asks.\npackage me:asker@0.1.0;\n\ninterface requests {\n  /// Asks.\n  ask: func() -> result<_, string>;\n}\n",
     );
-    let built = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let built = mozaic_command(dir.path())
         .arg("build")
         .arg(&folder)
-        .env("MOZAIC_CONFIG_DIR", dir.path().join("config"))
         .env("MOZAIC_SDK", repo())
         .output()
         .unwrap();
@@ -1459,11 +2024,9 @@ async fn a_table_new_to_the_kit_loads_once_ui_wit_names_it_without_a_restart() {
 }
 
 fn share(config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    customized(config)
         .arg("ext")
         .args(args)
-        .env("MOZAIC_CONFIG_DIR", config)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_BUILTINS", built("extensions"))
         .env("MOZAIC_SDK", repo())
         .env("CARGO_TARGET_DIR", shared_target())
@@ -1615,11 +2178,9 @@ fn an_extension_added_from_git_shows_what_it_can_do_and_what_an_update_newly_ask
     );
 
     let home = dir.path().join("home");
-    let removed = Command::new(env!("CARGO_BIN_EXE_mozaic"))
+    let removed = customized(&mine)
         .args(["ext", "remove", "pr-watch"])
         .env("HOME", &home)
-        .env("MOZAIC_CONFIG_DIR", &mine)
-        .env("MOZAIC_DATA_DIR", built("customized"))
         .env("MOZAIC_SDK", repo())
         .output()
         .unwrap();

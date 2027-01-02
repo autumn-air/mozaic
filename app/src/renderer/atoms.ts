@@ -113,6 +113,7 @@ import { at, decodeValues } from "./settingRows.ts"
 import { DEFAULT_LAYOUT, FRESH_STATE, type SidebarLayout, type SidebarState } from "./sidebarLayout.ts"
 import type { SidebarWidths } from "./sidebarWidth.ts"
 import { rememberedIcon } from "./sketchIcon.ts"
+import { decodeWishes } from "./sketchPictures.ts"
 import { decodeStandIns, standInSelectionActions } from "./standIns.ts"
 import { assigned, SWATCHES } from "./swatches.ts"
 import { inFront, NO_TABS } from "./tabs.ts"
@@ -221,11 +222,7 @@ export const sketchPicturesWantedAtom = watchingAny(
   Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String))),
 )(SKETCH_WANTED, SKETCH, "{}")
 
-export const sketchPanelsWantedAtom = watchingAny(
-  Schema.decodeUnknownSync(
-    Schema.fromJsonString(Schema.Array(Schema.Struct({ panel: Schema.String, width: Schema.NullOr(Schema.Number) }))),
-  ),
-)(SKETCH_PANELS_WANTED, SKETCH, "{}")
+export const sketchPanelsWantedAtom = watchingAny(decodeWishes)(SKETCH_PANELS_WANTED, SKETCH, "{}")
 
 const panelBusy = watchingAny(Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Boolean)))
 
