@@ -57,6 +57,13 @@ pub fn rows(manifest: &toml::Table) -> Vec<Row> {
     rows
 }
 
+pub fn rows_in(folder: &Path) -> Vec<Row> {
+    std::fs::read_to_string(folder.join("mozaic.toml"))
+        .ok()
+        .and_then(|manifest| manifest.parse().ok())
+        .map_or_else(Vec::new, |manifest| rows(&manifest))
+}
+
 pub fn read(folder: &Path, file: &str) -> Result<Vec<u8>, String> {
     let failed = |error: std::io::Error| format!("reading {file}: {error}");
     let outside = || format!("{file} isn't a file inside its extension's folder");

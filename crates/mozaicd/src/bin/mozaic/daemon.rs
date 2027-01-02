@@ -17,7 +17,7 @@ pub const POOL: &str = "mozaic:workspace";
 pub fn socket() -> anyhow::Result<PathBuf> {
     match std::env::var_os("MOZAIC_SOCKET") {
         Some(socket) => Ok(PathBuf::from(socket)),
-        None => Ok(mozaicd::Paths::from_env()?.socket()),
+        None => Ok(crate::folders::paths()?.socket()),
     }
 }
 

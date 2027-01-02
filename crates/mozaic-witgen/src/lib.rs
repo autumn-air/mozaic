@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
+use semver::Version;
 use wit_parser::{
     PackageId, PackageName, Record, Resolve, Type, TypeDefKind, TypeId, TypeOwner,
     UnresolvedPackageGroup,
@@ -14,11 +15,14 @@ mod events;
 mod history;
 pub mod lints;
 mod strategies;
+pub mod uses;
 mod validate;
 
 pub use catalog::{Catalog, Entry};
 pub use depends::Used;
 pub use validate::{Invalid, Validator};
+
+use uses::Uses;
 
 pub const TS_RUNTIME: &str = "@mozaic/wit-json";
 const RS_RUNTIME: &str = "mozaic_wit_json";
@@ -36,6 +40,7 @@ pub struct WitPackage {
     pub resolve: Resolve,
     pub package: PackageId,
     pub uses: Vec<Used>,
+    pub resolved: BTreeMap<String, BTreeSet<Version>>,
 }
 
 impl WitPackage {
@@ -51,58 +56,62 @@ impl WitPackage {
     }
 
     pub fn load_text_beside(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<Self> {
-        Ok(Self::loaded(path, text, packages)?.0)
+        let source = WitSource::parse(path, text)?;
+        let others = wit_sources(packages)?;
+        Self::load_among(&source, &others.iter().collect::<Vec<_>>(), &[])
+    }
+
+    pub fn load_among(
+        source: &WitSource,
+        others: &[&WitSource],
+        for_others: &[&WitSource],
+    ) -> anyhow::Result<Self> {
+        Ok(Self::settled(source, others, for_others)?.0)
     }
 
     fn load_with_sources(path: &Path, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        Self::loaded(path, &text, packages)
+        let source = WitSource::read(path)?;
+        let others = wit_sources(packages)?;
+        Self::settled(&source, &others.iter().collect::<Vec<_>>(), &[])
     }
 
-    fn loaded(path: &Path, text: &str, packages: &[&Path]) -> anyhow::Result<(Self, Vec<PathBuf>)> {
+    fn settled<'a>(
+        source: &WitSource,
+        others: &[&'a WitSource],
+        for_others: &[&'a WitSource],
+    ) -> anyhow::Result<(Self, Vec<PathBuf>)> {
+        let WitSource {
+            path, text, uses, ..
+        } = source;
         let main = parse_text(path, text)?;
-        let mut read = Vec::new();
-        for dir in packages {
-            for other in wit_files(dir)? {
-                if other == path {
-                    continue;
-                }
-                let Ok(contents) = std::fs::read_to_string(&other) else {
-                    continue;
-                };
-                if let Ok(group) = parse_text(&other, &contents)
-                    && !same_package(&group.main.name, &main.main.name)
-                {
-                    read.push((other, contents, group));
-                }
-            }
-        }
-        let names: Vec<PackageName> = read
-            .iter()
-            .map(|(_, _, group)| group.main.name.clone())
-            .collect();
-        let available = read
-            .into_iter()
-            .map(|(other, contents, group)| {
-                let optional = depends::optional_packages(&group);
-                let settled = depends::settled(&contents, &group, &names, &optional);
-                let group = (settled.text != contents)
-                    .then(|| parse_text(&other, &settled.text).ok())
-                    .flatten()
-                    .unwrap_or(group);
-                (other, group)
-            })
-            .collect();
+        let beside = |all: &[&'a WitSource]| -> Vec<&'a WitSource> {
+            all.iter()
+                .copied()
+                .filter(|other| other.path != *path && !same_package(&other.name, &source.name))
+                .collect()
+        };
+        let mut available = beside(others);
+        let names = names_of(&available);
         let optional = depends::optional_packages(&main);
-        let settled = depends::settled(text, &main, &names, &optional);
-        let main = if settled.text == text {
+        let settled = depends::settled(text, &main, &names, &optional, uses);
+        if let Some(out) = settled.out_of_range {
+            return Err(out.into());
+        }
+        let main = if settled.text == *text {
             main
         } else {
             parse_text(path, &settled.text)?
         };
+        let mut resolved: BTreeMap<String, BTreeSet<Version>> = BTreeMap::new();
+        for name in main.main.foreign_deps.keys() {
+            if let Some(version) = &name.version {
+                let versions = resolved.entry(depends::package_of(name)).or_default();
+                versions.insert(version.clone());
+            }
+        }
+        available.extend(beside(for_others));
         let (sources, others): (Vec<PathBuf>, Vec<UnresolvedPackageGroup>) =
-            used_by(&main, available).into_iter().unzip();
+            used_by(&main, &available)?.into_iter().unzip();
         let mut resolve = Resolve::default();
         let package = resolve
             .push_groups(main, others)
@@ -114,6 +123,7 @@ impl WitPackage {
                 resolve,
                 package,
                 uses,
+                resolved,
             },
             sources,
         ))
@@ -177,6 +187,7 @@ impl WitPackage {
             resolve,
             package,
             uses: Vec::new(),
+            resolved: BTreeMap::new(),
         })
     }
 
@@ -215,31 +226,134 @@ fn named_in(
     }
 }
 
+pub struct Declared {
+    pub package: String,
+    pub version: String,
+    pub optional: Vec<String>,
+}
+
+pub fn declared(path: &Path, text: &str) -> anyhow::Result<Declared> {
+    let group = parse_text(path, text)?;
+    let name = &group.main.name;
+    let version = name
+        .version
+        .as_ref()
+        .with_context(|| format!("{}'s package line has no version", path.display()))?;
+    Ok(Declared {
+        package: depends::package_of(name),
+        version: version.to_string(),
+        optional: depends::optional_packages(&group),
+    })
+}
+
 fn parse_text(path: &Path, text: &str) -> anyhow::Result<UnresolvedPackageGroup> {
     UnresolvedPackageGroup::parse(path, text)
         .map_err(|(map, error)| anyhow!("{}", error.render(&map)))
 }
 
+#[derive(Clone, Debug)]
+pub struct WitSource {
+    pub path: PathBuf,
+    pub uses: Uses,
+    text: String,
+    name: PackageName,
+}
+
+impl WitSource {
+    pub fn read(path: &Path) -> anyhow::Result<Self> {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::parse(path, &text)
+    }
+
+    fn parse(path: &Path, text: &str) -> anyhow::Result<Self> {
+        let name = parse_text(path, text)?.main.name;
+        Ok(Self::named(name, path, text, Uses::beside(path)?))
+    }
+
+    fn neighbor(path: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let name = parse_text(path, &text).ok()?.main.name;
+        let uses = Uses::beside(path).unwrap_or_default();
+        Some(Self::named(name, path, &text, uses))
+    }
+
+    fn named(name: PackageName, path: &Path, text: &str, uses: Uses) -> Self {
+        WitSource {
+            path: path.to_owned(),
+            uses,
+            text: text.to_owned(),
+            name,
+        }
+    }
+
+    pub fn package(&self) -> String {
+        depends::package_of(&self.name)
+    }
+
+    pub fn version(&self) -> Option<&Version> {
+        self.name.version.as_ref()
+    }
+
+    fn settled_among(
+        &self,
+        names: &[PackageName],
+    ) -> anyhow::Result<(PathBuf, UnresolvedPackageGroup)> {
+        let group = parse_text(&self.path, &self.text)?;
+        let optional = depends::optional_packages(&group);
+        let settled = depends::settled(&self.text, &group, names, &optional, &self.uses);
+        let group = (settled.text != self.text)
+            .then(|| parse_text(&self.path, &settled.text).ok())
+            .flatten()
+            .unwrap_or(group);
+        Ok((self.path.clone(), group))
+    }
+}
+
+pub fn wit_sources(dirs: &[&Path]) -> anyhow::Result<Vec<WitSource>> {
+    let mut sources = Vec::new();
+    for dir in dirs {
+        sources.extend(
+            wit_files(dir)?
+                .iter()
+                .filter_map(|path| WitSource::neighbor(path)),
+        );
+    }
+    Ok(sources)
+}
+
+pub fn package_line(text: &str) -> Option<String> {
+    let line = text
+        .lines()
+        .map(str::trim_start)
+        .find(|line| line.starts_with("package "))?;
+    let (line, _) = line.split_once(';')?;
+    let group = parse_text(Path::new("package.wit"), &format!("{line};")).ok()?;
+    Some(depends::package_of(&group.main.name))
+}
+
+fn names_of(sources: &[&WitSource]) -> Vec<PackageName> {
+    sources.iter().map(|source| source.name.clone()).collect()
+}
+
 fn used_by(
     main: &UnresolvedPackageGroup,
-    mut available: Vec<(PathBuf, UnresolvedPackageGroup)>,
-) -> Vec<(PathBuf, UnresolvedPackageGroup)> {
+    available: &[&WitSource],
+) -> anyhow::Result<Vec<(PathBuf, UnresolvedPackageGroup)>> {
+    let names = names_of(available);
     let mut wanted: Vec<PackageName> = main.main.foreign_deps.keys().cloned().collect();
     let mut used: Vec<(PathBuf, UnresolvedPackageGroup)> = Vec::new();
     while let Some(name) = wanted.pop() {
         if used.iter().any(|(_, group)| group.main.name == name) {
             continue;
         }
-        if let Some(at) = available
-            .iter()
-            .position(|(_, group)| group.main.name == name)
-        {
-            let (path, group) = available.remove(at);
+        if let Some(source) = available.iter().find(|source| source.name == name) {
+            let (path, group) = source.settled_among(&names)?;
             wanted.extend(group.main.foreign_deps.keys().cloned());
             used.push((path, group));
         }
     }
-    used
+    Ok(used)
 }
 
 fn wit_files(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
@@ -277,23 +391,50 @@ pub fn repo_wit_dirs(repo: &Path) -> anyhow::Result<Vec<PathBuf>> {
 }
 
 pub fn extension_wit_dirs(parent: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    Ok(with_history(wit_dirs_in(parent)?))
+}
+
+pub fn extension_wit_dirs_beside(yours: &Path, installed: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut dirs = wit_dirs_in(yours)?;
+    let held: BTreeSet<String> = dirs
+        .iter()
+        .filter_map(|wit| packages_in(wit).ok())
+        .flatten()
+        .collect();
+    let downloads = wit_dirs_in(installed).unwrap_or_default();
+    dirs.extend(downloads.into_iter().filter(|wit| {
+        packages_in(wit).is_ok_and(|packages| !packages.iter().any(|each| held.contains(each)))
+    }));
+    Ok(with_history(dirs))
+}
+
+fn packages_in(wit: &Path) -> anyhow::Result<Vec<String>> {
+    Ok(wit_sources(&[wit])?
+        .iter()
+        .map(WitSource::package)
+        .collect())
+}
+
+fn wit_dirs_in(parent: &Path) -> anyhow::Result<Vec<PathBuf>> {
     if !parent.is_dir() {
         return Ok(Vec::new());
     }
-    let mut roots = std::fs::read_dir(parent)
+    let mut dirs = std::fs::read_dir(parent)
         .with_context(|| format!("reading {}", parent.display()))?
         .map(|entry| entry.map(|entry| entry.path().join("wit")))
         .collect::<Result<Vec<_>, _>>()?;
-    roots.sort();
-    let mut dirs = Vec::new();
-    for wit in roots.into_iter().filter(|wit| wit.is_dir()) {
-        let history = wit.join("history");
-        dirs.push(wit);
-        if history.is_dir() {
-            dirs.push(history);
-        }
-    }
+    dirs.retain(|wit| wit.is_dir());
+    dirs.sort();
     Ok(dirs)
+}
+
+fn with_history(wits: Vec<PathBuf>) -> Vec<PathBuf> {
+    wits.into_iter()
+        .flat_map(|wit| {
+            let history = wit.join("history");
+            std::iter::once(wit).chain(history.is_dir().then_some(history))
+        })
+        .collect()
 }
 
 pub fn repo_build_script(repo: &str, wit: &str) -> anyhow::Result<()> {
@@ -303,13 +444,22 @@ pub fn repo_build_script(repo: &str, wit: &str) -> anyhow::Result<()> {
     let (repo, wit) = (dir.join(repo), dir.join(wit));
     println!("cargo::rerun-if-env-changed=MOZAIC_SDK");
     println!("cargo::rerun-if-env-changed=MOZAIC_EXTENSIONS");
-    let mut dirs = match std::env::var_os("MOZAIC_EXTENSIONS") {
-        Some(yours) => extension_wit_dirs(Path::new(&yours))?,
-        None => Vec::new(),
-    };
-    let sdk = std::env::var_os("MOZAIC_SDK").map(PathBuf::from);
-    dirs.extend(repo_wit_dirs(sdk.as_deref().unwrap_or(&repo))?);
+    println!("cargo::rerun-if-env-changed=MOZAIC_INSTALLED");
+    let dirs = wit_dirs_named_by(|name| std::env::var_os(name).map(PathBuf::from), &repo)?;
     build_script_beside(&wit, &dirs.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+fn wit_dirs_named_by(
+    variable: impl Fn(&str) -> Option<PathBuf>,
+    repo: &Path,
+) -> anyhow::Result<Vec<PathBuf>> {
+    let folder = |name| variable(name).unwrap_or_default();
+    let mut dirs =
+        extension_wit_dirs_beside(&folder("MOZAIC_EXTENSIONS"), &folder("MOZAIC_INSTALLED"))?;
+    dirs.extend(repo_wit_dirs(
+        variable("MOZAIC_SDK").as_deref().unwrap_or(repo),
+    )?);
+    Ok(dirs)
 }
 
 pub fn build_script(wit: &Path) -> anyhow::Result<()> {
@@ -706,6 +856,14 @@ fn serde_rename(name: &str) -> String {
     }
 }
 
+fn left_out_when_unset(resolve: &Resolve, ty: Type) -> &'static str {
+    if is_option(resolve, ty) {
+        "#[serde(skip_serializing_if = \"Option::is_none\")]\n    "
+    } else {
+        ""
+    }
+}
+
 impl<'a> Generator<'a> {
     fn new(resolve: &'a Resolve, package: PackageId) -> Self {
         Self {
@@ -884,7 +1042,12 @@ impl<'a> Generator<'a> {
         self.rs.push_str(&format!("{rs}\n\n"));
     }
 
-    fn record(&self, name: &str, fields: &[(&str, Type)]) -> anyhow::Result<(String, String)> {
+    fn record(
+        &self,
+        name: &str,
+        fields: &[(&str, Type)],
+        strict: bool,
+    ) -> anyhow::Result<(String, String)> {
         self.serde_derives();
         let ts_fields = fields
             .iter()
@@ -894,8 +1057,9 @@ impl<'a> Generator<'a> {
             .iter()
             .map(|(field, ty)| {
                 Ok(format!(
-                    "\n    {}pub {}: {},",
+                    "\n    {}{}pub {}: {},",
                     serde_rename(field),
+                    left_out_when_unset(self.resolve, *ty),
                     snake(field),
                     self.rs_type(*ty)?
                 ))
@@ -907,10 +1071,11 @@ impl<'a> Generator<'a> {
         } else {
             ""
         };
+        let unknown = if strict { ", deny_unknown_fields" } else { "" };
         Ok((
             format!("Schema.Struct({{{ts_fields}{newline}}})"),
             format!(
-                "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{{rs_fields}{newline}}}"
+                "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\"{unknown})]\npub struct {name} {{{rs_fields}{newline}}}"
             ),
         ))
     }
@@ -931,7 +1096,7 @@ impl<'a> Generator<'a> {
             .iter()
             .map(|param| (param.name.as_str(), param.ty))
             .collect();
-        let (ts, rs) = self.record(&name, &fields)?;
+        let (ts, rs) = self.record(&name, &fields, true)?;
         self.push(&name, ts, rs);
         let reply = format!("{name}Reply");
         self.claim(&reply, &format!("{}-reply", call.name), interface)?;
@@ -1161,7 +1326,7 @@ impl<'a> Generator<'a> {
                     .iter()
                     .map(|f| (f.name.as_str(), f.ty))
                     .collect();
-                self.record(&name, &fields)?
+                self.record(&name, &fields, false)?
             }
             TypeDefKind::Variant(variant) => {
                 self.serde_derives();
@@ -1236,7 +1401,7 @@ impl<'a> Generator<'a> {
                 (
                     format!("Schema.Union([\n{}\n])", ts_cases.join("\n")),
                     format!(
-                        "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\", deny_unknown_fields)]\npub enum {name} {{\n{}\n}}{default_impl}",
+                        "#[derive(Clone, Debug{default}, PartialEq, Serialize, Deserialize)]\n#[serde(tag = \"_tag\", rename_all = \"camelCase\")]\npub enum {name} {{\n{}\n}}{default_impl}",
                         rs_cases.join("\n")
                     ),
                 )
@@ -1288,7 +1453,7 @@ impl<'a> Generator<'a> {
                             .join("\n")
                     ),
                     format!(
-                        "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\", deny_unknown_fields)]\npub struct {name} {{\n{}\n}}",
+                        "#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"camelCase\")]\npub struct {name} {{\n{}\n}}",
                         flags
                             .flags
                             .iter()
@@ -1455,5 +1620,42 @@ fn kind_name(kind: &TypeDefKind) -> &'static str {
         TypeDefKind::Map(..) => "map",
         TypeDefKind::FixedLengthList(..) => "fixed-length list",
         _ => "this type",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_build_reads_the_wit_of_yours_and_of_downloads_from_the_folders_it_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let wit = |folder: &str, package: &str| {
+            let wit = dir.path().join(folder).join("wit");
+            std::fs::create_dir_all(&wit).unwrap();
+            std::fs::write(wit.join("own.wit"), format!("package {package}@0.1.0;")).unwrap();
+            wit
+        };
+        let mine = wit("extensions/mine", "me:mine");
+        let theirs = wit("installed/kim-queue", "kim:queue");
+        let shared = |repo: &str| dir.path().join(repo).join("wit");
+        let named = |told: &[(&str, &str)]| {
+            let variable = |name: &str| {
+                told.iter()
+                    .find(|(each, _)| *each == name)
+                    .map(|(_, folder)| dir.path().join(folder))
+            };
+            wit_dirs_named_by(variable, &dir.path().join("repo")).unwrap()
+        };
+        let extensions = ("MOZAIC_EXTENSIONS", "extensions");
+        let installed = ("MOZAIC_INSTALLED", "installed");
+        assert_eq!(named(&[]), [shared("repo")]);
+        assert_eq!(named(&[extensions]), [mine.clone(), shared("repo")]);
+        assert_eq!(
+            named(&[extensions, installed, ("MOZAIC_SDK", "sdk")]),
+            [mine, theirs.clone(), shared("sdk")]
+        );
+        wit("extensions/queue", "kim:queue");
+        assert!(!named(&[extensions, installed]).contains(&theirs));
     }
 }

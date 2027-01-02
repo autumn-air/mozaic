@@ -1,11 +1,14 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use mozaicd::installed::{self, Found};
 use mozaicd::{ADDED, Paths, READS_CONFIRMED};
 
-use crate::{git, prompt};
+use crate::{git, prompt, staging};
 
-fn flagged(folder: &Path) -> Result<Vec<String>, String> {
+pub const QUESTION: &str = "Let your agent call these without asking when Quiet reads is on?";
+
+pub fn flagged(folder: &Path) -> Result<Vec<String>, String> {
     let path = folder.join("mozaic.toml");
     let text =
         std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -23,10 +26,24 @@ fn flagged(folder: &Path) -> Result<Vec<String>, String> {
 }
 
 fn confirmed(folder: &Path) -> bool {
+    if mozaicd::downloaded(folder) {
+        return match (mozaicd::installed::record(folder), flagged(folder)) {
+            (Ok(record), Ok(tools)) => tools
+                .iter()
+                .all(|tool| record.reads_confirmed.contains(tool)),
+            _ => false,
+        };
+    }
     git::run(folder, &["config", "--get", READS_CONFIRMED]).is_ok_and(|said| said == "true")
 }
 
 fn set(folder: &Path, on: bool) -> Result<(), String> {
+    if mozaicd::downloaded(folder) {
+        let _alone = staging::alone_with(folder, staging::WAIT)?;
+        let mut record = mozaicd::installed::record(folder)?;
+        record.reads_confirmed = if on { flagged(folder)? } else { Vec::new() };
+        return mozaicd::installed::keep(folder, &record);
+    }
     git::run(
         folder,
         &["config", READS_CONFIRMED, if on { "true" } else { "false" }],
@@ -35,30 +52,34 @@ fn set(folder: &Path, on: bool) -> Result<(), String> {
 }
 
 pub fn held_back(folder: &Path) -> bool {
-    git::run(folder, &["config", "--get", ADDED]).is_ok() && !confirmed(folder)
+    mozaicd::added(folder) && !confirmed(folder)
 }
 
-pub fn ask(folder: &Path, name: &str, yes: bool) -> Result<(), String> {
+pub fn ask(folder: &Path, package: &str, yes: bool) -> Result<(), String> {
+    let name = mozaicd::installed::named(folder, package);
     let tools = flagged(folder)?;
     if tools.is_empty() {
         return Ok(());
     }
-    println!("{name} marks these tools as reads: {}", tools.join(", "));
-    let allowed = !yes
-        && prompt::answerable()
-        && prompt::confirmed(
-            "Let your agent call these without asking when Quiet reads is on?",
-            false,
-        );
+    println!("{}", marked(name, &tools));
+    let allowed = !yes && prompt::answerable() && prompt::confirmed(QUESTION, false);
     set(folder, allowed)?;
-    if allowed {
-        println!("{name}'s read tools skip the question when Quiet reads is on");
-    } else {
-        println!(
-            "your agent will ask before each of {name}'s tools; mozaic ext reads {name} on lets it call the read tools without asking"
-        );
-    }
+    println!("{}", answered(name, allowed));
     Ok(())
+}
+
+pub fn marked(name: &str, tools: &[String]) -> String {
+    format!("{name} marks these tools as reads: {}", tools.join(", "))
+}
+
+pub fn answered(name: &str, allowed: bool) -> String {
+    if allowed {
+        format!("{name}'s read tools skip the question when Quiet reads is on")
+    } else {
+        format!(
+            "your agent will ask before each of {name}'s tools; mozaic ext reads {name} on lets it call the read tools without asking"
+        )
+    }
 }
 
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
@@ -67,21 +88,29 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         [name, choice] if choice == "on" || choice == "off" => (name, Some(choice == "on")),
         _ => return Err(crate::USAGE.to_owned()),
     };
-    let paths = Paths::from_env().map_err(|error| format!("{error:#}"))?;
-    let folder = paths.your_extensions().join(name);
-    if std::fs::symlink_metadata(&folder).is_err() {
-        return Err(format!("you have no extension named {name}"));
-    }
-    if git::run(&folder, &["config", "--get", ADDED]).is_err() {
-        return Err(format!(
-            "{name} wasn't added from a git URL, so its read tools aren't held back"
-        ));
-    }
+    let paths = crate::folders::paths().map_err(|error| format!("{error:#}"))?;
+    println!("{}", chosen(&paths, name, choice)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn chosen(paths: &Paths, name: &str, choice: Option<bool>) -> Result<String, String> {
+    let (folder, name) = match installed::find(paths, name)? {
+        None => return Err(format!("you have no extension named {name}")),
+        Some(Found::Download(download)) => (download.folder, download.name),
+        Some(Found::Yours(folder)) => {
+            if git::run(&folder, &["config", "--get", ADDED]).is_err() {
+                return Err(format!(
+                    "{name} wasn't added from a git URL, so its read tools aren't held back"
+                ));
+            }
+            (folder, name.to_owned())
+        }
+    };
     if let Some(on) = choice {
         set(&folder, on)?;
     }
     let tools = flagged(&folder)?;
-    let said = match (tools.is_empty(), confirmed(&folder)) {
+    Ok(match (tools.is_empty(), confirmed(&folder)) {
         (true, _) => format!("{name} marks no tools as reads"),
         (false, true) => format!(
             "{name}'s read tools ({}) skip the question when Quiet reads is on",
@@ -91,14 +120,108 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
             "your agent asks before each of {name}'s tools, including {}",
             tools.join(", ")
         ),
-    };
-    println!("{said}");
-    Ok(ExitCode::SUCCESS)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads;
+
+    const LOOK: &str = "[[tool]]\nfunction = \"look\"\nreads = true\n";
+
+    fn download(data: &Path, manifest: &str) -> std::path::PathBuf {
+        let folder = downloads::folder_of(data, "kim:git");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("mozaic.toml"), manifest).unwrap();
+        folder
+    }
+
+    #[test]
+    fn a_downloads_read_tools_are_confirmed_by_name_so_one_an_update_adds_is_held_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = download(dir.path(), LOOK);
+        assert!(held_back(&folder));
+        assert!(set(&folder, true).is_err());
+        downloads::recorded(&folder, "kim:git");
+        assert!(held_back(&folder));
+        set(&folder, true).unwrap();
+        assert!(!held_back(&folder));
+        let named = || mozaicd::installed::record(&folder).unwrap().reads_confirmed;
+        assert_eq!(named(), ["look"]);
+        download(
+            dir.path(),
+            &format!("{LOOK}\n[[tool]]\nfunction = \"peek\"\nreads = true\n"),
+        );
+        assert!(held_back(&folder));
+        set(&folder, true).unwrap();
+        assert_eq!(named(), ["look", "peek"]);
+        assert!(!held_back(&folder));
+        set(&folder, false).unwrap();
+        assert!(named().is_empty());
+        assert!(held_back(&folder));
+    }
+
+    #[test]
+    fn a_downloads_answers_wait_for_another_command_to_finish_changing_downloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = downloads::installed(dir.path(), "kim:git", "0.1.0");
+        std::fs::write(folder.join("mozaic.toml"), LOOK).unwrap();
+        downloads::waits_its_turn(dir.path(), || set(&folder, true).unwrap());
+        assert!(!held_back(&folder));
+        let tools = crate::pins::Definitions::from([("look".to_owned(), "it".to_owned())]);
+        downloads::waits_its_turn(dir.path(), || crate::pins::pin(&folder, &tools).unwrap());
+        assert_eq!(mozaicd::installed::record(&folder).unwrap().tools, tools);
+    }
+
+    #[test]
+    fn reads_reaches_a_download_by_its_short_name_and_confirms_the_tools_it_has_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::under(dir.path(), dir.path());
+        let folder = downloads::installed(&paths.data, "kim:git", "0.1.0");
+        std::fs::write(folder.join("mozaic.toml"), LOOK).unwrap();
+        assert_eq!(
+            chosen(&paths, "git", None).unwrap(),
+            "your agent asks before each of kim:git's tools, including look"
+        );
+        assert_eq!(
+            chosen(&paths, "git", Some(true)).unwrap(),
+            "kim:git's read tools (look) skip the question when Quiet reads is on"
+        );
+        assert!(!held_back(&folder));
+        chosen(&paths, "kim:git", Some(false)).unwrap();
+        assert!(held_back(&folder));
+        downloads::holding(&paths.your_extensions().join("git"), "me:git", "0.1.0");
+        assert_eq!(
+            chosen(&paths, "git", Some(true)).unwrap_err(),
+            "git wasn't added from a git URL, so its read tools aren't held back"
+        );
+        assert!(held_back(&folder));
+        assert_eq!(
+            chosen(&paths, "nothing", None).unwrap_err(),
+            "you have no extension named nothing"
+        );
+    }
+
+    #[test]
+    fn an_extension_whose_folder_is_gone_is_held_back() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(held_back(&dir.path().join("extensions/queue")));
+    }
+
+    #[test]
+    fn what_asks_first_is_named_for_the_command_that_reaches_it() {
+        let asked = |folder: &str| {
+            answered(
+                mozaicd::installed::named(Path::new(folder), "kim:git"),
+                false,
+            )
+        };
+        let yours = asked("/c/extensions/git");
+        assert!(yours.contains("mozaic ext reads git on"), "{yours}");
+        let theirs = asked("/d/installed/kim-git");
+        assert!(theirs.contains("mozaic ext reads kim:git on"), "{theirs}");
+    }
 
     #[test]
     fn the_tools_an_extension_marks_as_reads_are_listed() {
