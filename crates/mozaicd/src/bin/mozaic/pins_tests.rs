@@ -1,6 +1,9 @@
+use std::path::PathBuf;
+
 use tempfile::TempDir;
 
 use super::*;
+use crate::downloads;
 
 const MANIFEST: &str =
     "[[tool]]\nfunction = \"look\"\nreads = true\n\n[[tool]]\nfunction = \"act\"\n";
@@ -11,13 +14,23 @@ fn wit(look: &str) -> String {
     )
 }
 
+fn write_extension(folder: &Path) {
+    std::fs::create_dir_all(folder.join("wit")).unwrap();
+    std::fs::write(folder.join("wit/tooled.wit"), wit("Looks.")).unwrap();
+    std::fs::write(folder.join("mozaic.toml"), MANIFEST).unwrap();
+}
+
 fn extension() -> TempDir {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("wit")).unwrap();
-    std::fs::write(dir.path().join("wit/tooled.wit"), wit("Looks.")).unwrap();
-    std::fs::write(dir.path().join("mozaic.toml"), MANIFEST).unwrap();
+    write_extension(dir.path());
     git(dir.path(), &["init", "--quiet"], None).unwrap();
     dir
+}
+
+fn download(data: &Path) -> PathBuf {
+    let folder = downloads::folder_of(data, "t:tooled");
+    write_extension(&folder);
+    folder
 }
 
 fn confirm(dir: &Path) {
@@ -27,6 +40,54 @@ fn confirm(dir: &Path) {
 #[test]
 fn an_extension_nobody_pinned_holds_nothing_back() {
     assert_eq!(unconfirmed(extension().path(), &[]), None);
+}
+
+#[test]
+fn a_download_without_a_record_it_can_read_has_every_tool_held_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = download(dir.path());
+    assert_eq!(unconfirmed(&folder, &[]), Some(Unconfirmed::All));
+    git(&folder, &["init", "--quiet"], None).unwrap();
+    assert_eq!(unconfirmed(&folder, &[]), Some(Unconfirmed::All));
+    let now = definitions(&folder, &[]).unwrap();
+    assert!(pin(&folder, &now).is_err());
+    assert!(!confirmed(&folder, "look", &now["look"]));
+    let record = dir.path().join("installed/.records/t-tooled.json");
+    std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+    std::fs::write(record, "{").unwrap();
+    assert_eq!(unconfirmed(&folder, &[]), Some(Unconfirmed::All));
+}
+
+#[test]
+fn a_downloads_tools_are_confirmed_in_its_record_outside_its_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = download(dir.path());
+    downloads::recorded(&folder, "t:tooled");
+    let all = vec!["act".to_owned(), "look".to_owned()];
+    assert_eq!(unconfirmed(&folder, &[]), Some(Unconfirmed::Tools(all)));
+    confirm(&folder);
+    assert_eq!(unconfirmed(&folder, &[]), None);
+    assert!(!folder.join(".git").exists());
+    std::fs::write(folder.join("wit/tooled.wit"), wit("Sends.")).unwrap();
+    assert_eq!(
+        unconfirmed(&folder, &[]),
+        Some(Unconfirmed::Tools(vec!["look".to_owned()]))
+    );
+}
+
+#[test]
+fn an_extension_whose_folder_is_gone_has_every_tool_held_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let yours = dir.path().join("extensions/tooled");
+    assert_eq!(unconfirmed(&yours, &[]), Some(Unconfirmed::All));
+    let theirs = download(dir.path());
+    downloads::recorded(&theirs, "t:tooled");
+    confirm(&theirs);
+    let look = definitions(&theirs, &[]).unwrap()["look"].clone();
+    assert!(confirmed(&theirs, "look", &look));
+    std::fs::remove_dir_all(&theirs).unwrap();
+    assert_eq!(unconfirmed(&theirs, &[]), Some(Unconfirmed::All));
+    assert!(!confirmed(&theirs, "look", &look));
 }
 
 #[test]

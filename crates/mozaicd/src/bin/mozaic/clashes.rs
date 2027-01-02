@@ -38,7 +38,7 @@ pub fn package_of(tool: &OfferedTool) -> &str {
         .map_or(&tool.typ, |(package, _)| package)
 }
 
-fn listed(names: &[String]) -> String {
+pub fn listed(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),

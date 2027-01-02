@@ -1,3 +1,5 @@
+import { OptionalField } from "@mozaic/wit-json"
+import { Schema } from "effect"
 import { APP_PANEL } from "./apps.ts"
 import { APP, SKETCH } from "./kinds.ts"
 
@@ -13,7 +15,10 @@ export const panelsShowing = (
 export const newlyWanted = (taking: ReadonlySet<string>, wanted: readonly string[]) =>
   wanted.filter((path) => !taking.has(path))
 
-export type PanelWish = { readonly panel: string; readonly width: number | null }
+const PanelWish = Schema.Struct({ panel: Schema.String, width: OptionalField(Schema.Number) })
+export type PanelWish = typeof PanelWish.Type
+
+export const decodeWishes = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(PanelWish)))
 
 export const SHOWN_WIDTH = 560
 

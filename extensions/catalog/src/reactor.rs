@@ -1,18 +1,20 @@
 use crate::mozaic_catalog::{
-    About, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted, DropProgress,
-    DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped, ExtensionsLoaded, Guide,
-    GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel, KeepPanelReply, KeptPanels,
-    LetGoPanel, LetGoPanelReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
+    About, BuildingToolsNoted, ChangeOpened, CheckoutNoted, CommentsNoted, CoreChangesNoted,
+    DropProgress, DropProgressReply, Extension, ExtensionRestarted, ExtensionStopped,
+    ExtensionsLoaded, Guide, GuideReply, GuideText, Image, ImageReply, Installed, KeepPanel,
+    KeepPanelReply, KeptPanels, LetGoPanel, LetGoPanelReply, LoadProblems, NoteBuildingTools,
+    NoteBuildingToolsReply, NoteCheckout, NoteCheckoutReply, NoteComments, NoteCommentsReply,
     NoteCoreChanges, NoteCoreChangesReply, NotePreview, NotePreviewReply, NoteProgress,
     NoteProgressReply, NoteReads, NoteReadsReply, NoteSavedScripts, NoteSavedScriptsReply,
+    NoteUpdateReview, NoteUpdateReviewReply, NoteUpdates, NoteUpdatesReply, NotedUpdates,
     OpenChange, OpenChangeReply, OpenStoreEntry, OpenStoreEntryReply, PACKAGE, PanelKept,
     PanelLetGo, PickView, PickViewReply, PreviewNoted, PrintGuide, PrintGuideReply, Progress,
     ProgressDropped, ProgressNoted, Reactor, ReadGuide, ReadGuideReply, ReadWit, ReadWitReply,
     ReadsNoted, RefreshStore, RefreshStoreReply, SavedScriptsNoted, Settings, Show, ShowMe,
-    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, Store, Template, TemplatesFound,
-    WitDocs, WitDocsReply, WitText,
+    ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source, StoppedExtensions, Store, Template,
+    TemplatesFound, UpdateReviewNoted, UpdatesNoted, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
+use crate::{about, adds, asking, folder, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
@@ -29,6 +31,13 @@ const PICTURE: &str = "picture";
 const CHANGE: &str = "change";
 const INSTALLED: &str = "installed";
 const STORE: &str = "store";
+const DEFAULT_CONFIG: &str = "~/.config/mozaic";
+const FORWARDED: [&str; 4] = [
+    "MOZAIC_SOCKET",
+    "MOZAIC_CONFIG_DIR",
+    "MOZAIC_CACHE_DIR",
+    "MOZAIC_SDK",
+];
 
 const SHOW_WITHIN: Duration = Duration::from_secs(60);
 const ASK_WITHIN: Duration = Duration::from_secs(12 * 60);
@@ -66,7 +75,7 @@ pub struct Pages {
 }
 
 fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String> {
-    if crate::folder::name(&progress.folder) != name {
+    if folder::name(&progress.folder) != name {
         return Ok(());
     }
     let noted = ProgressNoted {
@@ -76,7 +85,7 @@ fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String>
 }
 
 fn comments_mirrored(stream: &str, name: &str, noted: &CommentsNoted) -> Result<(), String> {
-    if crate::folder::name(&noted.folder) != name {
+    if folder::name(&noted.folder) != name {
         return Ok(());
     }
     mozaic_reactor::emit(stream, noted, None)
@@ -95,14 +104,10 @@ fn change_panel_opened(
         },
         Some(id),
     )?;
-    if let Some(extension) = mozaic_reactor::query(
-        PACKAGE,
-        &About {
-            name: name.to_owned(),
-        },
-    )? {
+    let installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
+    if let Some(extension) = folder::changing(&installed, name) {
         let loaded = ExtensionsLoaded {
-            extensions: vec![extension],
+            extensions: vec![extension.clone()],
             problems: None,
         };
         mozaic_reactor::emit(stream, &loaded, Some(id))?;
@@ -207,9 +212,10 @@ fn wit_files(folder: &str) -> Result<String, String> {
     Ok(texts.join("\n"))
 }
 
-fn source_word(source: Source) -> Option<&'static str> {
-    match source {
+fn source_word(extension: &Extension) -> Option<&'static str> {
+    match extension.source {
         Source::Shipped => None,
+        Source::Yours if folder::is_download(extension) => Some("downloaded"),
         Source::Yours => Some("yours"),
         Source::Linked => Some("linked"),
     }
@@ -219,6 +225,23 @@ fn installed_by_name() -> Result<Vec<Extension>, String> {
     let mut installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
     installed.sort_by(|a, b| short_name(&a.pkg).cmp(short_name(&b.pkg)));
     Ok(installed)
+}
+
+fn fixed_in(installed: &[Extension], pkg: &str) -> Option<inbox::FixedIn> {
+    let extension = installed.iter().find(|each| each.pkg == pkg)?;
+    let yours = extension.source != Source::Shipped && !folder::is_download(extension);
+    Some(yours.then(|| folder::name(&extension.folder).to_owned()))
+}
+
+fn take_up_inbox() -> Result<(), String> {
+    let unloaded = mozaic_reactor::query(PACKAGE, &LoadProblems {})?;
+    let stops = mozaic_reactor::query(PACKAGE, &StoppedExtensions {})?;
+    let installed = installed_by_name()?;
+    inbox::take_up(
+        problems::read(&unloaded),
+        inbox::still_installed(stops, |pkg| fixed_in(&installed, pkg)),
+    );
+    Ok(())
 }
 
 fn docs_folder(sdk: Option<&str>) -> String {
@@ -236,7 +259,7 @@ fn guide_index() -> Result<String, String> {
             name: short_name(&extension.pkg),
             pkg: &extension.pkg,
             version: &extension.version,
-            source: source_word(extension.source),
+            source: source_word(extension),
             doc: extension.description.as_deref().unwrap_or(""),
             facts: extension.facts.len(),
             requests: extension.requests.len(),
@@ -256,12 +279,14 @@ fn guide_index() -> Result<String, String> {
         .map(|template| template.name)
         .collect();
     let docs = docs_folder(sdk.as_deref());
+    let config = std::env::var("MOZAIC_CONFIG_DIR").unwrap_or_else(|_| DEFAULT_CONFIG.to_owned());
     let stores = stores_read()?;
     Ok(guide::index(
         &lines,
         &guide::Where {
             templates: &templates,
             docs: &docs,
+            config: &config,
             stores: stores.as_deref(),
         },
     ))
@@ -324,7 +349,8 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
             folder: &extension.folder,
             wit: &wit,
             manifest: &manifest,
-            rust: !matches!(extension.source, Source::Shipped),
+            rust: extension.source != Source::Shipped && !folder::is_download(&extension),
+            download: folder::is_download(&extension),
         },
         part,
     )
@@ -419,11 +445,17 @@ fn mozaic_command(args: &[&str]) -> Result<mozaic_reactor::Command, String> {
     let mozaic = format!("{}/mozaic", var("MOZAIC_BIN")?);
     let script = ["-c", "\"$0\" \"$@\" 2>&1", &mozaic];
     let mut command = mozaic_reactor::Command::new("/bin/sh", &[&script[..], args].concat(), "/");
-    command.env = ["MOZAIC_CONFIG_DIR", "MOZAIC_CACHE_DIR", "MOZAIC_SDK"]
+    command.env = forwarded(var)?;
+    Ok(command)
+}
+
+fn forwarded(
+    var: impl Fn(&str) -> Result<String, String>,
+) -> Result<Vec<(String, String)>, String> {
+    FORWARDED
         .iter()
         .map(|name| Ok(((*name).to_owned(), var(name)?)))
-        .collect::<Result<_, String>>()?;
-    Ok(command)
+        .collect()
 }
 
 fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
@@ -432,8 +464,7 @@ fn letting_go(stream: &str, cause: &str, pkg: &str) -> Result<(), String> {
         .iter()
         .find(|extension| extension.pkg == pkg && panels::found(extension).is_some())
         .ok_or_else(|| format!("{pkg} isn't a panel extension of yours"))?;
-    let name = panels::folder_name(&extension.folder).to_owned();
-    let command = mozaic_command(&["ext", "remove", &name])?;
+    let command = mozaic_command(&panels::removal(&extension.folder))?;
     let (stream, cause, pkg) = (stream.to_owned(), cause.to_owned(), pkg.to_owned());
     mozaic_reactor::spawn(async move {
         let output = mozaic_reactor::Process::run(&command).await;
@@ -460,11 +491,7 @@ impl Reactor for Pages {
         let on_a_panel = self.panels.iter().any(|(panel, _)| *panel == event.stream);
         if !on_a_panel {
             for (panel, name) in &self.panels {
-                let loaded = event
-                    .payload
-                    .extensions
-                    .iter()
-                    .find(|extension| extension.pkg.rsplit(':').next() == Some(name.as_str()));
+                let loaded = folder::changing(&event.payload.extensions, name);
                 if let Some(extension) = loaded {
                     let told = ExtensionsLoaded {
                         extensions: vec![extension.clone()],
@@ -490,10 +517,8 @@ impl Reactor for Pages {
 
     fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
         let ExtensionStopped { stop } = event.payload;
-        let yours = installed_by_name()?
-            .iter()
-            .any(|each| each.pkg == stop.pkg && each.source != Source::Shipped);
-        inbox::stopped(stop, yours);
+        let fixed_in = fixed_in(&installed_by_name()?, &stop.pkg).unwrap_or_default();
+        inbox::stopped(stop, fixed_in);
         Ok(())
     }
 
@@ -581,6 +606,22 @@ impl Reactor for Pages {
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
 
+    fn note_updates(
+        &mut self,
+        event: Event<NoteUpdates>,
+    ) -> Result<Answer<NoteUpdatesReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload: NoteUpdates { checked, updates },
+            ..
+        } = event;
+        let noted = UpdatesNoted {
+            noted_updates: NotedUpdates { checked, updates },
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
     fn note_checkout(
         &mut self,
         event: Event<NoteCheckout>,
@@ -593,6 +634,39 @@ impl Reactor for Pages {
         } = event;
         let noted = CheckoutNoted {
             checkout: payload.checkout,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_update_review(
+        &mut self,
+        event: Event<NoteUpdateReview>,
+    ) -> Result<Answer<NoteUpdateReviewReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = UpdateReviewNoted {
+            review: payload.review,
+        };
+        mozaic_reactor::record(&stream, &id, Ok(noted), ())
+    }
+
+    fn note_building_tools(
+        &mut self,
+        event: Event<NoteBuildingTools>,
+    ) -> Result<Answer<NoteBuildingToolsReply>, String> {
+        let Event {
+            id,
+            stream,
+            payload,
+            ..
+        } = event;
+        let noted = BuildingToolsNoted {
+            missing: payload.missing,
+            setting_up: payload.setting_up,
         };
         mozaic_reactor::record(&stream, &id, Ok(noted), ())
     }
@@ -815,6 +889,9 @@ impl Restarted for Pages {
         if let Err(reason) = mozaic_reactor::emit(PACKAGE, &interrupted, None) {
             eprintln!("catalog: couldn't note the asks that ended: {reason}");
         }
+        if let Err(reason) = take_up_inbox() {
+            eprintln!("catalog: couldn't take up its Inbox items: {reason}");
+        }
         let Ok(sdk) = std::env::var("MOZAIC_SDK") else {
             return Ok(());
         };
@@ -825,5 +902,90 @@ impl Restarted for Pages {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installed(source: Source, folder: &str) -> Extension {
+        serde_json::from_value(json!({
+            "pkg": "kim:queue",
+            "version": "0.1.0",
+            "description": null,
+            "source": source,
+            "replacesShipped": false,
+            "folder": folder,
+            "reactor": false,
+            "facts": [],
+            "requests": [],
+            "queries": [],
+            "hears": [],
+            "settings": false,
+            "apps": [],
+            "scratches": [],
+            "tools": [],
+            "icon": null,
+            "color": null,
+            "uses": [],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_guide_and_the_inbox_tell_a_download_from_a_folder_of_yours() {
+        let cases = [
+            (Source::Shipped, "/app/installed/queue", None, None),
+            (
+                Source::Yours,
+                "/me/extensions/queue",
+                Some("yours"),
+                Some("queue"),
+            ),
+            (
+                Source::Yours,
+                "/me/extensions/kim-queue-fork",
+                Some("yours"),
+                Some("kim-queue-fork"),
+            ),
+            (
+                Source::Yours,
+                "/data/installed/kim-queue",
+                Some("downloaded"),
+                None,
+            ),
+            (Source::Linked, "/code/queue", Some("linked"), Some("queue")),
+        ];
+        for (source, folder, word, fixed) in cases {
+            let extension = installed(source, folder);
+            assert_eq!(source_word(&extension), word, "{folder}");
+            assert_eq!(
+                fixed_in(&[extension], "kim:queue"),
+                Some(fixed.map(str::to_owned)),
+                "{folder}"
+            );
+        }
+        assert_eq!(fixed_in(&[], "kim:queue"), None);
+    }
+
+    #[test]
+    fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
+        let env = forwarded(|name| Ok(format!("its {name}"))).unwrap();
+        for name in [
+            "MOZAIC_SOCKET",
+            "MOZAIC_CONFIG_DIR",
+            "MOZAIC_CACHE_DIR",
+            "MOZAIC_SDK",
+        ] {
+            assert!(
+                env.contains(&(name.to_owned(), format!("its {name}"))),
+                "{name} is missing from {env:?}"
+            );
+        }
+        assert_eq!(
+            forwarded(|name| Err(format!("{name} isn't set"))),
+            Err("MOZAIC_SOCKET isn't set".to_owned())
+        );
     }
 }

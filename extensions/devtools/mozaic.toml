@@ -11,10 +11,13 @@ not-tools = [
   "catch-up-land",
   "catch-up-show",
   "build-extension",
+  "build-extension-update",
   "change-copy",
   "change-core",
   "change-here",
   "change-with-claude",
+  "check-updates",
+  "check-building-tools",
   "customize",
   "deploy",
   "deploy-asked",
@@ -24,6 +27,7 @@ not-tools = [
   "fix",
   "fix-load",
   "fix-stopped",
+  "install-building-tools",
   "keep-copy",
   "list-in-store",
   "make-extension",
@@ -33,6 +37,7 @@ not-tools = [
   "post-reply",
   "open-feedback",
   "preview-extension",
+  "preview-extension-update",
   "preview-feedback",
   "push-to-github",
   "replies",
@@ -41,6 +46,8 @@ not-tools = [
   "skip-reply",
   "start-feedback",
   "update",
+  "update-checks",
+  "update-extension",
   "update-status",
 ]
 
@@ -95,6 +102,7 @@ upstream = ""
 core-changes = "copy"
 warm-builds = true
 days-before-a-nudge = 7
+check-for-updates = true
 catch-up = true
 catch-up-model = "sonnet"
 repair = true
@@ -299,8 +307,13 @@ order = 20
 
 [[setting-group]]
 title = "Keeping extensions current"
-settings = ["catch-up", "repair", "catch-up-model"]
+settings = ["check-for-updates", "catch-up", "repair", "catch-up-model"]
 order = 30
+
+[[setting-row]]
+settings = ["check-for-updates"]
+label = "Look for updates to extensions you added"
+doc = "Once a day, Mozaic asks GitHub, or wherever you added it from, whether each one has a newer version, and tells you on its page and in the list in Extensions. It never installs one by itself. When this is off, use Check for updates in Extensions."
 
 [[setting-row]]
 settings = ["catch-up"]
@@ -346,6 +359,31 @@ reason = "Builds someone's code"
 request = "add-extension"
 level = "sends-out"
 reason = "Adds someone's extension"
+
+[[risk]]
+request = "check-updates"
+level = "sends-out"
+reason = "Asks where your extensions came from about updates"
+
+[[risk]]
+request = "preview-extension-update"
+level = "sends-out"
+reason = "Downloads an extension"
+
+[[risk]]
+request = "build-extension-update"
+level = "sends-out"
+reason = "Builds someone's code"
+
+[[risk]]
+request = "update-extension"
+level = "sends-out"
+reason = "Updates someone's extension"
+
+[[risk]]
+request = "install-building-tools"
+level = "sends-out"
+reason = "Installs Rust on your Mac"
 
 [[risk]]
 request = "offer-upstream"

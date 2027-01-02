@@ -25,6 +25,8 @@ mod guide;
 #[cfg(feature = "reactor")]
 mod inbox;
 #[cfg(feature = "folds")]
+mod offer;
+#[cfg(feature = "folds")]
 mod page;
 #[cfg(feature = "reactor")]
 mod panels;
@@ -53,6 +55,8 @@ mod showme;
 mod store;
 #[cfg(feature = "folds")]
 mod store_page;
+#[cfg(feature = "folds")]
+mod updates;
 #[cfg(feature = "reactor")]
 mod wit_docs;
 #[cfg(feature = "folds")]

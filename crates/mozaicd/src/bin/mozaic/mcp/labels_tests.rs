@@ -1,3 +1,5 @@
+use std::process::Command;
+
 use tempfile::TempDir;
 
 use super::*;
@@ -106,6 +108,34 @@ fn an_added_extensions_tool_counts_as_all_three_whatever_it_says() {
         &["config", mozaicd::ADDED, "https://example.com/x"],
     );
     assert_eq!(of(&yours, "look", None), Label::ALL);
+}
+
+#[test]
+fn a_downloads_word_about_its_own_tools_isnt_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let theirs = dir.path().join("installed/acme-slots");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("mozaic.toml"), LEVELS).unwrap();
+    let download = extension(&theirs, Source::Yours, false);
+    for vouched in [false, true] {
+        if vouched {
+            git(&theirs, &["init", "--quiet"]);
+        }
+        assert_eq!(of(&download, "look", None), Label::ALL);
+        assert_eq!(level_in(&download, "tidy", None), Level::Added);
+        assert_eq!(
+            says_of(&download, "peek", None),
+            "acme:slots, an extension you added, says: “opens a web address”"
+        );
+    }
+}
+
+#[test]
+fn an_extension_whose_folder_is_gone_counts_as_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = extension(&dir.path().join("extensions/slots"), Source::Yours, false);
+    assert_eq!(of(&gone, "look", None), Label::ALL);
+    assert_eq!(level_in(&gone, "look", None), Level::Added);
 }
 
 #[test]

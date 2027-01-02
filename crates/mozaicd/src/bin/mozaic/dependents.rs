@@ -5,7 +5,7 @@ use std::process::Command;
 
 use crate::bump::{package_of, read};
 
-type Version = (u64, u64, u64);
+pub(crate) type Version = (u64, u64, u64);
 
 struct Bumped {
     name: String,
@@ -28,7 +28,7 @@ struct Dependent {
     pins: Vec<Pin>,
 }
 
-fn version(text: &str) -> Option<Version> {
+pub(crate) fn version(text: &str) -> Option<Version> {
     let mut numbers = text.split(['-', '+']).next()?.split('.').map(str::parse);
     Some((
         numbers.next()?.ok()?,
@@ -37,8 +37,12 @@ fn version(text: &str) -> Option<Version> {
     ))
 }
 
-fn accepts(pin: Version, installed: Version) -> bool {
+pub(crate) fn accepts(pin: Version, installed: Version) -> bool {
     pin.0 == installed.0 && (pin.0 != 0 || pin.1 == installed.1) && installed >= pin
+}
+
+pub(crate) fn is_patch(from: Version, to: Version) -> bool {
+    (from.0, from.1) == (to.0, to.1)
 }
 
 fn shown((major, minor, patch): Version) -> String {
@@ -246,9 +250,10 @@ fn used_in_rust(extension: &Path, bumped: &Bumped) -> Vec<(PathBuf, usize, Strin
     found
 }
 
-fn newest_before(history: &Path, short: &str, current: Version) -> Option<(Version, String)> {
+pub(crate) fn kept_versions(history: &Path, short: &str) -> Vec<(Version, PathBuf)> {
     std::fs::read_dir(history)
-        .ok()?
+        .into_iter()
+        .flatten()
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
@@ -257,8 +262,15 @@ fn newest_before(history: &Path, short: &str, current: Version) -> Option<(Versi
                     .strip_prefix('@')?
                     .strip_suffix(".wit")?,
             )?;
-            (kept < current).then(|| (kept, entry.path()))
+            Some((kept, entry.path()))
         })
+        .collect()
+}
+
+fn newest_before(history: &Path, short: &str, current: Version) -> Option<(Version, String)> {
+    kept_versions(history, short)
+        .into_iter()
+        .filter(|(kept, _)| *kept < current)
         .max()
         .and_then(|(kept, path)| Some((kept, std::fs::read_to_string(path).ok()?)))
 }
@@ -437,7 +449,7 @@ pub(crate) fn follow(
     wit: &Path,
     yours: Option<&Path>,
 ) -> Result<Vec<String>, String> {
-    let Some(bumped) = bumped(wit)? else {
+    let Some(bumped) = bumped(wit)?.filter(|bumped| !is_patch(bumped.old, bumped.new)) else {
         return Ok(Vec::new());
     };
     let folder = folder

@@ -35,6 +35,8 @@ mod listing;
 mod names;
 #[cfg(feature = "reactor")]
 mod origin;
+#[cfg(all(test, feature = "reactor"))]
+mod outside_hooks;
 #[cfg(feature = "reactor")]
 mod progress;
 #[cfg(feature = "reactor")]
@@ -51,6 +53,12 @@ mod reports;
 mod sharing;
 #[cfg(feature = "reactor")]
 mod suggesting;
+#[cfg(feature = "reactor")]
+mod tooling;
+#[cfg(feature = "reactor")]
+mod update_page;
+#[cfg(feature = "reactor")]
+mod updating;
 #[cfg(feature = "reactor")]
 mod watched;
 
