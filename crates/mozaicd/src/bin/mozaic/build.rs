@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mozaic_witgen::{Catalog, WitPackage};
 use mozaicd::{BUILDING, Paths, write_extensions_workspace};
@@ -320,30 +321,94 @@ pub fn built(folder: &Path, into: &Path, report: Report, profile: Profile) -> Re
     Ok(())
 }
 
-fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
-    for given in folders {
-        let folder = Path::new(given.as_str())
+struct Preparing {
+    folder: PathBuf,
+    root: PathBuf,
+    krate: Crate,
+    folds_dir: PathBuf,
+    reactor_dir: PathBuf,
+}
+
+impl Preparing {
+    fn of(given: &str) -> Result<Option<Self>, String> {
+        let folder = Path::new(given)
             .canonicalize()
             .map_err(|error| format!("{given}: {error}"))?;
         if !folder.join(CARGO).is_file() {
-            continue;
+            return Ok(None);
         }
         let krate = read_crate(&folder)?;
         let (target, root) = metadata(&folder)?;
         let (folds_dir, reactor_dir) = target_folders(&target);
-        let cargo = |dir: PathBuf| Cargo {
-            folder: &folder,
-            root: &root,
-            target_dir: dir,
+        Ok(Some(Preparing {
+            folder,
+            root,
+            krate,
+            folds_dir,
+            reactor_dir,
+        }))
+    }
+
+    fn cargo(&self, target_dir: &Path, profile: Profile) -> Cargo<'_> {
+        Cargo {
+            folder: &self.folder,
+            root: &self.root,
+            target_dir: target_dir.to_owned(),
             report: Report::Human,
             profile,
-        };
-        cargo(folds_dir)
-            .build_folds(&krate)
-            .and_then(|()| cargo(reactor_dir).build_reactor(&krate))
-            .map_err(|problems| problems.summary())?;
+        }
     }
-    Ok(())
+}
+
+fn prepare(folders: &[&String], profile: Profile) -> Result<(), String> {
+    let crates = folders
+        .iter()
+        .filter_map(|given| Preparing::of(given).transpose())
+        .collect::<Result<Vec<_>, _>>()?;
+    at_once(
+        &crates,
+        |one| {
+            one.cargo(&one.folds_dir, profile)
+                .build_folds(&one.krate)
+                .map_err(|problems| problems.summary())
+        },
+        |one| {
+            one.cargo(&one.reactor_dir, profile)
+                .build_reactor(&one.krate)
+                .map_err(|problems| problems.summary())
+        },
+    )
+}
+
+fn at_once<T: Sync>(
+    all: &[T],
+    folds: impl Fn(&T) -> Result<(), String> + Sync,
+    reactor: impl Fn(&T) -> Result<(), String> + Sync,
+) -> Result<(), String> {
+    let failed = AtomicBool::new(false);
+    let each = |build: &(dyn Fn(&T) -> Result<(), String> + Sync)| {
+        all.iter()
+            .take_while(|_| !failed.load(Ordering::Relaxed))
+            .try_for_each(build)
+            .inspect_err(|_| failed.store(true, Ordering::Relaxed))
+    };
+    let (folds, reactor) = std::thread::scope(|scope| {
+        let reactor = scope.spawn(|| each(&reactor));
+        let folds = each(&folds);
+        let reactor = reactor
+            .join()
+            .unwrap_or_else(|_| Err("compiling the reactors stopped".to_owned()));
+        (folds, reactor)
+    });
+    let problems: Vec<String> = [folds, reactor]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
 }
 
 fn target_folders(target: &Path) -> (PathBuf, PathBuf) {
@@ -742,6 +807,10 @@ fn run_tool(command: &mut Command, what: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
+
     use super::*;
 
     fn repo() -> PathBuf {
@@ -763,6 +832,54 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(into, PathBuf::from("/tmp/out"));
+    }
+
+    fn meeting(tell: &Sender<()>, hear: &Mutex<Receiver<()>>) -> Result<(), String> {
+        tell.send(()).unwrap();
+        let heard = hear.lock().unwrap().recv_timeout(Duration::from_secs(10));
+        heard.map_err(|_| "the other half never started".to_owned())
+    }
+
+    #[test]
+    fn preparing_compiles_the_folds_and_the_reactors_at_once() {
+        let (to_reactor, from_folds) = channel();
+        let (to_folds, from_reactor) = channel();
+        let (from_folds, from_reactor) = (Mutex::new(from_folds), Mutex::new(from_reactor));
+        let done = at_once(
+            &["one"],
+            |_| meeting(&to_reactor, &from_reactor),
+            |_| meeting(&to_folds, &from_folds),
+        );
+        assert_eq!(done, Ok(()));
+    }
+
+    #[test]
+    fn preparing_stops_both_halves_when_one_fails() {
+        let built = Mutex::new(Vec::new());
+        let done = at_once(
+            &["first", "second"],
+            |one| Err(format!("{one} broke")),
+            |one| {
+                built.lock().unwrap().push(*one);
+                std::thread::sleep(Duration::from_millis(200));
+                Ok(())
+            },
+        );
+        assert_eq!(done, Err("first broke".to_owned()));
+        assert!(!built.lock().unwrap().contains(&"second"));
+    }
+
+    #[test]
+    fn preparing_says_what_broke_in_each_half() {
+        let (to_reactor, from_folds) = channel();
+        let (to_folds, from_reactor) = channel();
+        let (from_folds, from_reactor) = (Mutex::new(from_folds), Mutex::new(from_reactor));
+        let done = at_once(
+            &["one"],
+            |_| meeting(&to_reactor, &from_reactor).and(Err("folds".to_owned())),
+            |_| meeting(&to_folds, &from_folds).and(Err("reactor".to_owned())),
+        );
+        assert_eq!(done, Err("folds; reactor".to_owned()));
     }
 
     #[test]
