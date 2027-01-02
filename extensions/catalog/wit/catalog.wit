@@ -9,7 +9,7 @@ interface types {
   enum source {
     /// Shipped with Mozaic.
     shipped,
-    /// A folder in your extensions folder.
+    /// A folder in your extensions folder, or one you downloaded, whose folder is in `installed/` in Mozaic's data folder.
     yours,
     /// A folder linked into your extensions folder with `mozaic ext link`.
     linked,
@@ -366,7 +366,7 @@ interface facts {
     comments: list<review-comment>,
   }
 
-  /// How many tools the extension in `folder`, added from a git URL, marks as reads, and whether you let your agent run them without asking. None noted, or none marked, draws no line on its page.
+  /// How many tools the extension in `folder`, added from a git URL or downloaded, marks as reads, and whether you let your agent run them without asking. None noted, or none marked, draws no line on its page.
   record reads-noted {
     folder: string,
     tools: u32,

@@ -54,7 +54,7 @@ A file of those types then offers **Read** beside Edit, unless an extension inst
 
 Every extension's page in Extensions lists the steps it has been through, so you can see what comes next.
 
-**Changing one of Mozaic's.** Pick a built-in extension and choose **Change it with your agent…**. Mozaic copies it, says **Your copy**, and opens a workspace where your agent makes the change and Mozaic rebuilds on every save.
+**Changing one of Mozaic's.** Pick a built-in extension and choose **Change it with your agent…**. Mozaic copies it, says **Your copy**, and opens a workspace where your agent makes the change and Mozaic rebuilds on every save. For one you downloaded, listed under **Downloaded**, the same button asks first, then makes [your own copy from its author's source](store.md).
 
 ![An extension's page: what it adds, and Change it with your agent…](../images/extensions/change-page.png)
 

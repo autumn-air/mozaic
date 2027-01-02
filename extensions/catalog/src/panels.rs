@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::folder;
 use crate::mozaic_catalog::{Extension, PanelFound, Source};
 use mozaic_wit_json::U64;
 
@@ -32,7 +33,7 @@ fn changed_ms(folder: &Path) -> Option<u64> {
 }
 
 pub fn found(extension: &Extension) -> Option<PanelFound> {
-    if extension.source == Source::Shipped {
+    if extension.source == Source::Shipped || folder::is_download(extension) {
         return None;
     }
     let folder = Path::new(&extension.folder);
@@ -111,6 +112,16 @@ mod tests {
             "{remote}[mozaic]\n\tforked = https://github.com/kim/tally\n"
         ));
         assert_eq!(found_in(), None);
+    }
+
+    #[test]
+    fn a_downloaded_panel_is_never_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("installed/kim-tally");
+        std::fs::create_dir_all(folder.join("src")).unwrap();
+        std::fs::write(folder.join("src/panel.rs"), "").unwrap();
+        assert!(is_panel_folder(&folder));
+        assert!(found(&at(&folder)).is_none());
     }
 
     #[test]

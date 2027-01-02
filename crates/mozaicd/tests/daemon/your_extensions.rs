@@ -1743,6 +1743,67 @@ async fn the_add_page_adds_the_release_it_checked_into_its_own_mozaics_data_fold
     assert!(!daemon.paths.your_extensions().join("ocean").exists());
 }
 
+#[tokio::test]
+#[ignore = "loads the built devtools and catalog extensions, which the real tier builds"]
+async fn changing_a_download_by_its_package_makes_a_fork_of_yours() {
+    let packing = tempfile::tempdir().unwrap();
+    let packing = packing.path().canonicalize().unwrap();
+    let PackedTheme {
+        release, folder, ..
+    } = packed_theme(&packing);
+    let dir = tempfile::tempdir().unwrap();
+    let builtins = builtins(dir.path());
+    let daemon = Daemon::start_with(dir, |paths| paths.builtins = builtins);
+    let mut client = Client::connect(&daemon.paths.socket()).await.unwrap();
+    sharing(&mut client, 1, "preview-extension", &release).await;
+    let added = sharing(&mut client, 2, "add-extension", &release).await;
+    assert_eq!(added["_tag"], "ok", "{added}");
+    let record = daemon.paths.data.join("installed/.records/me-ocean.json");
+    let text = std::fs::read_to_string(&record).unwrap();
+    let author = folder.display().to_string();
+    std::fs::write(
+        &record,
+        text.replace("https://github.com/kim/ocean", &author),
+    )
+    .unwrap();
+
+    let fork = daemon.paths.your_extensions().join("ocean");
+    let mut change = async |id: u32, request: &str, name: &str| {
+        let request = format!("mozaic:devtools/{request}");
+        let name = json!({ "name": name });
+        ask(&mut client, id, "mozaic:devtools", &request, name).await
+    };
+    let refused = change(3, "change-copy", "me:ocean").await;
+    let refused = refused["value"].as_str().unwrap();
+    assert!(refused.contains("can't name an extension"), "{refused}");
+    assert!(!fork.exists());
+
+    change(4, "customize", "me:ocean").await;
+    let config = git(&fork, &["config", "--get", "mozaic.forked"]);
+    assert_eq!(config.trim(), author);
+    assert!(daemon.paths.data.join("installed/me-ocean").is_dir());
+
+    let again = change(5, "customize", "me:ocean").await;
+    let again = again["value"].as_str().unwrap();
+    assert!(again.contains("ocean is yours already, in "), "{again}");
+    watch(
+        &mut client,
+        6,
+        "mozaic:devtools",
+        "mozaic:devtools/yours",
+        json!({}),
+    )
+    .await;
+    answer_where(&mut client, 6, |yours| {
+        yours.as_array().is_some_and(|yours| {
+            yours
+                .iter()
+                .any(|each| each["name"] == "ocean" && each["folder"] == json!(fork))
+        })
+    })
+    .await;
+}
+
 async fn sharing(client: &mut Client, id: u32, request: &str, from: &Path) -> serde_json::Value {
     let request = format!("mozaic:devtools/{request}");
     ask(

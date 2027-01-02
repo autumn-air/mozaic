@@ -182,7 +182,7 @@ interface facts {
     folder: string,
   }
 
-  /// You made a new extension of your own from a template.
+  /// You made a new extension of your own, from a template or as a fork of one you downloaded.
   record extension-made {
     name: string,
     folder: string,
@@ -426,7 +426,7 @@ interface requests {
 
   /// Builds Mozaic in your checkout with the build command in Settings, unless a build is already running.
   build: func() -> result<_, string>;
-  /// Makes your own copy of the shipped extension `name`, rebuilds it as it changes, and opens a workspace for it. Answers with the copy's folder.
+  /// Makes your own copy of the shipped extension `name`, rebuilds it as it changes, and opens a workspace for it. For the whole package of one you downloaded, such as `kim:git`, it makes a fork, which builds the author's source here, so ask the person first. Answers with the copy's folder.
   customize: func(name: string) -> result<string, string>;
   /// Makes a new extension of yours named `name` from the sidebar-app template, rebuilds it as it changes, and opens a workspace for it. Answers with its folder.
   new-extension: func(name: string) -> result<string, string>;
@@ -446,7 +446,7 @@ interface requests {
   list-in-store: func(name: string) -> result<string, string>;
   /// Pushes the commits of your extension `name` that aren't on GitHub yet, with the GitHub CLI's credentials, and counts them again. Answers with what it pushed.
   push-to-github: func(name: string) -> result<string, string>;
-  /// Lets your agent call the read tools of the extension `name`, which you added from a git URL, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
+  /// Lets your agent call the read tools of the extension `name`, which you added from a git URL or, by its whole package such as `kim:git`, downloaded, without asking when `on`, or has it ask before each of its tools again when not, as `mozaic ext reads` does. Only the person's own click sends it: it is not a tool and not a command. Answers with what the command line said.
   allow-reads: func(name: string, on: bool) -> result<string, string>;
   /// Moves your copy of the shipped extension `name` to the Trash, so the shipped one runs again. Answers with what the CLI said.
   reset: func(name: string) -> result<string, string>;
@@ -474,9 +474,9 @@ interface requests {
   change-core: func(name: string) -> result<string, string>;
   /// Asks your agent to fix what your extension `name`'s last build or test run found, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
   fix: func(name: string) -> result<string, string>;
-  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to fix why your extension `name` didn't load, with `said`, what the daemon said about it, in a terminal in its folder, opening its workspace when none has one. When `said` names the folder of one you downloaded, it makes a fork first and asks there. Answers with where it went.
   fix-load: func(name: string, said: string) -> result<string, string>;
-  /// Asks your agent to fix why your extension `name` stopped running, with `said`, what Mozaic said when it stopped, in a terminal in its folder, opening its workspace when none has one. Answers with where it went.
+  /// Asks your agent to fix why your extension `name` stopped running, with `said`, what Mozaic said when it stopped, in a terminal in its folder, opening its workspace when none has one. For the whole package of one you downloaded, such as `kim:git`, it makes a fork first and asks there. Answers with where it went.
   fix-stopped: func(name: string, said: string) -> result<string, string>;
   /// Gone with the Send feedback panel: answers that Change it with your agent… is how a change is made.
   open-feedback: func(here: option<here>) -> result<_, string>;

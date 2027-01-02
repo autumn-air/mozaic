@@ -12,7 +12,7 @@ use crate::mozaic_catalog::{
     Settings, Show, ShowMe, ShowMeInterrupted, ShowMeReply, ShowReply, Shown, Source,
     StoppedExtensions, Store, Template, TemplatesFound, WitDocs, WitDocsReply, WitText,
 };
-use crate::{about, adds, asking, guide, inbox, panels, parts, problems, showme};
+use crate::{about, adds, asking, folder, guide, inbox, panels, parts, problems, showme};
 use crate::{fetching, store};
 use mozaic_reactor::{Restarted, Showing};
 use mozaic_ui::Printed;
@@ -73,7 +73,7 @@ pub struct Pages {
 }
 
 fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String> {
-    if crate::folder::name(&progress.folder) != name {
+    if folder::name(&progress.folder) != name {
         return Ok(());
     }
     let noted = ProgressNoted {
@@ -83,7 +83,7 @@ fn mirrored(stream: &str, name: &str, progress: &Progress) -> Result<(), String>
 }
 
 fn comments_mirrored(stream: &str, name: &str, noted: &CommentsNoted) -> Result<(), String> {
-    if crate::folder::name(&noted.folder) != name {
+    if folder::name(&noted.folder) != name {
         return Ok(());
     }
     mozaic_reactor::emit(stream, noted, None)
@@ -102,14 +102,10 @@ fn change_panel_opened(
         },
         Some(id),
     )?;
-    if let Some(extension) = mozaic_reactor::query(
-        PACKAGE,
-        &About {
-            name: name.to_owned(),
-        },
-    )? {
+    let installed = mozaic_reactor::query(PACKAGE, &Installed {})?;
+    if let Some(extension) = folder::changing(&installed, name) {
         let loaded = ExtensionsLoaded {
-            extensions: vec![extension],
+            extensions: vec![extension.clone()],
             problems: None,
         };
         mozaic_reactor::emit(stream, &loaded, Some(id))?;
@@ -214,9 +210,10 @@ fn wit_files(folder: &str) -> Result<String, String> {
     Ok(texts.join("\n"))
 }
 
-fn source_word(source: Source) -> Option<&'static str> {
-    match source {
+fn source_word(extension: &Extension) -> Option<&'static str> {
+    match extension.source {
         Source::Shipped => None,
+        Source::Yours if folder::is_download(extension) => Some("downloaded"),
         Source::Yours => Some("yours"),
         Source::Linked => Some("linked"),
     }
@@ -228,11 +225,10 @@ fn installed_by_name() -> Result<Vec<Extension>, String> {
     Ok(installed)
 }
 
-fn yours(installed: &[Extension], pkg: &str) -> Option<bool> {
-    installed
-        .iter()
-        .find(|each| each.pkg == pkg)
-        .map(|each| each.source != Source::Shipped)
+fn fixed_in(installed: &[Extension], pkg: &str) -> Option<inbox::FixedIn> {
+    let extension = installed.iter().find(|each| each.pkg == pkg)?;
+    let yours = extension.source != Source::Shipped && !folder::is_download(extension);
+    Some(yours.then(|| folder::name(&extension.folder).to_owned()))
 }
 
 fn take_up_inbox() -> Result<(), String> {
@@ -241,7 +237,7 @@ fn take_up_inbox() -> Result<(), String> {
     let installed = installed_by_name()?;
     inbox::take_up(
         problems::read(&unloaded),
-        inbox::still_installed(stops, |pkg| yours(&installed, pkg)),
+        inbox::still_installed(stops, |pkg| fixed_in(&installed, pkg)),
     );
     Ok(())
 }
@@ -261,7 +257,7 @@ fn guide_index() -> Result<String, String> {
             name: short_name(&extension.pkg),
             pkg: &extension.pkg,
             version: &extension.version,
-            source: source_word(extension.source),
+            source: source_word(extension),
             doc: extension.description.as_deref().unwrap_or(""),
             facts: extension.facts.len(),
             requests: extension.requests.len(),
@@ -351,7 +347,8 @@ fn guide_of(name: Option<&str>, part: Option<&str>) -> Result<String, String> {
             folder: &extension.folder,
             wit: &wit,
             manifest: &manifest,
-            rust: !matches!(extension.source, Source::Shipped),
+            rust: extension.source != Source::Shipped && !folder::is_download(&extension),
+            download: folder::is_download(&extension),
         },
         part,
     )
@@ -492,11 +489,7 @@ impl Reactor for Pages {
         let on_a_panel = self.panels.iter().any(|(panel, _)| *panel == event.stream);
         if !on_a_panel {
             for (panel, name) in &self.panels {
-                let loaded = event
-                    .payload
-                    .extensions
-                    .iter()
-                    .find(|extension| extension.pkg.rsplit(':').next() == Some(name.as_str()));
+                let loaded = folder::changing(&event.payload.extensions, name);
                 if let Some(extension) = loaded {
                     let told = ExtensionsLoaded {
                         extensions: vec![extension.clone()],
@@ -522,8 +515,8 @@ impl Reactor for Pages {
 
     fn extension_stopped(&mut self, event: Event<ExtensionStopped>) -> Result<(), String> {
         let ExtensionStopped { stop } = event.payload;
-        let yours = yours(&installed_by_name()?, &stop.pkg).unwrap_or_default();
-        inbox::stopped(stop, yours);
+        let fixed_in = fixed_in(&installed_by_name()?, &stop.pkg).unwrap_or_default();
+        inbox::stopped(stop, fixed_in);
         Ok(())
     }
 
@@ -864,6 +857,66 @@ impl Restarted for Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn installed(source: Source, folder: &str) -> Extension {
+        serde_json::from_value(json!({
+            "pkg": "kim:queue",
+            "version": "0.1.0",
+            "description": null,
+            "source": source,
+            "replacesShipped": false,
+            "folder": folder,
+            "reactor": false,
+            "facts": [],
+            "requests": [],
+            "queries": [],
+            "hears": [],
+            "settings": false,
+            "apps": [],
+            "scratches": [],
+            "tools": [],
+            "icon": null,
+            "color": null,
+            "uses": [],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_guide_and_the_inbox_tell_a_download_from_a_folder_of_yours() {
+        let cases = [
+            (Source::Shipped, "/app/installed/queue", None, None),
+            (
+                Source::Yours,
+                "/me/extensions/queue",
+                Some("yours"),
+                Some("queue"),
+            ),
+            (
+                Source::Yours,
+                "/me/extensions/kim-queue-fork",
+                Some("yours"),
+                Some("kim-queue-fork"),
+            ),
+            (
+                Source::Yours,
+                "/data/installed/kim-queue",
+                Some("downloaded"),
+                None,
+            ),
+            (Source::Linked, "/code/queue", Some("linked"), Some("queue")),
+        ];
+        for (source, folder, word, fixed) in cases {
+            let extension = installed(source, folder);
+            assert_eq!(source_word(&extension), word, "{folder}");
+            assert_eq!(
+                fixed_in(&[extension], "kim:queue"),
+                Some(fixed.map(str::to_owned)),
+                "{folder}"
+            );
+        }
+        assert_eq!(fixed_in(&[], "kim:queue"), None);
+    }
 
     #[test]
     fn a_command_it_runs_is_told_which_mozaic_it_belongs_to() {
